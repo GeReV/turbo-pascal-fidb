@@ -27,10 +27,14 @@ anything from `__` on (`held`, `lib_a`): the fixture names one-function objects
 `<unit>__<function>`.
 
 Addresses: the map's segment values are relative to the load module (code starts at
-0000). Ghidra's MZ loader places the load module at a base segment; we ASSUME 0x1000
-(the Ghidra default for a DOS MZ image) and emit `load_seg + seg : off`, e.g. map
-`0000:00df` -> `1000:00df`. This is UNVERIFIED until the Task 6 Ghidra import; it is a
-keyword parameter (`load_seg`) so it can be corrected without a signature change.
+0000). Ghidra's MZ loader places the load module at segment 0x1000, so we emit
+`load_seg + seg : off`, e.g. map `0000:00df` -> `1000:00df`. MEASURED in Task 6 on
+PROBE.EXE: Ghidra's entry point is 1000:036e and the map's is 0000:036e (offset exactly
+0x1000); `main_` (map 0000:0000) is a Ghidra function at 1000:0000, and `a_add_`
+(0000:00df, 3 bytes) at 1000:00df. All 13 owmap rows land on Ghidra function entries
+(see tests/test_fidimport.py). `load_seg` stays a keyword parameter for other images.
+Note the map's symbol address is authoritative, not the Segments table: `a_classify_` is
+listed at segment start 0107 but its symbol (and Ghidra's function) is at 011b.
 """
 import re
 from collections.abc import Callable

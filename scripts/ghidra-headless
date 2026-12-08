@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# ghidra-headless — run Ghidra's analyzeHeadless with a sandbox-friendly environment.
+#
+# Why it exists: under the command sandbox /tmp is read-only and the user's XDG dirs are
+# not writable, so a bare analyzeHeadless fails writing its temp and settings files. This
+# points the JVM temp dir at $TMPDIR and Ghidra's user settings/cache at local/ghidra-home/
+# (git-ignored), without editing the Ghidra install. Adapted from an earlier wrapper; see
+# notes/REUSED.md.
+#
+# Usage:
+#   scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -import FILE ...   # any analyzeHeadless args
+#   TPFIDB_GHIDRA=/path/to/ghidra scripts/ghidra-headless ...           # override the install
+#   scripts/ghidra-headless --help
+#
+# Exit codes: analyzeHeadless's own; 2 usage error or Ghidra install not found.
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GHIDRA="${TPFIDB_GHIDRA:-$SELF/local/toolchain/ghidra}"
+
+if [ "$#" -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
+  [ "$#" -eq 0 ] && exit 2
+  exit 0
+fi
+if [ ! -x "$GHIDRA/support/analyzeHeadless" ]; then
+  echo "ghidra-headless: no analyzeHeadless under $GHIDRA (set TPFIDB_GHIDRA, or run scripts/install-toolchain)" >&2
+  exit 2
+fi
+
+HOME_DIR="$SELF/local/ghidra-home"
+export XDG_CONFIG_HOME="$HOME_DIR/.config"
+export XDG_CACHE_HOME="$HOME_DIR/.cache"
+export XDG_DATA_HOME="$HOME_DIR/.local/share"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
+TMP="${TMPDIR:-$HOME_DIR/tmp}"
+mkdir -p "$TMP"
+export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMP${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}"
+exec "$GHIDRA/support/analyzeHeadless" "$@"

@@ -12,7 +12,7 @@
 #
 # Usage:
 #   scripts/owmap MAP > names.csv
-#   scripts/owmap --load-seg 0x1000 MAP > names.csv    # default 0x1000 (unverified vs Ghidra)
+#   scripts/owmap --load-seg 0x1000 MAP > names.csv    # default 0x1000 (verified vs Ghidra's MZ loader)
 #   scripts/owmap --help
 #
 # Exit codes: 0 OK; 1 map unreadable; 2 usage error.

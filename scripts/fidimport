@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# fidimport — import a 16-bit DOS EXE into a Ghidra project, auto-analyse it, stamp names.
+#
+# Why it exists: the Function ID database is built from a Ghidra program whose functions
+# carry known names. This does the repeatable first half headlessly: import with language
+# x86:LE:16:Real Mode, run auto-analysis, then ghidra_scripts/ApplyNames.java applies the
+# names CSV (address,name,unit,source) as SourceType.IMPORTED and records every change in a
+# ledger. headless Ghidra exits 0 even when a script throws, so success is judged by the
+# script's own "APPLYNAMES OK" sentinel, not by the exit status.
+#
+# Usage:
+#   scripts/fidimport --project DIR/NAME --folder "Lib/Ver/Variant" --exe EXE \
+#                     --names names.csv --ledger ledger.csv
+#   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidimport ...     # alternative Ghidra install
+#   scripts/fidimport --help
+#
+#   DIR must exist; NAME is the project name; --folder is the project folder the program
+#   is imported into. Re-running overwrites the program (and appends to the ledger).
+#
+# Exit codes: 0 imported and names applied; 1 Ghidra/script failure (log tail on stderr);
+#             2 usage error or a missing input.
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
+die() { echo "fidimport: $*" >&2; exit 2; }
+
+project="" folder="" exe="" names="" ledger=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --project|--folder|--exe|--names|--ledger)
+      [ "$#" -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --project) project="$2" ;; --folder) folder="$2" ;; --exe) exe="$2" ;;
+        --names) names="$2" ;; --ledger) ledger="$2" ;;
+      esac
+      shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+for v in project folder exe names ledger; do
+  [ -n "${!v}" ] || { usage >&2; die "missing --$v"; }
+done
+[ -f "$exe" ] || die "no such EXE: $exe"
+[ -f "$names" ] || die "no such names CSV: $names"
+projdir="$(dirname "$project")"
+projname="$(basename "$project")"
+[ -d "$projdir" ] || die "project directory does not exist: $projdir"
+
+# absolute paths: Ghidra's working directory is not ours
+abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+exe="$(abs "$exe")"; names="$(abs "$names")"
+ledger="$(abs "$ledger")"
+projdir="$(cd "$projdir" && pwd)"
+
+log="$(mktemp "${TMPDIR:-/tmp}/fidimport.XXXXXX")"
+echo "fidimport: importing $(basename "$exe") into $projdir/$projname:/${folder#/} (log $log)" >&2
+timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname/${folder#/}" \
+  -import "$exe" -processor "x86:LE:16:Real Mode" -overwrite \
+  -scriptPath "$SELF/ghidra_scripts" \
+  -postScript ApplyNames.java "$names" "$ledger" > "$log" 2>&1
+rc=$?
+
+if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || ! grep -q "APPLYNAMES OK" "$log"; then
+  echo "fidimport: FAILED (exit $rc); last lines of $log:" >&2
+  tail -25 "$log" >&2
+  exit 1
+fi
+grep -o "APPLYNAMES OK.*" "$log" | tail -1 >&2
+exit 0
