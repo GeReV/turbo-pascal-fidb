@@ -236,3 +236,23 @@ def test_exclude_file_must_exist(built):
         capture_output=True, text=True, timeout=60,
     )
     assert r.returncode == 2 and "building from" not in r.stderr
+
+
+def test_unit_emptied_only_by_exclusion_is_not_an_error(built):
+    """--units checks for typos (a unit with no functions fails); a unit whose every function
+    was excluded as a collision (round 1: Printer, only @init) is not one."""
+    assert built["run"].returncode == 0
+    rows = _hashes(built["proj"], built["tmp"] / "hashes2.csv")
+    lib = "OWFixture/1.0/default"
+    b = [x for x in rows if x["name"].startswith("lib_b.") and x["full_hash"]]
+    excl = built["tmp"] / "exclude-b.tsv"
+    excl.write_text("".join(f"{lib}\t{x['name']}\t{x['full_hash']}\n" for x in b))
+    out = built["tmp"] / "excl-b.fidb"
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/", "--out", str(out),
+         "--units", "lib_a,lib_b", "--exclude", str(excl)],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    _, funcs = _dump(built["proj"], out)
+    assert not any(f[1].startswith("lib_b.") for f in funcs)

@@ -217,7 +217,7 @@ public class BuildFidDb extends GhidraScript {
 		if (units != null) {
 			List<String> empty = new ArrayList<>();
 			for (String u : units) {
-				if (!perUnit.containsKey(u)) {
+				if (!perUnit.containsKey(u) && !collidedUnits.contains(u)) {
 					empty.add(u);
 				}
 			}
@@ -243,6 +243,8 @@ public class BuildFidDb extends GhidraScript {
 	private Set<String> exclude = null; // "library\tname\thash" lines
 	private String currentLib = "";
 	private int collision = 0;
+	// units with a collision-excluded function: not "empty" for the --units typo check
+	private Set<String> collidedUnits = new HashSet<>();
 
 	/** The function filter: IMPORTED names only, and only from the allowed units. */
 	private boolean accept(Pair<Function, FidHashQuad> p) {
@@ -263,6 +265,8 @@ public class BuildFidDb extends GhidraScript {
 		if (exclude != null && p.second != null && exclude.contains(currentLib + "\t" +
 			f.getName() + "\t" + String.format("%016x", p.second.getFullHash()))) {
 			collision++;
+			int d = f.getName().indexOf('.');
+			collidedUnits.add(d < 0 ? "" : f.getName().substring(0, d));
 			return false;
 		}
 		return true;
