@@ -38,7 +38,10 @@
 // is data, a later seed can be covered by an offcut instruction (measured on the OW fixture:
 // seeding __GETDS 1000:0613 after __do_exit_with_msg_'s copyright string leaves it a
 // one-byte dummy). A seed whose own first instruction covers the next seed is skipped
-// (shadowingSeeds: TP's `DB 0BAh` PChar-variant entries).
+// (shadowingSeeds: TP's `DB 0BAh` PChar-variant entries). A seed that the FALL-THROUGH decode
+// of an earlier seed's routine covers mid-instruction (coveredSeeds: TP 6.0's 8087-emulator
+// INT 3xh code mis-decoding over FRound) is instead disassembled first, in its own slot, and
+// then created with its computed body; its ledger note says so.
 //
 // Brackets: the function count must rise by exactly the number created, and the number of
 // no-return functions by exactly the number of flags this script set, or it THROWS.
@@ -62,12 +65,15 @@
 import java.io.*;
 import java.util.*;
 
+import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.cmd.function.CreateFunctionCmd;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.headless.HeadlessScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.SegmentedAddress;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.symbol.SourceType;
@@ -132,6 +138,20 @@ public class SeedFunctions extends HeadlessScript {
 				led.println("address,old_name,new_name,created,note");
 			}
 			Map<Address, String> shadows = shadowingSeeds(seeds);
+			Map<Address, String> covered = coveredSeeds(seeds, shadows);
+			// Disassemble the covered seeds first, each in its own slot, in DESCENDING address
+			// order: a covered seed's own junk decode can run over the next seed's start
+			// (measured: FRound's over FInt, TP 6.0 PROBE87), and a later seed already
+			// disassembled stops that flow at the conflict instead.
+			List<Address> pre = new ArrayList<>(covered.keySet());
+			pre.sort(Comparator.reverseOrder());
+			for (Address a : pre) {
+				if (fm.getFunctionAt(a) == null && !shadows.containsKey(a) && currentProgram
+						.getMemory().getLoadedAndInitializedAddressSet().contains(a)) {
+					new DisassembleCommand(a, new AddressSet(a, slotEnd(a, seeds)), true)
+							.applyTo(currentProgram, monitor);
+				}
+			}
 			for (Seed s : seeds) {
 				Function f = fm.getFunctionAt(s.addr);
 				String note;
@@ -157,9 +177,24 @@ public class SeedFunctions extends HeadlessScript {
 						continue;
 					}
 					Function outer = fm.getFunctionContaining(s.addr);
-					// a dummy function: one-address body, no disassembly (see header)
-					CreateFunctionCmd cmd = new CreateFunctionCmd(null, s.addr,
-						new AddressSet(s.addr, s.addr), SourceType.DEFAULT);
+					String cover = covered.get(s.addr);
+					CreateFunctionCmd cmd;
+					if (cover != null) {
+						// disassembled above, before any seed was created (see header)
+						if (currentProgram.getListing().getInstructionAt(s.addr) == null) {
+							ledger(led, s.text, "", "", 0,
+								"seed: skipped: covered seed did not disassemble (" + cover + ")");
+							badSkips.add(s.text + "=covered seed did not disassemble");
+							skipped++;
+							continue;
+						}
+						cmd = new CreateFunctionCmd(s.addr);
+					}
+					else {
+						// a dummy function: one-address body, no disassembly (see header)
+						cmd = new CreateFunctionCmd(null, s.addr,
+							new AddressSet(s.addr, s.addr), SourceType.DEFAULT);
+					}
 					if (!cmd.applyTo(currentProgram, monitor)) {
 						ledger(led, s.text, "", "", 0,
 							"seed: skipped: create failed: " + cmd.getStatusMsg());
@@ -174,6 +209,9 @@ public class SeedFunctions extends HeadlessScript {
 					wasCreated = 1;
 					created++;
 					note = "seed: created";
+					if (cover != null) {
+						note += ", disassembled first (" + cover + ")";
+					}
 					if (outer != null) {
 						note += ", carved from " + outer.getEntryPoint();
 					}
@@ -248,6 +286,76 @@ public class SeedFunctions extends HeadlessScript {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * Seeds covered by an instruction that the FALL-THROUGH decode of an earlier seed's
+	 * routine runs into, with the reason. Measured on TP 6.0 PROBE87 and PROBE87-87: System's
+	 * 8087-emulator code is INT 34h-3Dh followed by the ESC instruction's operand bytes, which
+	 * Ghidra's x86 decodes as junk; FTrunc's junk decode ends in a 5-byte JMP FAR covering
+	 * FRound (entry 26), which analysis then left a one-byte dummy. The seed is TPU evidence
+	 * and the covering instruction is a mis-decode, so the covered seed is disassembled
+	 * BEFORE analysis, restricted to its own slot (up to the next seed) so its own junk cannot
+	 * spread; the earlier routine's flow then stops at the conflict. The scan follows
+	 * fall-through only, from each non-shadow seed to the next seed.
+	 */
+	private Map<Address, String> coveredSeeds(List<Seed> seeds, Map<Address, String> shadows) {
+		TreeSet<Address> all = new TreeSet<>();
+		for (Seed s : seeds) {
+			all.add(s.addr);
+		}
+		PseudoDisassembler pd = new PseudoDisassembler(currentProgram);
+		Map<Address, String> out = new HashMap<>();
+		for (Address a : all) {
+			Address b = all.higher(a);
+			if (b == null || shadows.containsKey(a) ||
+				!a.getAddressSpace().equals(b.getAddressSpace())) {
+				continue;
+			}
+			Address x = a;
+			for (int step = 0; step < 100000 && x != null && x.compareTo(b) < 0; step++) {
+				Instruction in;
+				try {
+					in = pd.disassemble(x);
+				}
+				catch (Exception e) {
+					break;
+				}
+				if (in == null) {
+					break;  // does not decode (or not in memory): nothing to cover
+				}
+				if (b.subtract(x) < in.getLength()) {
+					out.put(b, "instruction at " + inSegmentOf(a, x) +
+						" in the fall-through from seed " + a + " covers it");
+					break;
+				}
+				x = in.getFallThrough();
+			}
+		}
+		return out;
+	}
+
+	/** x spelled in a's segment (fall-through addresses come back normalized to 1000:). */
+	private static String inSegmentOf(Address a, Address x) {
+		if (a instanceof SegmentedAddress sa) {
+			long off = x.getOffset() - sa.getSegment() * 16L;
+			if (off >= 0 && off <= 0xFFFF) {
+				return String.format("%04x:%04x", sa.getSegment(), off);
+			}
+		}
+		return x.toString();
+	}
+
+	/** Last address of a seed's slot: before the next seed, or the end of its block. */
+	private Address slotEnd(Address a, List<Seed> seeds) {
+		Address end = currentProgram.getMemory().getBlock(a).getEnd();
+		for (Seed s : seeds) {
+			if (s.addr.getAddressSpace().equals(a.getAddressSpace()) && s.addr.compareTo(a) > 0 &&
+				s.addr.compareTo(end) <= 0) {
+				end = s.addr.previous();
+			}
+		}
+		return end;
 	}
 
 	private List<Seed> readSeeds(File f) throws IOException {

@@ -1,5 +1,6 @@
 """Headless Ghidra import + name apply. Slow: run with `uv run pytest -m ghidra`."""
 import csv
+import struct
 import subprocess
 from pathlib import Path
 
@@ -261,19 +262,40 @@ def test_seed_covering_the_next_seed_is_skipped(tmp_path):
     assert inside in funcs and DO_EXIT not in funcs
 
 
-def test_seed_left_a_placeholder_fails_the_import(tmp_path):
+def test_ow_limit_case_covered_seed_is_rescued(tmp_path):
     """The OW limit case: flow from __do_exit_with_msg_ runs past INT 21h/4Ch into its
-    copyright string and covers the __GETDS seed (0613) with an offcut instruction, so after
-    analysis 0613 is still a one-byte dummy. The post-analysis seed check must fail the
-    import (rolled back) and name the seed; SeedFunctions' own sentinel cannot see it."""
+    copyright string and covers the __GETDS seed (0613) with an offcut instruction. Before
+    coveredSeeds this left 0613 a one-byte dummy and failed the import; now the fall-through
+    scan sees the cover, 0613 is disassembled first and becomes a real function."""
     names = _owmap_csv(tmp_path / "names.csv")
     seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 1), ("1000:0613", 0)])
     r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    led = {x["address"]: x for x in _ledger(ledger) if x["note"].startswith("seed")}
+    assert led["1000:0613"]["note"].startswith("seed: created, disassembled first (instruction at ")
+    assert f"in the fall-through from seed {DO_EXIT} covers it)" in led["1000:0613"]["note"]
+    funcs = {f["address"]: f for f in _export(tmp_path, proj)}
+    assert int(funcs["1000:0613"]["body_size"]) > 1
+
+
+def test_seed_left_a_placeholder_fails_the_import(tmp_path):
+    """A cover the fall-through scan cannot see: seed A JMPs to an instruction that covers
+    seed B's start, so after analysis B is still a one-byte dummy. The post-analysis seed
+    check must fail the import (rolled back) and name the seed; SeedFunctions' own sentinel
+    cannot see it."""
+    image = bytearray(0x80 - 32)
+    image[0:5] = bytes([0xB8, 0x00, 0x4C, 0xCD, 0x21])
+    image[0x20:0x27] = bytes([0xEB, 0x01, 0x90, 0xB8, 0x40, 0xC3, 0xC3])  # JMP 23; MOV covers 24
+    exe = _mz(tmp_path / "JCOVER.EXE", bytes(image), 0x80)
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    seeds = _seeds(tmp_path / "seeds.csv", [("1000:0020", 0), ("1000:0024", 0)])
+    r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
     assert r.returncode == 1, r.stdout[-3000:] + r.stderr[-3000:]
     log = Path(r.stderr.split("log kept at ")[1].split(";")[0])
     assert "SEEDFUNCTIONS OK created=2" in log.read_text()  # the pre-script was content
     assert "SEEDCHECK FAILED" in r.stderr
-    assert "1000:0613" in r.stderr and "no instruction at entry" in r.stderr
+    assert "1000:0024" in r.stderr and "no instruction at entry" in r.stderr
     assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
     assert not ledger.exists()
 
@@ -361,3 +383,73 @@ def test_real_tp70_seeds_stop_main_before_initturbo(tmp_path):
     kept = ROOT / "local" / "round1" / "seeds70" / "functions.csv"
     if kept.exists():
         assert out.read_text() == kept.read_text()
+
+
+def _mz(path, image: bytes, total: int, minalloc=0x10):
+    """A synthetic MZ (made-up code, not Borland's): 32-byte header, no relocations, CS:IP
+    0000:0000, `total` file bytes declared through e_cp/e_cblp (e_cblp 0 = full last page)."""
+    assert len(image) == total - 32
+    hdr = struct.pack("<2s13H", b"MZ", total % 512, (total + 511) // 512, 0, 2, minalloc,
+                      0xFFFF, 0, 0x100, 0, 0, 0, 0x1C, 0)
+    path.write_bytes(hdr + bytes(32 - len(hdr)) + image)
+    return path
+
+
+def test_mz_last_page_with_e_cblp_zero_is_loaded(tmp_path):
+    """e_cblp == 0 means the last 512-byte page is full (DOS loads it). Ghidra's MzLoader
+    computes (e_cp-1)*512 + e_cblp and so drops that page (measured: TP 6.0 PROBE87, TP 7.0
+    PROBEOVR, 7.01 PROBEUNI). MzLastPage.java must initialize it from the file, ledgered,
+    so a seed in the last page imports."""
+    image = bytearray(1024 - 32)
+    image[0:8] = bytes([0xE8, 0xBD, 0x03, 0xB8, 0x00, 0x4C, 0xCD, 0x21])  # CALL 03C0; exit
+    image[0x3C0:0x3C4] = bytes([0xB8, 0x01, 0x00, 0xC3])                 # MOV AX,1; RET
+    exe = _mz(tmp_path / "LASTPAGE.EXE", bytes(image), 1024)
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    seeds = _seeds(tmp_path / "seeds.csv", [("1000:03c0", 0)])
+    r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "MZLASTPAGE OK initialized=512" in r.stderr
+    led = [x for x in _ledger(ledger) if x["note"].startswith("mz:")]
+    assert [(x["address"], x["note"]) for x in led] == [
+        ("1000:01e0", "mz: initialized 512 bytes 1000:01e0..1000:03df from file offset "
+                      "0x200 (e_cblp=0: the last page is full)")]
+    funcs = {f["address"]: f for f in _export(tmp_path, proj, prog="LASTPAGE.EXE")}
+    assert int(funcs["1000:03c0"]["body_size"]) == 4
+
+
+def test_mz_partial_last_page_is_left_alone(tmp_path):
+    image = bytearray(0x260 - 32)
+    image[0:5] = bytes([0xB8, 0x00, 0x4C, 0xCD, 0x21])
+    exe = _mz(tmp_path / "PARTIAL.EXE", bytes(image), 0x260)
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    seeds = _seeds(tmp_path / "seeds.csv", [("1000:0000", 1)])
+    r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "MZLASTPAGE OK initialized=0" in r.stderr
+    assert not [x for x in _ledger(ledger) if x["note"].startswith("mz:")]
+
+
+def test_seed_covered_by_earlier_seeds_flow_wins(tmp_path):
+    """TP 6.0 FRound (entry 26): FTrunc's 8087-emulator code (INT 35h + operand bytes) decodes
+    as junk whose fall-through runs to a 5-byte JMP FAR covering FRound's start, so FRound
+    was left a one-byte dummy. Here seed A's third instruction (MOV AX,imm16) covers seed B.
+    The covered seed is disassembled first (restricted to its own slot), so it keeps its
+    code; A's flow stops at the conflict."""
+    image = bytearray(0x80 - 32)
+    image[0:5] = bytes([0xB8, 0x00, 0x4C, 0xCD, 0x21])
+    image[0x20:0x27] = bytes([0x90, 0x90, 0x90, 0xB8, 0x40, 0xC3, 0xC3])
+    exe = _mz(tmp_path / "COVER.EXE", bytes(image), 0x80)
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    a, b = "1000:0020", "1000:0024"
+    seeds = _seeds(tmp_path / "seeds.csv", [(a, 0), (b, 0)])
+    r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    led = {x["address"]: x for x in _ledger(ledger)}
+    assert led[b]["note"] == ("seed: created, disassembled first (instruction at 1000:0023 "
+                              "in the fall-through from seed 1000:0020 covers it)")
+    funcs = {f["address"]: f for f in _export(tmp_path, proj, prog="COVER.EXE")}
+    assert int(funcs[b]["body_size"]) == 2
+    assert int(funcs[a]["body_size"]) == 3

@@ -8,6 +8,12 @@
 # ledger. headless Ghidra exits 0 even when a script throws, so success is judged by the
 # script's own "APPLYNAMES OK" sentinel, not by the exit status.
 #
+# Every import first runs ghidra_scripts/MzLastPage.java as a -preScript: Ghidra's MzLoader
+# drops an MZ image's last 512-byte page when e_cblp == 0 (it computes (e_cp-1)*512 +
+# e_cblp, but 0 means a full page), so that page's real bytes would be uninitialized.
+# MzLastPage writes them from the file, ledgered ("mz: initialized ..."); success also
+# needs its "MZLASTPAGE OK" sentinel.
+#
 # --seeds SEEDS.csv (address,noreturn; from `tpnames --seeds`) runs
 # ghidra_scripts/SeedFunctions.java as a headless -preScript: it creates a function at each
 # seed address and flags the noreturn=1 ones BEFORE analysis, so analysis does not run a
@@ -91,9 +97,11 @@ projname="$(basename "$project")"
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 exe="$(abs "$exe")"; names="$(abs "$names")"
 ledger="$(abs "$ledger")"
-prescript=() checkscript=()
+# MzLastPage always runs first: Ghidra's MzLoader drops the last 512-byte page when
+# e_cblp == 0 (see ghidra_scripts/MzLastPage.java); this loads it from the file, ledgered.
+prescript=(-preScript MzLastPage.java "$exe" "$ledger") checkscript=()
 if [ -n "$seeds" ]; then
-  prescript=(-preScript SeedFunctions.java "$(abs "$seeds")" "$ledger")
+  prescript+=(-preScript SeedFunctions.java "$(abs "$seeds")" "$ledger")
   checkscript=(-postScript CheckSeeds.java)
 fi
 projdir="$(cd "$projdir" && pwd)"
@@ -148,7 +156,7 @@ if [ -n "$seeds" ] && { ! grep -q "SEEDFUNCTIONS OK" "$log" || ! grep -q "SEEDCH
   seeds_ok=0
 fi
 if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || [ "$seeds_ok" -eq 0 ] \
-   || ! grep -q "APPLYNAMES OK" "$log"; then
+   || ! grep -q "MZLASTPAGE OK" "$log" || ! grep -q "APPLYNAMES OK" "$log"; then
   echo "fidimport: FAILED (exit $rc); log kept at $log; last lines:" >&2
   tail -25 "$log" >&2
   # every failing seed, even if the list is longer than the tail
@@ -166,6 +174,7 @@ if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || [ "$seeds_ok" -eq 0 ] \
   fi
   exit 1
 fi
+grep -o "MZLASTPAGE OK.*" "$log" | tail -1 >&2
 [ -n "$seeds" ] && grep -o "SEEDFUNCTIONS OK.*" "$log" | tail -1 >&2
 [ -n "$seeds" ] && grep -o "SEEDCHECK OK.*" "$log" | tail -1 >&2
 grep -o "APPLYNAMES OK.*" "$log" | tail -1 >&2
