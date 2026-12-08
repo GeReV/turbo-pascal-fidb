@@ -49,3 +49,20 @@ def test_round1_build_refuses_changed_reviewed_names(tmp_path):
     assert r.returncode == 3, r.stdout + r.stderr
     assert "reviewed 7.x names" in r.stderr
     assert not (tmp_path / "gh").exists() and not (tmp_path / "x.fidb").exists()
+
+
+def test_rescore_refuses_matches_of_another_database(tmp_path):
+    db = tmp_path / "x.fidb"
+    db.write_bytes(b"new database")
+    d = tmp_path / "work" / "score" / "70" / "ARTY"
+    d.mkdir(parents=True)
+    (d / "matches.csv").write_text("m\n")
+    (d / "functions.csv").write_text("f\n")
+    (d / "DB.sha256").write_text("0" * 64 + "\n")
+    r = _run("--rescore", "--db", db, "--work", tmp_path / "work", "--project", tmp_path / "gh" / "tpfid")
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "was not made with" in r.stderr
+    (d / "DB.sha256").unlink()  # a match without a recorded database is refused too
+    r = _run("--rescore", "--db", db, "--work", tmp_path / "work", "--project", tmp_path / "gh" / "tpfid")
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert not (tmp_path / "gh").exists()

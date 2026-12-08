@@ -4,12 +4,15 @@ Why it exists (round 1, reports/round1.md): FID cannot tell two functions apart 
 full hash (the instruction skeleton, constants ignored). Across versions that produced wrong
 names: TV 1.0's FreeBufMem / GetBufMem are TV 2.0's DisposeCache / NewCache; 6.0's DoneMemory
 is an unnamed private routine of 7.x Memory; the units' @init blocks share one skeleton. So,
-per spec §11 (tuning), a named function of library L enters the database only if, in every
-OTHER library, each function with the same full hash carries the same name.
+per spec §11 (tuning), a named function of library L enters the database only if every
+OTHER library that has its full hash has it under the same name.
 
 Rule (`exclusions`): for a function named N (source IMPORTED) with full hash H in library L,
-if some other library M has a function with hash H whose name is not N, or that has no name
-(an unnamed function placed in that probe: source not IMPORTED), then (L, N, H) is excluded.
+if some other library M has functions with hash H but N is NOT among their names (they carry
+other names, or none: an unnamed function placed in that probe, source not IMPORTED), then
+(L, N, H) is excluded. Siblings that share one skeleton under the same names in both
+versions (Graph.GetMaxX/GetMaxY) are kept: FID separates them by parent/child relations, and
+round 1 measured that excluding them removed no wrong row and cost correct ones.
 Only that hash is excluded; other bodies of N in L (another hash) stay. Collisions inside
 one library are not this rule (FID's own duplicate handling covers those). Functions without
 a hash (under 4 code units) take no part. Names compare case-insensitively (Pascal
@@ -75,11 +78,9 @@ def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False) -> lis
                 others.add(INIT)
             else:
                 for m, names in by_hash[r.full_hash].items():
-                    if m == lib:
+                    if m == lib or r.name.upper() in names:
                         continue
-                    for k, n in names.items():
-                        if k != r.name.upper():
-                            others.add(f"{m}: {n if k else UNNAMED}")
+                    others |= {f"{m}: {n if k else UNNAMED}" for k, n in names.items()}
             if others:
                 o, progs = found.setdefault((lib, r.name, r.full_hash), (set(), set()))
                 o |= others

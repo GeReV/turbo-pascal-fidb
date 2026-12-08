@@ -42,9 +42,9 @@ def test_unit_init_blocks_sharing_one_skeleton():
     libs = {V6: [_r("Crt.@init", "ee"), _r("Dos.@init", "ee")],
             V7: [_r("Crt.@init", "ee", addr="1000:0100")]}
     got = {(e.library, e.name) for e in exclusions(libs)}
-    # 6.0's Crt.@init is kept only if 7.0 has no OTHER name at that hash; it has none, but
-    # 6.0 Dos.@init collides with 7.0's Crt.@init, and 7.0's Crt.@init with 6.0's Dos.@init.
-    assert got == {(V6, "Dos.@init"), (V7, "Crt.@init")}
+    # 7.0 has the hash only as Crt.@init: 6.0's Dos.@init is not among its names (excluded);
+    # Crt.@init is among the other library's names on both sides (kept).
+    assert got == {(V6, "Dos.@init")}
 
 
 def test_same_version_duplicates_are_not_this_rule():
@@ -114,3 +114,27 @@ def test_fidcollisions_cli_init_blocks(tmp_path):
                         f"{V6}={a}"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert out.read_text() == f"{V6}\tCrt.@init\tee\n"
+
+
+def test_siblings_with_the_same_names_in_both_versions_are_kept():
+    """Graph.GetMaxX/GetMaxY share one skeleton in every version; FID separates them by
+    parent/child relations, so neither is excluded (round 1: excluding them cost ~30 correct
+    6.0 rows and removed no wrong one)."""
+    libs = {V6: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa")],
+            V7: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa")]}
+    assert exclusions(libs) == []
+
+
+def test_sibling_missing_in_another_version_is_excluded():
+    """N is excluded when another library has the hash but not under N."""
+    libs = {V6: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa")],
+            V7: [_r("Graph.GetMaxX", "aa")]}
+    got = exclusions(libs)
+    assert [(e.library, e.name, e.others) for e in got] == [
+        (V6, "Graph.GetMaxY", (f"{V7}: Graph.GetMaxX",))]
+
+
+def test_named_somewhere_in_another_version_keeps_it_even_beside_an_unnamed_copy():
+    libs = {V6: [_r("A.X", "aa")],
+            V7: [_r("A.X", "aa"), _r("FUN_1", "aa", source="DEFAULT", addr="1000:0100")]}
+    assert exclusions(libs) == []

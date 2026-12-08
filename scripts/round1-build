@@ -53,7 +53,9 @@
 #              WORK/score/accuracy-SLUG.txt. Library under test: "Turbo Pascal/<VERSION>/real-mode".
 #
 # Refusals (before any work): a full run exits 3 if --db exists, or if WORK/score exists
-# (scores of an earlier database); --rescore exits 2 if --db is missing. Any run exits 3 when
+# (scores of an earlier database); --rescore exits 2 if --db is missing, and 3 if a kept
+# WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
+# by step 6, differs or is missing). Any run exits 3 when
 # the reviewed 7.x names differ from those WORK/lib was built with (WORK/names.fp; a WORK/lib
 # without it was built with none): the project holds the old names, so the run needs a new
 # --work, --project and --db.
@@ -89,6 +91,17 @@ if [ "$rescore" -eq 0 ]; then
   [ ! -e "$work/score" ] || { echo "round1-build: $work/score already exists (scores of an earlier database); refusing" >&2; exit 3; }
 else
   [ -f "$db" ] || die "--rescore needs the database at $db"
+  # stale-match guard: every kept matches.csv must come from THIS database (DB.sha256 beside it)
+  db_sum="$(sha256sum "$db" | cut -d' ' -f1)"
+  if [ -d "$work/score" ]; then
+    while IFS= read -r m; do
+      d="$(dirname "$m")"
+      if [ "$(cat "$d/DB.sha256" 2>/dev/null)" != "$db_sum" ]; then
+        echo "round1-build: $d/matches.csv was not made with $db (DB.sha256 differs or is missing); refusing (delete the stale matches)" >&2
+        exit 3
+      fi
+    done < <(find "$work/score" -name matches.csv)
+  fi
 fi
 
 SLUGS=(60-1990 70 701)
@@ -274,6 +287,7 @@ match() {  # match EXE DIR
   "$root/scripts/fidmatch" --fidb "$db" --exe "$1" --out "$2/matches.csv" \
     --functions "$2/functions.csv" > "$2/fidmatch.txt" 2> "$2/fidmatch.err" \
     || { tail -5 "$2/fidmatch.err" >&2; fail "fidmatch $1"; }
+  sha256sum "$db" | cut -d' ' -f1 > "$2/DB.sha256"
 }
 say "match sanity: 7.0 PROBETXT"
 match "$work/lib/70/PROBETXT/PROBETXT.EXE" "$work/score/sanity/70-PROBETXT"
