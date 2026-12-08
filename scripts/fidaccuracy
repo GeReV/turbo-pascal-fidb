@@ -1,0 +1,97 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# fidaccuracy — pool one version's per-program fidvalidate outcomes into its done-bar score.
+#
+# Why it exists: the bar (wrong_fraction <= 0.01, recall >= 0.80 over functions of at least
+# 16 bytes) is per VERSION over all its held-out programs, so the programs' outcomes are
+# pooled (summed), never averaged. It also reports the cross-version view (spec §6: every
+# program is matched against the whole database) and, for 6.0, which tier each wrong name
+# came from. See src/tpfidb/accuracy.py.
+#
+# Usage:
+#   scripts/fidaccuracy --library "Turbo Pascal/7.0 (1992)/real-mode" \
+#       --out reports/accuracy-70.csv PROG=local/r1/score/70/PROG/detail.csv ...
+#   scripts/fidaccuracy ... --tier-names reports/names-60-1990.csv      # 6.0: matched_tier
+#   scripts/fidaccuracy --help
+#
+#   Each PROG=DETAIL is a `fidvalidate --detail` file scored with --library LIB.
+#   --out (overwritten) gets every pooled row with a program column, plus matched_tier: the
+#   6.0 tier of the applied name when --tier-names is given (else empty).
+#
+# Stdout: the pooled validate report, the cross-version counts (multi_library, wrong_version),
+#   outcomes per truth source, one line per program, then every wrong and false-positive row
+#   (>= 16 bytes), and last `ACCURACY <LIB>: PASS|FAIL wrong_fraction=.. recall=..`.
+#
+# Exit codes: 0 the pooled bar passes; 1 it fails; 2 usage error or unreadable input.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import accuracy, names, validate  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"fidaccuracy: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _frac(x):
+    return "n/a" if x is None else f"{x:.4f}"
+
+
+def main() -> int:
+    ap = _Parser(prog="fidaccuracy", description="Pool per-program FID outcomes per version.")
+    ap.add_argument("--library", required=True)
+    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--tier-names", type=Path)
+    ap.add_argument("details", nargs="+", metavar="PROG=DETAIL")
+    a = ap.parse_args()
+    details = {}
+    for d in a.details:
+        prog, sep, path = d.partition("=")
+        if not sep or not prog or not path:
+            ap.error(f"expected PROG=DETAIL, got {d!r}")
+        if prog in details:
+            ap.error(f"program {prog} given twice")
+        details[prog] = Path(path)
+    try:
+        p = accuracy.pool(details)
+        tiers = accuracy.tier_of_names(names.read_names(a.tier_names)) if a.tier_names else {}
+        accuracy.write_rows(p, a.out, tiers)
+    except (OSError, ValueError) as e:
+        print(f"fidaccuracy: {e}", file=sys.stderr)
+        return 2
+    s = p.score
+    print(f"programs: {len(details)}")
+    print(validate.format_report(s, a.library))
+    print(f"cross-version: correct with several libraries {p.multi_library}, single-library "
+          f"{s.correct_exact_version}; wrong only by version {p.wrong_version}")
+    print("outcomes per truth source (>= 16 bytes): source correct/wrong/missed/false_positive")
+    for src in sorted(p.by_truth_source):
+        c = p.by_truth_source[src]
+        print(f"  {src}: {c['correct']}/{c['wrong']}/{c['missed']}/{c['false_positive']}")
+    print("per program: correct/wrong/missed/false_positive wrong_fraction recall")
+    for prog, ps in p.programs.items():
+        print(f"  {prog}: {ps.correct}/{ps.wrong}/{ps.missed}/{ps.false_positive} "
+              f"{_frac(ps.wrong_fraction)} {_frac(ps.recall)}")
+    bad = [(prog, o) for prog, o in p.rows
+           if not o.small and o.outcome in ("wrong", "false_positive")]
+    print(f"wrong and false-positive rows (>= 16 bytes): {len(bad)}")
+    for prog, o in bad:
+        print(f"  {prog} {o.address} {o.outcome}: truth {o.truth_name or '-'} ({o.source or '-'})"
+              f" matched {o.matched_name} [{';'.join(o.libraries)}]"
+              f" tier {tiers.get(o.matched_name, '-')} size {o.size}")
+    print(f"ACCURACY {a.library}: {'PASS' if s.passes else 'FAIL'} "
+          f"wrong_fraction={_frac(s.wrong_fraction)} recall={_frac(s.recall)}")
+    return 0 if s.passes else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

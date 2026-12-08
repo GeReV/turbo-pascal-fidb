@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# round1-build — build the TP 6.0/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
+#
+# Why it exists: round 1's verdict (spec §6, §10, §12) is one long serial pipeline over
+# three versions: name and import 27 probe programs, build one database, compile Borland's
+# demo programs as held-out tests, match each against the WHOLE database and score it. One
+# driver keeps every switch (folders, units, truth source per version) in one place, so the
+# measurement can be rerun exactly.
+#
+# Usage:
+#   scripts/round1-build                 # full run; refuses (exit 3) if the database exists
+#   scripts/round1-build --rescore       # keep the database; (re)match missing programs, rescore
+#   scripts/round1-build --db FILE --work DIR --project DIR/NAME   # override the defaults
+#   scripts/round1-build --help
+#
+#   Defaults: --db dist/turbo-pascal-real-mode.fidb, --work local/r1,
+#             --project local/ghidra/tpfid (gpr name tpfid).
+#
+# Steps (each resumable: a step whose output is already there is skipped):
+#   1 lib      per version and probe, WORK/lib/SLUG/PROBE/: the probe EXE copied as PROBE.EXE
+#              (PROBE87-87 builds PROBE87.EXE too; one folder cannot hold two programs of one
+#              name), NAMES.csv and SEEDS.csv. 7.x: the probe build's own (tpmap + syspas).
+#              6.0: tpnames rerun with --tiers reports/names-60-1990.csv, so System is named
+#              by tier and the seeds carry the no-return flags of the tier names.
+#   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
+#              names (VERSION: "6.0 (10-23-1990)", "7.0 (1992)", "7.01").
+#   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
+#              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
+#              scripts/tpcompile and named with scripts/tpnames (7.x --syspas, 6.0 --tiers):
+#              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
+#              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason.
+#   4 units    tpheldout units over every WORK/lib NAMES.csv (probe units dropped) ->
+#              WORK/units.txt; the same list goes to fidbuild and fidvalidate.
+#   5 build    scripts/fidbuild --root / -> --db. Skipped with --rescore (the db must exist).
+#   6 match    scripts/fidmatch per held-out program (no seeds, no names; MzLastPage only) ->
+#              WORK/score/SLUG/PROG/{matches,functions}.csv, plus one probe (7.0 PROBETXT) as a
+#              sanity check of the pipeline itself.
+#   7 score    scripts/fidvalidate --detail per program (exit 1 = the bar failed, a result),
+#              then scripts/fidaccuracy pools each version -> reports/accuracy-SLUG.csv and
+#              WORK/score/accuracy-SLUG.txt. Library under test: "Turbo Pascal/<VERSION>/real-mode".
+#
+# Refusals (before any work): a full run exits 3 if --db exists, or if WORK/score exists
+# (scores of an earlier database); --rescore exits 2 if --db is missing.
+# Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
+# Progress lines go to stderr; the last stdout lines are the per-version ACCURACY lines.
+#
+# Exit codes: 0 finished (whatever the bar says: read the ACCURACY lines); 1 a step failed;
+#             2 usage error or missing input; 3 output already exists.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
+die() { echo "round1-build: $*" >&2; exit 2; }
+fail() { echo "round1-build: FAILED: $*" >&2; exit 1; }
+say() { echo "[round1 $(date +%H:%M:%S)] $*" >&2; }
+
+db="$root/dist/turbo-pascal-real-mode.fidb" work="$root/local/r1" project="$root/local/ghidra/tpfid"
+rescore=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --rescore) rescore=1; shift ;;
+    --db|--work|--project)
+      [ "$#" -ge 2 ] || { usage >&2; die "$1 needs a value"; }
+      case "$1" in --db) db="$2" ;; --work) work="$2" ;; --project) project="$2" ;; esac
+      shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+
+if [ "$rescore" -eq 0 ]; then
+  [ ! -e "$db" ] || { echo "round1-build: $db already exists; refusing (remove it, or --rescore)" >&2; exit 3; }
+  [ ! -e "$work/score" ] || { echo "round1-build: $work/score already exists (scores of an earlier database); refusing" >&2; exit 3; }
+else
+  [ -f "$db" ] || die "--rescore needs the database at $db"
+fi
+
+SLUGS=(60-1990 70 701)
+declare -A VER=([60-1990]="6.0 (10-23-1990)" [70]="7.0 (1992)" [701]="7.01")
+PROBES=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X)
+TIERS="$root/reports/names-60-1990.csv"
+SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
+for s in "${SLUGS[@]}"; do
+  [ -f "$root/local/tp/$s/TURBO.TPL" ] || die "no TP install at local/tp/$s"
+  for p in "${PROBES[@]}"; do
+    [ -f "$root/local/build/$s/$p/NAMES.csv" ] || die "no probe build at local/build/$s/$p (scripts/tpprobes $s)"
+  done
+done
+[ -f "$TIERS" ] || die "no tier names at $TIERS"
+[ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
+
+# system_args SLUG: the tpnames flags that name System for that version
+system_args() {
+  if [ "$1" = 60-1990 ]; then
+    echo "--tiers"; echo "$TIERS"
+  else
+    echo "--syspas"; echo "$SYSPAS"
+  fi
+}
+library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
+
+mkdir -p "$work" "$(dirname "$project")" "$(dirname "$db")"
+
+# --- 1 lib ------------------------------------------------------------------------------------
+for s in "${SLUGS[@]}"; do
+  tp="$root/local/tp/$s"
+  mapfile -t sysargs < <(system_args "$s")
+  for p in "${PROBES[@]}"; do
+    d="$work/lib/$s/$p"
+    [ -f "$d/DONE" ] && continue
+    b="$root/local/build/$s/$p"
+    exe=("$b"/*.EXE); map=("$b"/*.MAP)
+    [ "${#exe[@]}" -eq 1 ] && [ -f "${exe[0]}" ] && [ "${#map[@]}" -eq 1 ] || fail "$b: expected one EXE and one MAP"
+    rm -rf "$d"; mkdir -p "$d"
+    cp -f "${exe[0]}" "$d/$p.EXE" || fail "copy ${exe[0]}"
+    if [ "$s" = 60-1990 ]; then
+      "$root/scripts/tpnames" --exe "${exe[0]}" --map "${map[0]}" --tpl "$tp/TURBO.TPL" \
+        --int-dir "$tp" "${sysargs[@]}" --out "$d/NAMES.csv" --entries "$d/ENTRIES.csv" \
+        --seeds "$d/SEEDS.csv" > "$d/tpnames.txt" || fail "tpnames $s $p"
+      cmp -s "$d/ENTRIES.csv" "$b/ENTRIES.csv" || fail "$s $p: ENTRIES.csv differs from the probe build's"
+    else
+      cp -f "$b/NAMES.csv" "$b/SEEDS.csv" "$d/" || fail "copy $b names/seeds"
+    fi
+    touch "$d/DONE"
+    say "lib $s $p: $(($(wc -l < "$d/NAMES.csv") - 1)) names, $(($(wc -l < "$d/SEEDS.csv") - 1)) seeds"
+  done
+done
+
+# --- 2 import ---------------------------------------------------------------------------------
+n=0
+for s in "${SLUGS[@]}"; do
+  for p in "${PROBES[@]}"; do
+    n=$((n + 1))
+    d="$work/lib/$s/$p"
+    [ -f "$d/IMPORTED" ] && continue
+    say "import $n/$(( ${#SLUGS[@]} * ${#PROBES[@]} )): $s $p"
+    "$root/scripts/fidimport" --project "$project" --folder "Turbo Pascal/${VER[$s]}/real-mode" \
+      --exe "$d/$p.EXE" --names "$d/NAMES.csv" --seeds "$d/SEEDS.csv" --ledger "$d/ledger.csv" \
+      2> "$d/fidimport.err"
+    rc=$?
+    case "$rc" in
+      0) ;;
+      3) say "  $p is already in the project folder; counted as imported" ;;
+      *) tail -5 "$d/fidimport.err" >&2; fail "fidimport $s $p (exit $rc)" ;;
+    esac
+    touch "$d/IMPORTED"
+  done
+done
+
+# --- 3 held -----------------------------------------------------------------------------------
+for s in "${SLUGS[@]}"; do
+  tp="$root/local/tp/$s"
+  mapfile -t sysargs < <(system_args "$s")
+  h="$work/held/$s"
+  mkdir -p "$h"
+  if [ ! -d "$h/src" ]; then
+    "$root/scripts/tpheldout" stage "$tp" "$h/src" || fail "stage $s"
+  fi
+  mapfile -t progs < <("$root/scripts/tpheldout" programs "$tp")
+  [ "${#progs[@]}" -gt 0 ] || fail "no programs in $tp"
+  i=0
+  for g in "${progs[@]}"; do
+    i=$((i + 1))
+    o="$h/$g"
+    [ -f "$o/TRUTH.csv" ] || [ -f "$o/SKIP" ] && continue
+    mkdir -p "$o"
+    say "held $s $i/${#progs[@]}: $g"
+    if ! "$root/scripts/tpcompile" --tp "$tp" --src "$h/src/$g.PAS" --out "$o" > /dev/null 2> "$o/compile.err"; then
+      { echo -n "compile: "; grep -m1 . "$o/compile.err"; } > "$o/SKIP"
+      say "  skip: $(cat "$o/SKIP")"
+      continue
+    fi
+    if ! "$root/scripts/tpnames" --exe "$o/$g.EXE" --map "$o/$g.MAP" --tpl "$tp/TURBO.TPL" \
+        --int-dir "$tp" "${sysargs[@]}" --out "$o/TRUTH.csv" --entries "$o/ENTRIES.csv" \
+        > "$o/tpnames.txt" 2> "$o/tpnames.err"; then
+      { echo -n "tpnames: "; grep -m1 . "$o/tpnames.err"; } > "$o/SKIP"
+      say "  skip: $(cat "$o/SKIP")"
+    fi
+  done
+done
+
+# --- 4 units ----------------------------------------------------------------------------------
+units="$("$root/scripts/tpheldout" units --own-dir "$root/probes" "$work"/lib/*/*/NAMES.csv)" \
+  || fail "units"
+[ -n "$units" ] || fail "no units"
+echo "$units" > "$work/units.txt"
+say "units: $units"
+
+# --- 5 build ----------------------------------------------------------------------------------
+if [ "$rescore" -eq 0 ]; then
+  say "fidbuild -> $db"
+  "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
+    > "$work/fidbuild.txt" || fail "fidbuild (see above)"
+  cat "$work/fidbuild.txt"
+  grep -q "^FIDB .*: 3 libraries" "$work/fidbuild.txt" || fail "the database does not hold 3 libraries"
+fi
+
+# --- 6 match ----------------------------------------------------------------------------------
+match() {  # match EXE DIR
+  [ -s "$2/matches.csv" ] && [ -s "$2/functions.csv" ] && return 0
+  rm -f "$2/matches.csv" "$2/functions.csv"
+  mkdir -p "$2"
+  "$root/scripts/fidmatch" --fidb "$db" --exe "$1" --out "$2/matches.csv" \
+    --functions "$2/functions.csv" > "$2/fidmatch.txt" 2> "$2/fidmatch.err" \
+    || { tail -5 "$2/fidmatch.err" >&2; fail "fidmatch $1"; }
+}
+say "match sanity: 7.0 PROBETXT"
+match "$work/lib/70/PROBETXT/PROBETXT.EXE" "$work/score/sanity/70-PROBETXT"
+for s in "${SLUGS[@]}"; do
+  mapfile -t progs < <(cd "$work/held/$s" && ls -d */ | tr -d / | while read -r g; do
+    [ -f "$g/TRUTH.csv" ] && echo "$g"; done)
+  i=0
+  for g in "${progs[@]}"; do
+    i=$((i + 1))
+    say "match $s $i/${#progs[@]}: $g"
+    match "$work/held/$s/$g/$g.EXE" "$work/score/$s/$g"
+  done
+done
+
+# --- 7 score ----------------------------------------------------------------------------------
+validate() {  # validate TRUTH DIR LIBRARY
+  "$root/scripts/fidvalidate" --truth "$1" --matches "$2/matches.csv" --functions "$2/functions.csv" \
+    --library "$3" --units "$units" --detail "$2/detail.csv" > "$2/validate.txt"
+  local rc=$?
+  [ "$rc" -le 1 ] || fail "fidvalidate $2 (exit $rc)"
+}
+validate "$work/lib/70/PROBETXT/NAMES.csv" "$work/score/sanity/70-PROBETXT" "$(library 70)"
+say "sanity (7.0 PROBETXT against its own names): $(grep -E '^(wrong_fraction|recall)' "$work/score/sanity/70-PROBETXT/validate.txt" | tr '\n' ' ')"
+results=()
+for s in "${SLUGS[@]}"; do
+  pairs=()
+  for d in "$work/score/$s"/*/; do
+    g="$(basename "$d")"
+    validate "$work/held/$s/$g/TRUTH.csv" "$work/score/$s/$g" "$(library "$s")"
+    pairs+=("$g=$work/score/$s/$g/detail.csv")
+  done
+  tier=()
+  [ "$s" = 60-1990 ] && tier=(--tier-names "$TIERS")
+  "$root/scripts/fidaccuracy" --library "$(library "$s")" --out "$root/reports/accuracy-$s.csv" \
+    "${tier[@]}" "${pairs[@]}" > "$work/score/accuracy-$s.txt"
+  rc=$?
+  [ "$rc" -le 1 ] || fail "fidaccuracy $s (exit $rc)"
+  results+=("$(tail -1 "$work/score/accuracy-$s.txt")")
+done
+for s in "${SLUGS[@]}"; do
+  skips=$(find "$work/held/$s" -name SKIP | wc -l)
+  say "held-out $s: $(ls "$work/score/$s" | wc -l) scored, $skips skipped"
+done
+printf '%s\n' "${results[@]}"
+exit 0
