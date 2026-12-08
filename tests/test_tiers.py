@@ -110,13 +110,24 @@ def test_align_equal_calls_agree():
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0)}
 
 
-def test_align_replace_charges_both_sides():
+def test_align_replace_charges_6x_side_only():
     conflicts = []
     ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 51]], E7),
                      E6, E7, conflicts=conflicts)
     assert ev[9] == SlotEvidence(0, 1) and ev[10] == SlotEvidence(0, 1)
-    assert ev[5] == SlotEvidence(0, 1) and ev[51] == SlotEvidence(2, 0)
+    assert 5 not in ev and ev[51] == SlotEvidence(2, 0)
     assert conflicts == [("1000:0000", "1000:0000", (9, 10), (5,))]
+
+
+def test_align_asymmetry_7x_replacement_says_nothing_about_6x_index():
+    # 6.0 calls 51 where 7.x calls 5: only 51 is charged. 5 keeps its agree and becomes
+    # same-slot; swapping the builds' roles charges 5 instead.
+    ev = align_calls(_calls("1000", [[5, 51]], E6), _calls("1000", [[5, 5]], E7), E6, E7)
+    assert ev == {5: SlotEvidence(1, 0), 51: SlotEvidence(0, 1)}
+    t = _tiers({5: "2000:0000", 51: "2000:0040"}, evidence=ev)
+    assert t[5].tier == "same-slot" and t[51].tier == "reused"
+    ev = align_calls(_calls("1000", [[5, 5]], E6), _calls("1000", [[5, 51]], E7), E6, E7)
+    assert ev == {5: SlotEvidence(1, 1)}
 
 
 def test_align_insert_is_not_disagreement():
@@ -238,7 +249,8 @@ def test_real_overlap_pair(tmp_path):
         cells = [c.strip() for c in line.strip("|").split("|")]
         if len(cells) >= 4 and cells[0].isdigit():
             tiers[int(cells[0])] = cells[3]
-    assert tiers[9] == "reused" and tiers[10] == "reused"
+    assert tiers[9] in ("reused", "unverified") and tiers[10] in ("reused", "unverified")
+    assert tiers[5] != "reused" and tiers[51] != "reused"  # LongMul, RangeCheck
     assert tiers[14] == "exact"  # SCopy: the overlap report's byte-identical anchor
     # The overlap report named 69 entries <= 137 by byte-identical GHIDRA bodies and 41 more
     # by call sites. Masked TPU extents (`exact`) absorb some of those 41 (thunks that differ
@@ -268,7 +280,7 @@ def test_align_whole_program_ignores_procedure_boundaries():
         align_calls(calls6, calls7, E6, E7)
     ev = align_calls(calls6, calls7, E6, E7, whole=True)
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0),
-                  9: SlotEvidence(0, 1), 10: SlotEvidence(0, 1)}
+                  9: SlotEvidence(0, 1)}  # 10 is the 7.x side: not charged
 
 
 @pytest.mark.skipif(not all(p.exists() for p in REAL), reason="Borland input absent")

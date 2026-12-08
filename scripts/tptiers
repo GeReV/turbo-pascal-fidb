@@ -270,7 +270,8 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       f"{sum(1 for e in evidence.values() if e.agree)} indices; "
       f"{len(conflicts)} replace ops.\n")
     w("### Disagreements (replace ops)\n")
-    w("Each counts `disagree` for every index on both sides.\n")
+    w("Each counts `disagree` for every 6.0 index in it, and only the 6.0 side: a 7.x call to "
+      "j where 6.0 calls k says nothing about 6.0's routine at j.\n")
     if conflicts:
         w("| probe | 6.0 caller | 7.x caller | 6.0 indices | 7.x indices |")
         w("|---|---|---|---|---|")
@@ -332,9 +333,8 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       f"many legitimately differ): " + (", ".join(diff) or "none") + ".\n")
 
     w("## For Task 10: entries without a name\n")
-    w("A `reused` entry with agreeing call sites took its `disagree` only as one side of a "
-      "replace op next to another index (table above); the rule charges both sides, so it "
-      "may be collateral rather than a reused index. Agree/disagree are shown for each.\n")
+    w("A `reused` entry is called, at some site, where 7.x calls a different index (6.0 "
+      "side of a replace op, table above). Agree/disagree are shown for each.\n")
     sel = [r for r in rows if r.tier == "reused"]
     w(f"- **reused** ({len(sel)}): " + (", ".join(
         f"{r.index} (7.x {names7[r.index]}; agree {evidence[r.index].agree}, disagree "

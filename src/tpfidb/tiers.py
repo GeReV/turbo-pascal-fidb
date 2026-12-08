@@ -37,8 +37,10 @@ and must report that it did. Each procedure's System far-call targets become ent
 (an address shared by several entries maps to the LOWEST index, on both sides; a target that
 is no entry address is dropped and reported via `nonentry`). The two index lists are aligned
 with difflib.SequenceMatcher(autojunk=False): equal runs count `agree` per index; a replace
-counts `disagree` for every index on BOTH sides of it (6.0's and 7.0's); inserts and deletes
-count nothing (one compiler inlined or added a call). `drop7` removes 7.0 calls to entries only
+counts `disagree` for every 6.0 index in it, and ONLY the 6.0 side (controller ruling,
+2026-12-08): a 7.0 call to j where 6.0 calls k shows that 6.0's routine at k does another
+job, and says nothing about 6.0's routine at j. Inserts and deletes count nothing (one
+compiler inlined or added a call). `drop7` removes 7.0 calls to entries only
 7.x syntax reaches before aligning, so guarded ({$IFNDEF VER60}) code cannot turn an insert
 into a replace.
 """
@@ -253,7 +255,7 @@ def align_calls(calls6: list[Call], calls7: list[Call], entries6: dict[int, str]
                 for k in s6[a0:a1]:
                     agree[k] = agree.get(k, 0) + 1
             elif op == "replace":
-                for k in s6[a0:a1] + s7[b0:b1]:
+                for k in s6[a0:a1]:
                     disagree[k] = disagree.get(k, 0) + 1
                 if conflicts is not None:
                     conflicts.append((c6, c7, tuple(s6[a0:a1]), tuple(s7[b0:b1])))
