@@ -139,3 +139,12 @@ def test_rtl_rows_place_reviewed_names_and_skip_taken_addresses():
     assert rtl_rows({160: "X"}, {}, set(), indices={160}) == []  # block not linked here
     with pytest.raises(ValueError):
         rtl_rows({999: "X"}, {}, set(), indices={160})
+
+
+def test_rtl_rows_report_entries_whose_block_is_not_linked():
+    from tpfidb.rtlnames import rtl_rows
+    skipped = []
+    rows = rtl_rows({155: "ClearDSeg", 160: "PrintString", 170: "RealAdd"}, {155: "1000:0010"},
+                    set(), None, {155, 160, 170}, skipped)
+    assert [r.name for r in rows] == ["ClearDSeg"]
+    assert skipped == [(160, "PrintString"), (170, "RealAdd")]

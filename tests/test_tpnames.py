@@ -241,6 +241,27 @@ def test_cli_synthetic_ok(tmp_path):
                                          f"syspas 0), 1 entries placed, 2/3 blocks linked")
 
 
+def test_cli_rtl_names_report_entries_whose_block_is_not_linked(tmp_path):
+    """A reviewed rtl row whose entry sits in a block this EXE does not link gets no name and
+    is listed on the `rtl skipped` line (it used to vanish silently)."""
+    from test_tpu import _tpu
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    tpl.write_bytes(_tpu("TPUQ", name=b"System", blocks=[(b, []) for b in (A, B, C)],
+                         entries=[(0, 0), (1, 0), (2, 0)]))   # entry 2 in unlinked block 1
+    sp = tmp_path / "SYSTEM.PAS"
+    sp.write_text("procedure First; external {MAIN};\n")
+    hand = tmp_path / "h.csv"
+    hand.write_text("version,index,name,evidence,reviewer\n"
+                    "70,2,Second,e,controller+review\n70,3,Third,e,controller+review\n")
+    out = tmp_path / "n.csv"
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--syspas", sp,
+             "--rtl-names", hand, "--rtl-version", "70", "--out", out, "--entries", tmp_path / "e.csv")
+    assert r.returncode == 0, r.stderr
+    assert "rtl skipped (block not linked) 1; 2 Second" in r.stdout.splitlines()
+    assert [(x.name, x.source) for x in read_names(out)] == [("First", "syspas"), ("Third", "rtl")]
+    assert r.stdout.splitlines()[-1].endswith("syspas 1, rtl 1), 2 entries placed, 2/3 blocks linked")
+
+
 def _need(*paths):
     if not all(p.exists() for p in paths):
         pytest.skip("Borland input absent")

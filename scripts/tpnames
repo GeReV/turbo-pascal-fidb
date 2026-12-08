@@ -22,7 +22,9 @@
 # --rtl-names CSV --rtl-version 70|701 (7.x, with --syspas): name System entries past the
 #   externals from inputs/hand-names-7x.csv, REVIEWED rows of that version only
 #   (rtlnames.reviewed: reviewer controller+review); source `rtl`. An entry on an address
-#   that already has a System name gets none (listed with the dropped aliases).
+#   that already has a System name gets none (listed with the dropped aliases); a reviewed
+#   entry whose block this EXE does not link gets none and is listed on the
+#   `rtl skipped (block not linked) <n>; <index> <name>; ...` line.
 # --tiers CSV (6.0 only; exclusive with --syspas): the tier names tptiers wrote, keyed by
 #   FULL-LINK address. Each placed entry k is named by the tier row at
 #   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
@@ -37,7 +39,8 @@
 #   A map public on a System entry address is an error (exit 1). Names and units are
 #   respelled as the .INT files spell them. All CSVs are written to temps and renamed,
 #   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
-#   Stdout: canonicalisation counts, dropped aliases, with --seeds a
+#   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
+#   with --seeds a
 #   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
 #   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>][, rtl <r>]), <e> entries
 #   placed, <k>/<m> blocks linked` (tiers only with --tiers, rtl only with --rtl-names).
@@ -164,11 +167,12 @@ def main(argv):
                                  f"{sorted(clash)}: placement or map is wrong")
             sys_rows = sys_rows + tier_rows
         rtl_rows = []
+        rtl_skipped: list[tuple[int, str]] = []
         if args.rtl_names:
             rtl_rows = rtlnames.rtl_rows(
                 rtlnames.reviewed(rtlnames.read_rows(args.rtl_names), args.rtl_version),
                 {e.index: e.address for e in entries}, {r.address for r in sys_rows}, dropped,
-                {e.index for e in unit.entries})
+                {e.index for e in unit.entries}, rtl_skipped)
             clash = {r.address for r in map_rows} & {r.address for r in rtl_rows}
             if clash:
                 raise ValueError(f"map publics and rtl-named System entries share addresses "
@@ -183,6 +187,9 @@ def main(argv):
     print("canonical names: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print(f"aliases dropped {len(dropped)}"
           + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
+    if args.rtl_names:
+        print(f"rtl skipped (block not linked) {len(rtl_skipped)}"
+              + "".join(f"; {k} {n}" for k, n in rtl_skipped))
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
     tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
