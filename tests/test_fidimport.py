@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tpfidb.names import NameRow, qualified, read_names, write_names
+from tpfidb.validate import linear
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = Path(__file__).parent / "fixtures" / "owlib"
@@ -260,11 +261,29 @@ def test_seed_covering_the_next_seed_is_skipped(tmp_path):
     assert inside in funcs and DO_EXIT not in funcs
 
 
+def test_seed_left_a_placeholder_fails_the_import(tmp_path):
+    """The OW limit case: flow from __do_exit_with_msg_ runs past INT 21h/4Ch into its
+    copyright string and covers the __GETDS seed (0613) with an offcut instruction, so after
+    analysis 0613 is still a one-byte dummy. The post-analysis seed check must fail the
+    import (rolled back) and name the seed; SeedFunctions' own sentinel cannot see it."""
+    names = _owmap_csv(tmp_path / "names.csv")
+    seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 1), ("1000:0613", 0)])
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
+    assert r.returncode == 1, r.stdout[-3000:] + r.stderr[-3000:]
+    log = Path(r.stderr.split("log kept at ")[1].split(";")[0])
+    assert "SEEDFUNCTIONS OK created=2" in log.read_text()  # the pre-script was content
+    assert "SEEDCHECK FAILED" in r.stderr
+    assert "1000:0613" in r.stderr and "no instruction at entry" in r.stderr
+    assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
+    assert not ledger.exists()
+
+
 def test_seeds_with_no_analysis_is_usage_error(tmp_path):
     names = _owmap_csv(tmp_path / "names.csv")
     seeds = _seeds(tmp_path / "seeds.csv", [(EXIT_C, 0)])
     r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds), "--no-analysis"])
     assert r.returncode == 2, r.stderr
+    assert "--seeds needs auto-analysis; it cannot be used with --no-analysis" in r.stderr
     assert not ledger.exists() and not any(proj.iterdir())
 
 
@@ -288,7 +307,8 @@ def test_real_tp70_seeds_stop_main_before_initturbo(tmp_path):
     """TP7 OVERLAP: unseeded, the main program's body runs past its final CALLF Halt and
     swallows InitTurbo (overlap report, Boundary artefacts). Seeded, InitTurbo is a function
     at 1140:0000, main ends before it, and every seed not shadow-skipped is a real function."""
-    if not all(p.exists() for p in (WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS)):
+    if not all(p.exists() for p in (WORK70 / "OVERLAP.EXE", WORK70 / "OVERLAP.MAP",
+                                    TP70 / "TURBO.TPL", SYSPAS)):
         pytest.skip("Borland input absent")
     names, ents, seeds = tmp_path / "n.csv", tmp_path / "e.csv", tmp_path / "s.csv"
     r = subprocess.run(
@@ -315,7 +335,7 @@ def test_real_tp70_seeds_stop_main_before_initturbo(tmp_path):
     funcs = {f["address"]: f for f in csv.DictReader(out.open())}
     assert funcs["1140:0000"]["name"] == "System.InitTurbo"
     main = funcs["1000:13b9"]
-    assert main["body_max"].startswith("1000:"), main  # ends in the program segment
+    assert linear(main["body_max"]) < linear("1140:0000"), main  # ends before InitTurbo
     skipped = {x["address"] for x in _ledger(ledger) if x["note"].startswith("seed: skipped")}
     assert skipped == {"1140:05ec", "1140:0bdc", "1140:0db2"}  # the DB 0BAh PChar entries
     for row in csv.DictReader(seeds.open()):

@@ -267,7 +267,12 @@ def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: s
 # only when no 8087 and no emulator, else returns via Init8087). `Halt` and `RunError` are the
 # Pascal-level names of HaltTurbo/HaltError: they are not SYSTEM.PAS externals, so a names CSV
 # never carries them. Internal error stubs (RRangeError, ROverflow, RDivZero in F48H) are
-# not externals and get no name, so they cannot be selected by name here.
+# not externals and get no name, so they cannot be selected by name here. Likewise
+# Terminate (entry 157, MAIN.ASM: the common tail of HaltError/HaltTurbo, ending in
+# the DOS terminate call (function 4Ch)) never returns, but it is a TPU entry past the 154 SYSTEM.PAS
+# externals, so it has no name in the names CSV and this name-keyed set cannot select it:
+# its seed is a plain one (noreturn=0). Nothing CALLs it (HaltError JMPs, HaltTurbo falls
+# in), so the missing flag changes no caller's flow.
 NORETURN_NAMES = frozenset({"HaltError", "HaltTurbo", "Overflow", "RangeError",
                             "LibEntry", "LibExit", "LibExitProc", "InitTask"})
 

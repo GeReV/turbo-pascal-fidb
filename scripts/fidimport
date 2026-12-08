@@ -14,9 +14,12 @@
 # caller's body past a CALL to a terminating routine (the TP7 main program swallowing
 # InitTurbo). HeadlessAnalyzer runs pre-scripts, then reAnalyzeAll + startAnalysis, then
 # post-scripts, all in one session; so the order is import (no analysis yet), seeds,
-# auto-analysis, ApplyNames. Its ledger rows go to the same --ledger (note "seed: ...").
-# Success then also needs "SEEDFUNCTIONS OK". --seeds with --no-analysis is a usage error
-# (seeding exists to steer analysis).
+# auto-analysis, ghidra_scripts/CheckSeeds.java (first post-script), ApplyNames. Its ledger
+# rows go to the same --ledger (note "seed: ..."). CheckSeeds verifies AFTER analysis that
+# every created seed is still a function with an instruction at its entry, a body over one
+# byte and its no-return flag; any failure fails the import (rolled back, failing seeds
+# listed). Success then also needs "SEEDFUNCTIONS OK" and "SEEDCHECK OK". --seeds with
+# --no-analysis is a usage error (seeding exists to steer analysis).
 #
 # Usage:
 #   scripts/fidimport --project DIR/NAME --folder "Lib/Ver/Variant" --exe EXE \
@@ -88,9 +91,10 @@ projname="$(basename "$project")"
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 exe="$(abs "$exe")"; names="$(abs "$names")"
 ledger="$(abs "$ledger")"
-prescript=()
+prescript=() checkscript=()
 if [ -n "$seeds" ]; then
   prescript=(-preScript SeedFunctions.java "$(abs "$seeds")" "$ledger")
+  checkscript=(-postScript CheckSeeds.java)
 fi
 projdir="$(cd "$projdir" && pwd)"
 
@@ -135,18 +139,20 @@ log="$(mktemp "${TMPDIR:-/tmp}/fidimport.XXXXXX")"
 echo "fidimport: importing $prog into $projdir/$projname:/${folder#/} (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname/${folder#/}" \
   -import "$exe" -processor "x86:LE:16:Real Mode" $noanalysis -okToDelete \
-  -scriptPath "$SELF/ghidra_scripts" "${prescript[@]}" \
+  -scriptPath "$SELF/ghidra_scripts" "${prescript[@]}" "${checkscript[@]}" \
   -postScript ApplyNames.java "$names" "$ledger" > "$log" 2>&1
 rc=$?
 
 seeds_ok=1
-if [ -n "$seeds" ] && ! grep -q "SEEDFUNCTIONS OK" "$log"; then
+if [ -n "$seeds" ] && { ! grep -q "SEEDFUNCTIONS OK" "$log" || ! grep -q "SEEDCHECK OK" "$log"; }; then
   seeds_ok=0
 fi
 if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || [ "$seeds_ok" -eq 0 ] \
    || ! grep -q "APPLYNAMES OK" "$log"; then
   echo "fidimport: FAILED (exit $rc); log kept at $log; last lines:" >&2
   tail -25 "$log" >&2
+  # every failing seed, even if the list is longer than the tail
+  grep -o "SEEDCHECK BAD.*" "$log" | sed 's/ *(GhidraScript) *$//; s/^/fidimport: /' >&2
   # roll back: the project if we created it, else verify the program was dropped
   if [ "$proj_existed" -eq 0 ]; then
     rm -rf "$projdir/$projname.rep" "$projdir/$projname.gpr" "$projdir/$projname.lock" "$projdir/$projname.lock~"
@@ -161,5 +167,6 @@ if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || [ "$seeds_ok" -eq 0 ] \
   exit 1
 fi
 [ -n "$seeds" ] && grep -o "SEEDFUNCTIONS OK.*" "$log" | tail -1 >&2
+[ -n "$seeds" ] && grep -o "SEEDCHECK OK.*" "$log" | tail -1 >&2
 grep -o "APPLYNAMES OK.*" "$log" | tail -1 >&2
 exit 0

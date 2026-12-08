@@ -47,6 +47,11 @@
 // -okToDelete) without rethrowing, like ApplyNames: a pre-script that asks for it makes
 // headless skip analysis and the post-scripts and discard the import.
 //
+// Its brackets close BEFORE analysis, so they cannot see a seed that analysis leaves a
+// one-byte dummy (or removes): the created seeds are handed, through the GhidraState
+// variable TPFIDB_SEEDS_CREATED, to the CheckSeeds post-script, which verifies them after
+// auto-analysis (fidimport requires both sentinels).
+//
 // Exit contract: headless exits 0 even when a script fails, so on success this prints
 // "SEEDFUNCTIONS skipped=K existing=E" then the sentinel
 // "SEEDFUNCTIONS OK created=N noreturn=M" (M = flags set by this run); callers check it.
@@ -66,6 +71,9 @@ import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.symbol.SourceType;
 
 public class SeedFunctions extends HeadlessScript {
+
+	/** GhidraState variable: the created seeds, "seg:off:N" space-separated (N = noreturn). */
+	static final String CREATED_VAR = "TPFIDB_SEEDS_CREATED";
 
 	@Override
 	public void run() throws Exception {
@@ -107,6 +115,7 @@ public class SeedFunctions extends HeadlessScript {
 		int flagged = 0;
 		int existing = 0;
 		int skipped = 0;
+		StringBuilder createdSeeds = new StringBuilder();  // for CheckSeeds, after analysis
 
 		boolean newLedger = !ledgerFile.exists() || ledgerFile.length() == 0;
 		try (PrintWriter led = new PrintWriter(new FileWriter(ledgerFile, true))) {
@@ -172,6 +181,9 @@ public class SeedFunctions extends HeadlessScript {
 					}
 				}
 				ledger(led, s.text, old, f.getName(), wasCreated, note);
+				if (wasCreated == 1) {
+					createdSeeds.append(s.text).append(s.noReturn ? ":1" : ":0").append(' ');
+				}
 			}
 		}
 
@@ -186,6 +198,9 @@ public class SeedFunctions extends HeadlessScript {
 				" after=" + noRetAfter + " flagged=" + flagged);
 		}
 		println("SEEDFUNCTIONS skipped=" + skipped + " existing=" + existing);
+		// handed to the CheckSeeds post-script: headless passes one GhidraState from the
+		// pre-scripts to the post-scripts (HeadlessAnalyzer.analyzeProgram)
+		state.addEnvironmentVar(CREATED_VAR, createdSeeds.toString().trim());
 		println("SEEDFUNCTIONS OK created=" + created + " noreturn=" + flagged);
 	}
 

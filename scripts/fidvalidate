@@ -17,7 +17,8 @@
 #
 #   --truth      names CSV (address,name,unit,source), e.g. `scripts/owmap HELD.MAP`
 #   --matches    fidmatch output (address,matched_name,libraries,candidates)
-#   --functions  fidmatch --functions output (address,name,source,body_size), for sizes
+#   --functions  fidmatch --functions output (address,name,source,body_size,noreturn,body_max;
+#                only address and body_size are read), for sizes
 #   --library    the true library, family/version/variant
 #   --units      REQUIRED, comma-separated: the library units whose functions are truth.
 #                Truth rows of other units (the held-out program's own code) are not truth:
