@@ -3,7 +3,11 @@ name = "tpfidb"
 version = "0.1.0"
 description = "Build a Ghidra Function ID database for Turbo Pascal"
 requires-python = ">=3.11"
-dependencies = ["py7zr", "pyfatfs"]
+dependencies = [
+    "py7zr",
+    "pyfatfs",
+    "setuptools<81",
+]
 
 [dependency-groups]
 dev = ["pytest"]

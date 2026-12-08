@@ -1,0 +1,72 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["py7zr", "pyfatfs", "setuptools<81"]
+# ///
+# extract — unpack a .7z of floppy images into plain files.
+#
+# Why it exists: the input archives are untrusted .7z files holding raw FAT
+# disk images. This unpacks them with our own path-safety checks (names that
+# escape OUTDIR are skipped and listed, never written) and records a sha256
+# listing so later steps work from files, not images.
+#
+# Usage:
+#   scripts/extract ARCHIVE OUTDIR
+#
+# Output: OUTDIR/archive/ (raw), OUTDIR/files/<image-stem>/ (image contents),
+#         OUTDIR/listing.json.
+#
+# Exit codes: 0 OK; 1 archive/image unreadable; 2 usage error;
+#             3 OUTDIR exists and is non-empty; 4 unsupported image format
+#             (IMD/TD0, or a FAT image pyfatfs cannot open; files named on stderr).
+import argparse
+import sys
+from pathlib import Path
+
+# Import tpfidb from the repo's src/, located relative to this file.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import warnings  # noqa: E402
+
+# pyfatfs -> fs imports pkg_resources, which warns; harmless, keeps stderr clean.
+warnings.filterwarnings("ignore", module="fs")
+warnings.filterwarnings("ignore", module="pkg_resources")
+
+from tpfidb import extract  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"extract: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="extract", description="Unpack a .7z of floppy images.")
+    ap.add_argument("archive", type=Path, help="the .7z archive")
+    ap.add_argument("outdir", type=Path, help="output directory (must be absent or empty)")
+    args = ap.parse_args(argv)
+
+    if not args.archive.is_file():
+        print(f"extract: not a file: {args.archive}", file=sys.stderr)
+        return 2
+    try:
+        listing = extract.extract_archive(args.archive, args.outdir)
+    except extract.OutputNotEmpty as e:
+        print(f"extract: {e}", file=sys.stderr)
+        return 3
+    except extract.UnsupportedFormat as e:
+        print(f"extract: {e}", file=sys.stderr)
+        return 4
+    except extract.ExtractError as e:
+        print(f"extract: {e}", file=sys.stderr)
+        return 1
+    for path, reason in listing.skipped:
+        print(f"skipped {path}: {reason}", file=sys.stderr)
+    print(f"OK: {len(listing.files)} file(s), {len(listing.skipped)} skipped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
