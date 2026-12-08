@@ -1,2 +1,7 @@
 local/
 .superpowers/
+dist/
+*.fidb
+__pycache__/
+.venv/
+results/

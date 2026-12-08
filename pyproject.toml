@@ -1,0 +1,22 @@
+[project]
+name = "tpfidb"
+version = "0.1.0"
+description = "Build a Ghidra Function ID database for Turbo Pascal"
+requires-python = ">=3.11"
+dependencies = ["py7zr", "pyfatfs"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tpfidb"]
+
+[tool.pytest.ini_options]
+markers = ["ghidra: needs the local Ghidra toolchain (run with -m ghidra)"]
+addopts = "-m 'not ghidra'"
+testpaths = ["tests"]
+pythonpath = ["src"]
