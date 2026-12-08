@@ -1,0 +1,128 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tprtlnames — propose names for 7.x System entries past the externals, from the BP7 RTL source.
+#
+# Why it exists: SYSTEM.PAS names only the 154 MSDOS externals; the 7.x TPU has 187 entries.
+# The rest are RTL routines whose ASM PUBLIC (or OBJ PUBDEF) names are in the RTL source.
+# This writes PENDING rows for inputs/hand-names-7x.csv with the evidence, and a dump per entry
+# (TPU bytes disassembled beside the source at the label) for the reviewer. Rule:
+# src/tpfidb/rtlnames.py. It first checks the block -> module mapping on the externals and
+# refuses (exit 1) if any external's block is not the module declaring it PUBLIC.
+#
+# Usage:
+#   scripts/tprtlnames --version 70 --tpl local/tp/70/TURBO.TPL --rtl local/round1/rtl00 \
+#       --dump-dir "$TMPDIR/rtl7x/70" --out "$TMPDIR/rtl7x/70.csv"
+#   scripts/tprtlnames --help
+#
+# Output: --out (overwritten): version,index,name,evidence,reviewer (reviewer `pending`);
+#   evidence = "<file:line or PUBDEF>; <block rule>; dump <dump file>". The one-line description
+#   of the code is added by hand before the rows go into inputs/hand-names-7x.csv.
+#   --dump-dir/<index>-<name>.txt: entry header, TPU bytes from the entry to the next entry
+#   of its block (at most 256), `ndisasm -b16` of them when ndisasm is installed, and the source
+#   from the label (40 lines) or the PUBDEF. The dumps hold Borland bytes: keep them out of git.
+#   Stdout: one line per proposal and per unnamed entry, last `RTLNAMES <v>: <n> proposed,
+#   <m> unnamed`.
+#
+# Exit codes: 0 written; 1 the module check failed or an input is unreadable; 2 usage error.
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import rtlnames, syspas, tpu  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tprtlnames: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _dump(unit, p, entries_by_block, rtl: Path, out: Path) -> Path:
+    blk = unit.blocks[p.block]
+    later = [o for o in entries_by_block[p.block] if o > p.offset]
+    end = min(min(later) if later else blk.size, p.offset + 256)
+    code = blk.code[p.offset:end]
+    lines = [f"version entry {p.index} -> {p.name}", f"block {p.block} ({p.module}) offset "
+             f"{p.offset:#x}..{end:#x} ({len(code)} bytes; fixup bytes unrelocated)",
+             f"source: {p.where}", f"rule: {p.rule}", "", "--- TPU bytes (ndisasm -b16, org = entry offset) ---"]
+    if shutil.which("ndisasm"):
+        r = subprocess.run(["ndisasm", "-b16", "-o", str(p.offset), "-"], input=code,
+                           capture_output=True)
+        lines += r.stdout.decode("latin-1").splitlines()
+    else:
+        lines.append(code.hex())
+    lines += ["", f"--- source ({p.where}) ---"]
+    if ".ASM:" in p.where:
+        f, ln = p.where.split(":")
+        src = (rtl / f).read_bytes().decode("latin-1").splitlines()
+        lines += [f"{n:5}: {s}" for n, s in enumerate(src[int(ln) - 1:int(ln) + 39], int(ln))]
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{p.index}-{p.name}.txt"
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def main() -> int:
+    ap = _Parser(prog="tprtlnames")
+    ap.add_argument("--version", required=True, choices=rtlnames.VERSIONS)
+    ap.add_argument("--tpl", required=True, type=Path)
+    ap.add_argument("--rtl", required=True, type=Path)
+    ap.add_argument("--dump-dir", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    a = ap.parse_args()
+    try:
+        text = (a.rtl / "SYSTEM.PAS").read_bytes().decode("latin-1")
+        unit = tpu.read_system_unit(a.tpl.read_bytes())
+        ext = [e.name for e in syspas.parse_externals(text, {"MSDOS"})]
+        mods = rtlnames.link_modules(text, {"MSDOS"})
+        if len(mods) != len(unit.blocks):
+            raise ValueError(f"{len(mods)} linked modules, {len(unit.blocks)} TPU blocks")
+        bad = []
+        for e in unit.entries:
+            if e.block is None or e.index > len(ext):
+                continue
+            asm = a.rtl / f"{mods[e.block]}.ASM"
+            pubs = {x.upper() for x in rtlnames.asm_publics(asm.read_bytes().decode("latin-1"))} \
+                if asm.exists() else set()
+            if ext[e.index - 1].upper() not in pubs:
+                bad.append(f"{e.index} {ext[e.index - 1]} in block {e.block} ({mods[e.block]})")
+        if bad:
+            print("tprtlnames: block -> module check failed: " + "; ".join(bad), file=sys.stderr)
+            return 1
+        print(f"module check: {sum(1 for e in unit.entries if e.block is not None and e.index <= len(ext))} "
+              f"externals each in the block of the module declaring it PUBLIC; "
+              f"{len(mods)} modules = {len(unit.blocks)} blocks")
+        props, unnamed = rtlnames.propose(unit, ext, mods, a.rtl)
+        by_block: dict[int, list[int]] = {}
+        for e in unit.entries:
+            if e.block is not None:
+                by_block.setdefault(e.block, []).append(e.offset)
+        rows = []
+        for p in props:
+            d = _dump(unit, p, by_block, a.rtl, a.dump_dir)
+            rows.append([a.version, p.index, p.name, f"{p.where}; {p.rule}; dump {d}", "pending"])
+            print(f"propose {a.version} {p.index} {p.name} ({p.where}, block {p.block} +{p.offset:#x})")
+        for k, why in unnamed:
+            print(f"unnamed {a.version} {k}: {why}")
+        import csv
+        with open(a.out, "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(rtlnames.HEADER)
+            w.writerows(rows)
+    except (OSError, ValueError) as e:
+        print(f"tprtlnames: {e}", file=sys.stderr)
+        return 1
+    print(f"RTLNAMES {a.version}: {len(props)} proposed, {len(unnamed)} unnamed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

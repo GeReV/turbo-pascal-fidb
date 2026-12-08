@@ -399,3 +399,30 @@ def test_cli_bad_tier_row_exits_1(tmp_path):
              "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
     assert r.returncode == 1 and "0000:0003" in r.stderr
     assert not (tmp_path / "n.csv").exists()
+
+
+def test_cli_rtl_names_needs_version_and_syspas(tmp_path):
+    for extra in (["--rtl-names", "x.csv"], ["--rtl-version", "70"],
+                  ["--rtl-names", "x.csv", "--rtl-version", "70"]):
+        r = _run("--exe", "a", "--map", "b", "--tpl", "c", "--int-dir", ".", "--out", "o",
+                 "--entries", "e", *extra)
+        assert r.returncode == 2, (extra, r.stderr)
+
+
+def test_real_tp70_rtl_names_only_reviewed_rows(tmp_path):
+    """Reviewed rows of inputs/hand-names-7x.csv name entries > 154 (source rtl); pending
+    rows name nothing; an rtl entry on an already named address is dropped."""
+    _need(WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS)
+    hand = tmp_path / "h.csv"
+    hand.write_text("version,index,name,evidence,reviewer\n"
+                    "70,157,Terminate,e,controller+review\n70,156,PrintString,e,pending\n"
+                    "701,158,NewMemory,e,controller+review\n")
+    out, ents = tmp_path / "n.csv", tmp_path / "e.csv"
+    r = _run("--exe", WORK70 / "OVERLAP.EXE", "--map", WORK70 / "OVERLAP.MAP",
+             "--tpl", TP70 / "TURBO.TPL", "--syspas", SYSPAS, "--int-dir", TP70,
+             "--out", out, "--entries", ents, "--rtl-names", hand, "--rtl-version", "70")
+    assert r.returncode == 0, r.stderr
+    entries = {int(e["index"]): e["address"] for e in csv.DictReader(ents.open())}
+    rtl = [x for x in read_names(out) if x.source == "rtl"]
+    assert [(x.address, x.name, x.unit) for x in rtl] == [(entries[157], "Terminate", "System")]
+    assert ", rtl 1)" in r.stdout.splitlines()[-1]

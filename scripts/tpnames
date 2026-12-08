@@ -16,8 +16,13 @@
 #       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv \
 #       [--seeds seeds.csv]
 #   scripts/tpnames ... --tiers reports/names-60-1990.csv     # 6.0: System from the tiers
+#   scripts/tpnames ... --syspas SYSTEM.PAS --rtl-names inputs/hand-names-7x.csv --rtl-version 70
 #   scripts/tpnames --help
 #
+# --rtl-names CSV --rtl-version 70|701 (7.x, with --syspas): name System entries past the
+#   externals from inputs/hand-names-7x.csv, REVIEWED rows of that version only
+#   (rtlnames.reviewed: reviewer controller+review); source `rtl`. An entry on an address
+#   that already has a System name gets none (listed with the dropped aliases).
 # --tiers CSV (6.0 only; exclusive with --syspas): the tier names tptiers wrote, keyed by
 #   FULL-LINK address. Each placed entry k is named by the tier row at
 #   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
@@ -34,8 +39,8 @@
 #   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
 #   Stdout: canonicalisation counts, dropped aliases, with --seeds a
 #   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
-#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>]), <e> entries placed,
-#   <k>/<m> blocks linked` (the tiers count only with --tiers).
+#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>][, rtl <r>]), <e> entries
+#   placed, <k>/<m> blocks linked` (tiers only with --tiers, rtl only with --rtl-names).
 #
 # Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
 import argparse
@@ -47,7 +52,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tpfidb import names, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
+from tpfidb import names, rtlnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
 
 
 class _Parser(argparse.ArgumentParser):
@@ -111,6 +116,8 @@ def main(argv):
     ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name System entries")
     ap.add_argument("--tiers", type=Path,
                     help="6.0: full-link tier names CSV (tptiers --out) to name System entries")
+    ap.add_argument("--rtl-names", type=Path, help="7.x: inputs/hand-names-7x.csv")
+    ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
     ap.add_argument("--int-dir", type=Path, required=True,
                     help="the version's install dir holding *.INT (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
@@ -119,6 +126,8 @@ def main(argv):
     args = ap.parse_args(argv)
     if args.tiers and args.syspas:
         ap.error("--tiers and --syspas are exclusive (6.0 uses --tiers, 7.x --syspas)")
+    if bool(args.rtl_names) != bool(args.rtl_version) or (args.rtl_names and not args.syspas):
+        ap.error("--rtl-names needs --rtl-version and --syspas")
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
         seg = _system_segment(m)
@@ -154,6 +163,16 @@ def main(argv):
                 raise ValueError(f"map publics and tier-named System entries share addresses "
                                  f"{sorted(clash)}: placement or map is wrong")
             sys_rows = sys_rows + tier_rows
+        rtl_rows = []
+        if args.rtl_names:
+            rtl_rows = rtlnames.rtl_rows(
+                rtlnames.reviewed(rtlnames.read_rows(args.rtl_names), args.rtl_version),
+                {e.index: e.address for e in entries}, {r.address for r in sys_rows}, dropped)
+            clash = {r.address for r in map_rows} & {r.address for r in rtl_rows}
+            if clash:
+                raise ValueError(f"map publics and rtl-named System entries share addresses "
+                                 f"{sorted(clash)}: placement or map is wrong")
+            sys_rows = sys_rows + rtl_rows
         seeds = tpnames.seed_rows(entries, map_rows + sys_rows) if args.seeds else []
         _write_all(args.out, map_rows + sys_rows, args.entries, entries, args.seeds, seeds)
     except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
@@ -166,8 +185,9 @@ def main(argv):
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
     tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
+    tiers_part += f", rtl {len(rtl_rows)}" if args.rtl_names else ""
     print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
-          f"syspas {len(sys_rows) - len(tier_rows)}{tiers_part}), {len(entries)} entries placed, "
+          f"syspas {len(sys_rows) - len(tier_rows) - len(rtl_rows)}{tiers_part}), {len(entries)} entries placed, "
           f"{len(placement)}/{len(unit.blocks)} blocks linked")
     return 0
 
