@@ -364,3 +364,38 @@ def test_real_tp70_seeds(tmp_path):
     flagged = {names[a] for a, v in srows.items() if v == "1"}
     assert flagged == NORETURN_NAMES - {"LibExit", "LibExitProc", "InitTask"}  # aliases of LibEntry
     assert "seeds " in r.stdout
+
+
+def test_cli_tiers_names_system_and_flags_noreturn_seed(tmp_path):
+    """6.0: --tiers (full-link tier names, reports/names-60-1990.csv) names System through
+    the EXE's own entries; the seeds then carry the no-return flag of a NORETURN_NAMES entry."""
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--tiers", tiers,
+             "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv",
+             "--seeds", tmp_path / "s.csv")
+    assert r.returncode == 0, r.stderr
+    assert read_names(tmp_path / "n.csv") == [
+        NameRow("1001:0000", "HaltError", "System", "same-slot")]
+    assert (tmp_path / "s.csv").read_text().splitlines() == ["address,noreturn", "1001:0000,1"]
+    assert "tiers 1)" in r.stdout.splitlines()[-1]
+
+
+def test_cli_tiers_and_syspas_together_is_usage_error(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n")
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--tiers", tiers,
+             "--syspas", tiers, "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 2
+
+
+def test_cli_bad_tier_row_exits_1(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0003,X,System,exact\n")
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--tiers", tiers,
+             "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 1 and "0000:0003" in r.stderr
+    assert not (tmp_path / "n.csv").exists()

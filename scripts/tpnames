@@ -15,10 +15,16 @@
 #   scripts/tpnames --exe OVERLAP.EXE --map OVERLAP.MAP --tpl local/tp/70/TURBO.TPL \
 #       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv \
 #       [--seeds seeds.csv]
-#   scripts/tpnames ... (no --syspas for 6.0: System rows come from Task 9's tiers)
+#   scripts/tpnames ... --tiers reports/names-60-1990.csv     # 6.0: System from the tiers
 #   scripts/tpnames --help
 #
-# Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas rows);
+# --tiers CSV (6.0 only; exclusive with --syspas): the tier names tptiers wrote, keyed by
+#   FULL-LINK address. Each placed entry k is named by the tier row at
+#   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
+#   = the tier. So the seeds' no-return flags cover 6.0 too. Without either flag, System
+#   gets no names (seeds are then all plain).
+#
+# Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas or tier rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
 #   SEEDS.csv (address,noreturn), with --seeds: one row per distinct entry address, noreturn=1
 #   where its System name is in tpnames.NORETURN_NAMES; input to `fidimport --seeds`.
@@ -28,7 +34,8 @@
 #   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
 #   Stdout: canonicalisation counts, dropped aliases, with --seeds a
 #   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
-#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>), <e> entries placed, <k>/<m> blocks linked`.
+#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>]), <e> entries placed,
+#   <k>/<m> blocks linked` (the tiers count only with --tiers).
 #
 # Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
 import argparse
@@ -40,7 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tpfidb import names, syspas, tpmap, tpnames, tpu  # noqa: E402
+from tpfidb import names, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
 
 
 class _Parser(argparse.ArgumentParser):
@@ -102,12 +109,16 @@ def main(argv):
     ap.add_argument("--map", type=Path, required=True, help="the TPC /GD map of the EXE")
     ap.add_argument("--tpl", type=Path, required=True, help="the version's TURBO.TPL")
     ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name System entries")
+    ap.add_argument("--tiers", type=Path,
+                    help="6.0: full-link tier names CSV (tptiers --out) to name System entries")
     ap.add_argument("--int-dir", type=Path, required=True,
                     help="the version's install dir holding *.INT (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
     ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
     ap.add_argument("--seeds", type=Path, help="seeds CSV to write (for fidimport --seeds)")
     args = ap.parse_args(argv)
+    if args.tiers and args.syspas:
+        ap.error("--tiers and --syspas are exclusive (6.0 uses --tiers, 7.x --syspas)")
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
         seg = _system_segment(m)
@@ -133,6 +144,16 @@ def main(argv):
             raise ValueError(f"map publics and placed System entries share addresses "
                              f"{sorted(clash)}: placement or map is wrong")
         entries = tpnames.entry_rows(unit, placement, seg_g)
+        tier_rows = []
+        if args.tiers:
+            tier_rows = tiers.exe_rows(names.read_names(args.tiers),
+                                       tiers.full_link_addresses(unit),
+                                       {e.index: e.address for e in entries})
+            clash = {r.address for r in map_rows} & {r.address for r in tier_rows}
+            if clash:
+                raise ValueError(f"map publics and tier-named System entries share addresses "
+                                 f"{sorted(clash)}: placement or map is wrong")
+            sys_rows = sys_rows + tier_rows
         seeds = tpnames.seed_rows(entries, map_rows + sys_rows) if args.seeds else []
         _write_all(args.out, map_rows + sys_rows, args.entries, entries, args.seeds, seeds)
     except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
@@ -144,8 +165,9 @@ def main(argv):
           + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
+    tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
     print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
-          f"syspas {len(sys_rows)}), {len(entries)} entries placed, "
+          f"syspas {len(sys_rows) - len(tier_rows)}{tiers_part}), {len(entries)} entries placed, "
           f"{len(placement)}/{len(unit.blocks)} blocks linked")
     return 0
 

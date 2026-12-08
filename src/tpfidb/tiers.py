@@ -423,3 +423,44 @@ def read_entries(path: Path) -> dict[int, str]:
     """ENTRIES.csv (tpnames): index,address,block,linked_size -> {index: address}."""
     with open(path, newline="") as f:
         return {int(r["index"]): r["address"] for r in csv.DictReader(f)}
+
+
+def exe_rows(tier_rows: list[NameRow], full_link: dict[int, str],
+             entries: dict[int, str]) -> list[NameRow]:
+    """One EXE's System name rows from the full-link tier names (reports/names-60-1990.csv).
+
+    The tier CSV is keyed by FULL-LINK address (`full_link_addresses`), one row per address;
+    an EXE's ENTRIES.csv (tpnames) gives index -> EXE address. So entry k is named by the
+    tier row at full_link[k], placed at entries[k], keeping the tier in `source`. Entries
+    whose full-link address has no tier row (reused, unverified, unnamed) get no row; indices
+    aliasing one address give one row. Sorted by EXE address.
+
+    Raises ValueError on: a tier row that is not System or not a named tier, two tier rows at
+    one address, a tier address that is no entry's full-link address, an EXE entry index the
+    TPU does not have, or two different names landing on one EXE address.
+    """
+    known = set(full_link.values())
+    by_full: dict[str, NameRow] = {}
+    for r in tier_rows:
+        if r.unit != SYSTEM or r.source not in NAMED_TIERS:
+            raise ValueError(f"tier row {r.address} {r.name}: unit {r.unit!r} source "
+                             f"{r.source!r} is not a System name of a named tier")
+        if r.address not in known:
+            raise ValueError(f"tier row {r.address} {r.name}: no entry has that full-link address")
+        if r.address in by_full:
+            raise ValueError(f"tier address {r.address} listed twice")
+        by_full[r.address] = r
+    out: dict[str, NameRow] = {}
+    for k in sorted(entries):
+        if k not in full_link:
+            raise ValueError(f"EXE entry index {k} is not a placed System entry of the TPU")
+        t = by_full.get(full_link[k])
+        if t is None:
+            continue
+        a = entries[k]
+        if a in out:
+            if out[a].name != t.name:
+                raise ValueError(f"EXE address {a}: two names {out[a].name!r} and {t.name!r}")
+            continue
+        out[a] = NameRow(a, t.name, t.unit, t.source)
+    return [out[a] for a in sorted(out, key=linear)]

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tpfidb.tiers import (AlignError, Call, SlotEvidence, TierRow, align_calls,
+from tpfidb.tiers import (AlignError, read_entries, Call, SlotEvidence, TierRow, align_calls,
                           assign_tiers, cross_index_hash_pairs, exact_indices, extents,
                           full_link_addresses, unmasked_bytes,
                           merge_evidence, name_rows, read_calls, read_hand,
@@ -427,3 +427,60 @@ def test_real_hand_rows(tmp_path):
     assert r.returncode == 1 and "999" in r.stderr
     r = subprocess.run(base[:-1] + [str(tmp_path / "absent.csv")], capture_output=True, text=True)
     assert r.returncode == 1
+
+
+# --- exe_rows: full-link tier names -> one EXE's addresses ---------------------------------
+
+from tpfidb.names import NameRow  # noqa: E402
+from tpfidb.tiers import exe_rows  # noqa: E402
+
+FULL = {1: "0000:0000", 2: "0000:0010", 3: "0000:0010", 4: "0000:0020", 5: "0000:0030"}
+
+
+def test_exe_rows_maps_index_through_full_link_to_exe_address():
+    tier = [NameRow("0000:0000", "InitTurbo", "System", "same-slot"),
+            NameRow("0000:0020", "Foo", "System", "exact")]
+    entries = {1: "107e:0000", 4: "107e:0100", 5: "107e:0200"}
+    assert exe_rows(tier, FULL, entries) == [
+        NameRow("107e:0000", "InitTurbo", "System", "same-slot"),
+        NameRow("107e:0100", "Foo", "System", "exact")]  # 5 has no tier name: nothing
+
+
+def test_exe_rows_aliases_give_one_row_per_exe_address():
+    tier = [NameRow("0000:0010", "Two", "System", "hand")]
+    entries = {2: "107e:0040", 3: "107e:0040"}
+    assert exe_rows(tier, FULL, entries) == [NameRow("107e:0040", "Two", "System", "hand")]
+
+
+def test_exe_rows_two_names_at_one_exe_address_raise():
+    tier = [NameRow("0000:0000", "A", "System", "exact"),
+            NameRow("0000:0020", "B", "System", "exact")]
+    with pytest.raises(ValueError, match="107e:0040"):
+        exe_rows(tier, FULL, {1: "107e:0040", 4: "107e:0040"})
+
+
+def test_exe_rows_rejects_unknown_index_and_bad_rows():
+    with pytest.raises(ValueError, match="index 9"):
+        exe_rows([], FULL, {9: "107e:0000"})
+    with pytest.raises(ValueError, match="0000:0004"):
+        exe_rows([NameRow("0000:0004", "X", "System", "exact")], FULL, {})
+    with pytest.raises(ValueError, match="tier"):
+        exe_rows([NameRow("0000:0000", "X", "System", "tpmap")], FULL, {})
+    with pytest.raises(ValueError, match="twice"):
+        exe_rows([NameRow("0000:0000", "X", "System", "exact"),
+                  NameRow("0000:0000", "Y", "System", "exact")], FULL, {})
+
+
+@pytest.mark.skipif(not (TPL60.exists() and (B60 / "PROBE87" / "ENTRIES.csv").exists()),
+                    reason="Borland input absent")
+def test_real_exe_rows_probe87_names_noreturn_entries():
+    from tpfidb import tpu
+    from tpfidb.names import read_names
+    unit = tpu.read_system_unit(TPL60.read_bytes())
+    tier = read_names(ROOT / "reports" / "names-60-1990.csv")
+    entries = read_entries(B60 / "PROBE87" / "ENTRIES.csv")
+    rows = exe_rows(tier, full_link_addresses(unit), entries)
+    assert rows and all(r.address.startswith("107e:") for r in rows)
+    assert {r.source for r in rows} <= {"exact", "same-code", "same-slot", "hand"}
+    by_name = {r.name: r.address for r in rows}
+    assert by_name["HaltError"] == entries[2]
