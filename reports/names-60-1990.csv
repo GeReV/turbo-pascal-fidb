@@ -3,6 +3,7 @@ address,name,unit,source
 0000:00e2,HaltError,System,same-slot
 0000:00e9,HaltTurbo,System,exact
 0000:371f,BlockMove,System,exact
+0000:373b,LongMul,System,same-slot
 0000:3756,LongDiv,System,same-slot
 0000:37c4,LongShr,System,same-slot
 0000:37d0,LongShl,System,same-slot
