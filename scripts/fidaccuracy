@@ -23,7 +23,9 @@
 #
 # Stdout: the pooled validate report, the cross-version counts (multi_library, wrong_version),
 #   outcomes per truth source, one line per program, then every wrong and false-positive row
-#   (>= 16 bytes), and last `ACCURACY <LIB>: PASS|FAIL wrong_fraction=.. recall=..`.
+#   (>= 16 bytes), a `PRECISION PASS|FAIL ..; RECALL PASS|FAIL ..` line (the two halves of
+#   the bar apart: precision alone is spec §6's stop rule), and last
+#   `ACCURACY <LIB>: PASS|FAIL wrong_fraction=.. recall=..`.
 #
 # Exit codes: 0 the pooled bar passes; 1 it fails; 2 usage error or unreadable input.
 import argparse
@@ -88,6 +90,11 @@ def main() -> int:
         print(f"  {prog} {o.address} {o.outcome}: truth {o.truth_name or '-'} ({o.source or '-'})"
               f" matched {o.matched_name} [{';'.join(o.libraries)}]"
               f" tier {tiers.get(o.matched_name, '-')} size {o.size}")
+    prec = s.wrong_fraction is not None and s.wrong_fraction <= validate.MAX_WRONG_FRACTION
+    rec = s.recall is not None and s.recall >= validate.MIN_RECALL
+    print(f"PRECISION {'PASS' if prec else 'FAIL'} (wrong_fraction {_frac(s.wrong_fraction)}, "
+          f"bar <= {validate.MAX_WRONG_FRACTION}); RECALL {'PASS' if rec else 'FAIL'} "
+          f"(recall {_frac(s.recall)}, bar >= {validate.MIN_RECALL})")
     print(f"ACCURACY {a.library}: {'PASS' if s.passes else 'FAIL'} "
           f"wrong_fraction={_frac(s.wrong_fraction)} recall={_frac(s.recall)}")
     return 0 if s.passes else 1

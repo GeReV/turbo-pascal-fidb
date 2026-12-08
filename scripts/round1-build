@@ -28,7 +28,8 @@
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
 #              scripts/tpcompile and named with scripts/tpnames (7.x --syspas, 6.0 --tiers):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
-#              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason.
+#              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
+#              `Error N:` line). Delete a SKIP to retry that program.
 #   4 units    tpheldout units over every WORK/lib NAMES.csv (probe units dropped) ->
 #              WORK/units.txt; the same list goes to fidbuild and fidvalidate.
 #   5 build    scripts/fidbuild --root / -> --db. Skipped with --rescore (the db must exist).
@@ -36,7 +37,9 @@
 #              WORK/score/SLUG/PROG/{matches,functions}.csv, plus one probe (7.0 PROBETXT) as a
 #              sanity check of the pipeline itself.
 #   7 score    scripts/fidvalidate --detail per program (exit 1 = the bar failed, a result),
-#              then scripts/fidaccuracy pools each version -> reports/accuracy-SLUG.csv and
+#              then scripts/fidaccuracy pools each version -> reports/accuracy-SLUG.csv (with
+#              the 6.0 tier of every applied name, for all three versions: a 6.0 name can be
+#              applied in a 7.x program) and
 #              WORK/score/accuracy-SLUG.txt. Library under test: "Turbo Pascal/<VERSION>/real-mode".
 #
 # Refusals (before any work): a full run exits 3 if --db exists, or if WORK/score exists
@@ -98,6 +101,13 @@ system_args() {
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
+# skip_reason STEP ERRFILE: one line, no paths: TPC's `Error N:` line (FILE(line): Error N: ..)
+# or else the error file's last line with any absolute path cut to its last component.
+skip_reason() {
+  local line
+  line="$(grep -m1 -E 'Error [0-9]+:' "$2")" || line="$(tail -1 "$2")"
+  echo "$1: $line" | sed -E 's#/[^ :]*/([^/ :]+)#\1#g'
+}
 
 mkdir -p "$work" "$(dirname "$project")" "$(dirname "$db")"
 
@@ -166,14 +176,14 @@ for s in "${SLUGS[@]}"; do
     mkdir -p "$o"
     say "held $s $i/${#progs[@]}: $g"
     if ! "$root/scripts/tpcompile" --tp "$tp" --src "$h/src/$g.PAS" --out "$o" > /dev/null 2> "$o/compile.err"; then
-      { echo -n "compile: "; grep -m1 . "$o/compile.err"; } > "$o/SKIP"
+      skip_reason compile "$o/compile.err" > "$o/SKIP"
       say "  skip: $(cat "$o/SKIP")"
       continue
     fi
     if ! "$root/scripts/tpnames" --exe "$o/$g.EXE" --map "$o/$g.MAP" --tpl "$tp/TURBO.TPL" \
         --int-dir "$tp" "${sysargs[@]}" --out "$o/TRUTH.csv" --entries "$o/ENTRIES.csv" \
         > "$o/tpnames.txt" 2> "$o/tpnames.err"; then
-      { echo -n "tpnames: "; grep -m1 . "$o/tpnames.err"; } > "$o/SKIP"
+      skip_reason tpnames "$o/tpnames.err" > "$o/SKIP"
       say "  skip: $(cat "$o/SKIP")"
     fi
   done
@@ -234,10 +244,8 @@ for s in "${SLUGS[@]}"; do
     validate "$work/held/$s/$g/TRUTH.csv" "$work/score/$s/$g" "$(library "$s")"
     pairs+=("$g=$work/score/$s/$g/detail.csv")
   done
-  tier=()
-  [ "$s" = 60-1990 ] && tier=(--tier-names "$TIERS")
   "$root/scripts/fidaccuracy" --library "$(library "$s")" --out "$root/reports/accuracy-$s.csv" \
-    "${tier[@]}" "${pairs[@]}" > "$work/score/accuracy-$s.txt"
+    --tier-names "$TIERS" "${pairs[@]}" > "$work/score/accuracy-$s.txt"
   rc=$?
   [ "$rc" -le 1 ] || fail "fidaccuracy $s (exit $rc)"
   results+=("$(tail -1 "$work/score/accuracy-$s.txt")")
