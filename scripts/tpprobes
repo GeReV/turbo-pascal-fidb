@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# tpprobes — build every probe under one TP version and name it with tpnames.
+#
+# Why it exists: the probe set is built the same way for 60-1990, 70 and 701, and later
+# tasks (FID import, tier report) read the outputs from one fixed layout. One command per
+# version keeps the per-probe switches (the -87 build) and the --syspas rule in one place.
+#
+# Usage:
+#   scripts/tpprobes 60-1990
+#   scripts/tpprobes 70
+#
+# For each probe P it runs
+#   scripts/tpcompile --tp local/tp/SLUG --src probes/P.PAS [--define E-] --out local/build/SLUG/P
+#   scripts/tpnames --exe .../P.EXE --map .../P.MAP --tpl local/tp/SLUG/TURBO.TPL
+#       --int-dir local/tp/SLUG [--syspas local/round1/rtl00/SYSTEM.PAS (7.x)]
+#       --out .../NAMES.csv --entries .../ENTRIES.csv --seeds .../SEEDS.csv
+# Probes: OVERLAP PROBE87 PROBE87-87 (PROBE87.PAS with /$E-) PROBEOVR PROBEOBJ PROBETXT
+# PROBEUNI PROBETV. Prints one `OK SLUG PROBE` line per probe; stops at the first failure.
+#
+# Exit codes: 0 all built and named; 1 a compile or tpnames run failed (its stderr is
+#             passed through); 2 usage error.
+set -uo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+if [ "$#" -ne 1 ]; then
+  usage >&2
+  exit 2
+fi
+case "$1" in
+  -h|--help) usage; exit 0 ;;
+  60-1990|70|701) slug=$1 ;;
+  *) echo "tpprobes: unknown version slug: $1 (60-1990, 70 or 701)" >&2; exit 2 ;;
+esac
+
+tp=$root/local/tp/$slug
+if [ ! -f "$tp/TPC.EXE" ]; then
+  echo "tpprobes: no TP install at $tp" >&2
+  exit 2
+fi
+syspas=()
+if [ "$slug" != 60-1990 ]; then
+  syspas=(--syspas "$root/local/round1/rtl00/SYSTEM.PAS")
+fi
+
+for p in OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV; do
+  src=$p
+  def=()
+  if [ "$p" = PROBE87-87 ]; then
+    src=PROBE87
+    def=(--define E-)
+  fi
+  out=$root/local/build/$slug/$p
+  if ! "$root/scripts/tpcompile" --tp "$tp" --src "$root/probes/$src.PAS" "${def[@]}" --out "$out" >/dev/null; then
+    exit 1
+  fi
+  if ! "$root/scripts/tpnames" --exe "$out/$src.EXE" --map "$out/$src.MAP" --tpl "$tp/TURBO.TPL" \
+      --int-dir "$tp" "${syspas[@]}" --out "$out/NAMES.csv" --entries "$out/ENTRIES.csv" \
+      --seeds "$out/SEEDS.csv" >/dev/null; then
+    exit 1
+  fi
+  echo "OK $slug $p"
+done
