@@ -7,7 +7,8 @@ import pytest
 from tpfidb.tiers import (AlignError, Call, SlotEvidence, TierRow, align_calls,
                           assign_tiers, cross_index_hash_pairs, exact_indices, extents,
                           full_link_addresses, unmasked_bytes,
-                          merge_evidence, name_rows, read_calls, read_hand)
+                          merge_evidence, name_rows, read_calls, read_hand,
+                          read_hand_rows, HAND_HEADER, REVIEWERS)
 from tpfidb.tpu import Block, Entry, SystemUnit
 
 ROOT = Path(__file__).parent.parent
@@ -70,6 +71,26 @@ def test_hand_overrides():
     t = _tiers({9: "2000:0010", 160: "2000:0100"}, exact={9}, hand={9: "LongAbs", 160: "Foo"})
     assert t[9] == TierRow(9, "2000:0010", "LongAbs", "hand")
     assert t[160] == TierRow(160, "2000:0100", "Foo", "hand")
+
+
+def test_same_code_conflict_gets_no_name():
+    # 6.0 entry 20 carries two hashes (union over probes): "aa" is owned by 7.x 20 alone, but
+    # "bb" is owned by 7.x 21 alone. A conflict: not same-code, and no fall-through to
+    # same-slot even with agreeing call sites.
+    h6 = {20: frozenset({"aa", "bb"})}
+    h7 = {20: frozenset({"aa"}), 21: frozenset({"bb"})}
+    t = _tiers({20: "2000:0000"}, hashes6=h6, hashes7=h7,
+               evidence={20: SlotEvidence(agree=3, disagree=0)})
+    assert t[20].tier == "unverified" and t[20].name == ""
+
+
+def test_same_code_shared_hash_is_no_conflict():
+    # "bb" is owned by 7.x 20 AND 21 (not uniquely by another index): no conflict, and "aa"
+    # still names 20 same-code.
+    h6 = {20: frozenset({"aa", "bb"})}
+    h7 = {20: frozenset({"aa", "bb"}), 21: frozenset({"bb"})}
+    t = _tiers({20: "2000:0000"}, hashes6=h6, hashes7=h7)
+    assert t[20] == TierRow(20, "2000:0000", "R20", "same-code")
 
 
 def test_same_hash_different_index_not_named():
@@ -271,11 +292,59 @@ def test_exact_needs_equal_length_and_both_indices():
 
 def test_read_hand(tmp_path):
     p = tmp_path / "h.csv"
-    p.write_text("index,name,evidence,reviewer\n9,LongAbs,negate if negative,controller\n")
-    assert read_hand(p) == {9: "LongAbs"}
+    p.write_text("index,name,evidence,reviewer\n9,Foo,does foo,controller+review\n")
+    assert read_hand(p) == {9: "Foo"}
     p.write_text("idx,name\n9,X\n")
     with pytest.raises(ValueError, match="header"):
         read_hand(p)
+
+
+def test_read_hand_pending_rows_are_not_names(tmp_path):
+    # Only controller+review rows become hand names; pending rows are read (so a stray index
+    # in them is still caught) but name nothing.
+    p = tmp_path / "h.csv"
+    p.write_text("index,name,evidence,reviewer\n9,Foo,e,controller+review\n"
+                 "155,Bar,e,pending\n")
+    assert read_hand(p) == {9: "Foo"}
+    assert {k: (r.name, r.reviewer) for k, r in read_hand_rows(p).items()} == {
+        9: ("Foo", "controller+review"), 155: ("Bar", "pending")}
+
+
+@pytest.mark.parametrize("reviewer", ["", "  ", "controller", "me"])
+def test_read_hand_rejects_reviewer(tmp_path, reviewer):
+    p = tmp_path / "h.csv"
+    p.write_text(f"index,name,evidence,reviewer\n9,Foo,e,{reviewer}\n")
+    with pytest.raises(ValueError, match="reviewer"):
+        read_hand_rows(p)
+
+
+@pytest.mark.parametrize("row", ["9,,e,pending", "9,Foo,,pending", "x,Foo,e,pending",
+                                 "9,Foo,e"])
+def test_read_hand_rejects_empty_or_short(tmp_path, row):
+    p = tmp_path / "h.csv"
+    p.write_text(f"index,name,evidence,reviewer\n{row}\n")
+    with pytest.raises(ValueError):
+        read_hand_rows(p)
+
+
+HAND60 = ROOT / "inputs" / "hand-names-60.csv"
+
+
+def test_hand_file_schema():
+    """inputs/hand-names-60.csv: exact header, unique indices, no empty cell, a reviewer from
+    REVIEWERS in every row (pending until the controller's review)."""
+    import csv
+    with open(HAND60, newline="") as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == HAND_HEADER
+    body = rows[1:]
+    assert body, "no rows"
+    for r in body:
+        assert len(r) == 4 and all(c.strip() for c in r), r
+        assert r[3] in REVIEWERS, r
+    idx = [int(r[0]) for r in body]
+    assert len(idx) == len(set(idx))
+    assert set(read_hand_rows(HAND60)) == set(idx)  # the reader accepts the file
 
 
 # --- CLI ------------------------------------------------------------------------------------
@@ -341,15 +410,17 @@ def test_real_hand_rows(tmp_path):
     hand, out, rep = tmp_path / "hand.csv", tmp_path / "names.csv", tmp_path / "tiers.md"
     base = [str(SCRIPT), "--v6", str(B60), "--v7", str(B70), "--probes", "OVERLAP",
             "--out", str(out), "--report", str(rep), "--hand", str(hand)]
-    hand.write_text("index,name,evidence,reviewer\n9,LongAbs,e,controller\n"
-                    "155,Foo,e,controller\n")
+    hand.write_text("index,name,evidence,reviewer\n9,Bar,e,controller+review\n"
+                    "155,Foo,e,controller+review\n156,Pend,e,pending\n")
     r = subprocess.run(base, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "hand=2" in r.stdout
     rows = out.read_text().splitlines()
-    assert sum(",LongAbs,System,hand" in x for x in rows) == 1
+    assert sum(",Bar,System,hand" in x for x in rows) == 1
     assert sum(",Foo,System,hand" in x for x in rows) == 1
-    hand.write_text("index,name,evidence,reviewer\n999,Typo,e,controller\n")
+    assert not any("Pend" in x for x in rows)  # pending: not a name until reviewed
+    assert "pending review: 1" in rep.read_text()
+    hand.write_text("index,name,evidence,reviewer\n999,Typo,e,pending\n")
     r = subprocess.run(base, capture_output=True, text=True)
     assert r.returncode == 1 and "999" in r.stderr
     r = subprocess.run(base[:-1] + [str(tmp_path / "absent.csv")], capture_output=True, text=True)

@@ -8,6 +8,9 @@ at its index, but only with evidence, and the kind of evidence is kept as the na
 
 Tiers, in precedence order (`assign_tiers`):
   hand        a reviewed name from inputs/hand-names-60.csv (by 6.0 entry index); overrides.
+              Only rows whose reviewer is `controller+review` are names; `pending` rows
+              (written before the controller's independent review) are read and checked,
+              but name nothing (`read_hand`).
   unnamed     index > len(externals): 7.x has no name at that index, so nothing below can
               name it. (Checked right after `hand`; the brief lists it last, but there it is
               unreachable for exact/same-code entries past 154.)
@@ -18,10 +21,13 @@ Tiers, in precedence order (`assign_tiers`):
               matches exactly ONE 7.x index, the same index (7.x 103 and 104 share a hash:
               neither can be named from it). Same index only; a
               same-hash pair at different indices is reported (`cross_index_hash_pairs`),
-              never named.
+              never named. CONFLICT: a 6.0 entry carries one hash per probe that hashed it
+              (a union); if ANY of them is owned by exactly one 7.x index other than k, the
+              entry is a conflict (`hash_conflicts`): not same-code, and no name from any
+              tier below either (it is counted `unverified`; ruling after the Task 9 review).
   same-slot   index <= len(externals), call sites agree >= 1 and disagree == 0.
   reused      call sites disagree > 0. Never named.
-  unverified  no call-site evidence. Never named.
+  unverified  no call-site evidence, or a same-code conflict (above). Never named.
 
 EXACT EXTENT: an entry's bytes are its block's code from the entry offset to the next
 STRICTLY greater entry offset in the same block, or to the block end (entries aliasing one
@@ -67,6 +73,8 @@ SYSTEM = "System"
 NAMED_TIERS = ("exact", "same-code", "same-slot", "hand")
 TIERS = NAMED_TIERS + ("reused", "unverified", "unnamed")
 HAND_HEADER = ["index", "name", "evidence", "reviewer"]
+REVIEWED = "controller+review"
+REVIEWERS = ("pending", REVIEWED)  # the only reviewer values a hand row may carry
 # 7.x entries that only 7.x-only syntax reaches, so only {$IFNDEF VER60} probe code calls them
 # (SYSTEM.PAS, MSDOS branch): FindMethod/CallMethod 138-139 (dynamic methods), ReadPChar/
 # WritePChar 140-141, AssignTextC/AssignFileC/RenameFileC 142-144 (PChar file names),
@@ -91,6 +99,13 @@ class Call:
     caller: str            # calling function's entry, Ghidra seg:off
     seq: int | None        # None: a procedure with no System far call
     target: int | None     # linear
+
+
+@dataclass(frozen=True)
+class HandRow:
+    name: str
+    evidence: str
+    reviewer: str  # one of REVIEWERS
 
 
 @dataclass(frozen=True)
@@ -120,21 +135,32 @@ def read_calls(path) -> list[Call]:
         return out
 
 
-def read_hand(path) -> dict[int, str]:
-    """inputs/hand-names-60.csv: index,name,evidence,reviewer -> {6.0 entry index: name}."""
+def read_hand_rows(path) -> dict[int, HandRow]:
+    """inputs/hand-names-60.csv: index,name,evidence,reviewer -> {6.0 entry index: HandRow},
+    every row whatever its reviewer. Raises on a bad header, a short row, an empty cell, a
+    repeated index or a reviewer not in REVIEWERS."""
     with open(path, newline="") as f:
         r = csv.reader(f)
         if next(r, None) != HAND_HEADER:
             raise ValueError(f"{path}: header is not {','.join(HAND_HEADER)}")
-        out: dict[int, str] = {}
+        out: dict[int, HandRow] = {}
         for n, row in enumerate(r, 2):
-            if len(row) != 4 or not row[0].strip().isdigit() or not row[1].strip():
+            if len(row) != 4 or not row[0].strip().isdigit() or not all(c.strip() for c in row[1:3]):
                 raise ValueError(f"{path}:{n}: expected index,name,evidence,reviewer")
+            if row[3].strip() not in REVIEWERS:
+                raise ValueError(f"{path}:{n}: reviewer {row[3]!r} is not one of "
+                                 f"{', '.join(REVIEWERS)}")
             k = int(row[0])
             if k in out:
                 raise ValueError(f"{path}:{n}: index {k} listed twice")
-            out[k] = row[1].strip()
+            out[k] = HandRow(row[1].strip(), row[2].strip(), row[3].strip())
         return out
+
+
+def read_hand(path) -> dict[int, str]:
+    """The hand NAMES: {6.0 entry index: name} for the rows the controller has reviewed
+    (reviewer == REVIEWED). `pending` rows name nothing."""
+    return {k: h.name for k, h in read_hand_rows(path).items() if h.reviewer == REVIEWED}
 
 
 def read_hashes(path, entries: dict[int, str]) -> dict[int, str]:
@@ -312,10 +338,8 @@ def assign_tiers(entries6: dict[int, str], exact: set[int], hashes6: dict[int, f
     """One TierRow per 6.0 entry (index -> Ghidra address), in index order (module doc).
 
     names7 is {7.x entry index: SYSTEM.PAS name}, i.e. 1..len(externals)."""
-    owners7: dict[str, set[int]] = {}
-    for j, hs in hashes7.items():
-        for h in hs:
-            owners7.setdefault(h, set()).add(j)
+    owners7 = _owners(hashes7)
+    conflicts = hash_conflicts(hashes6, hashes7)
     out = []
     for k in sorted(entries6):
         a = entries6[k]
@@ -326,6 +350,8 @@ def assign_tiers(entries6: dict[int, str], exact: set[int], hashes6: dict[int, f
             out.append(TierRow(k, a, "", "unnamed"))
         elif k in exact:
             out.append(TierRow(k, a, names7[k], "exact"))
+        elif k in conflicts:
+            out.append(TierRow(k, a, "", "unverified"))
         elif any(owners7.get(h) == {k} for h in hashes6.get(k, frozenset())):
             out.append(TierRow(k, a, names7[k], "same-code"))
         elif ev.agree >= 1 and ev.disagree == 0:
@@ -335,6 +361,28 @@ def assign_tiers(entries6: dict[int, str], exact: set[int], hashes6: dict[int, f
         else:
             out.append(TierRow(k, a, "", "unverified"))
     return out
+
+
+def _owners(hashes7: dict[int, frozenset[str]]) -> dict[str, set[int]]:
+    owners7: dict[str, set[int]] = {}
+    for j, hs in hashes7.items():
+        for h in hs:
+            owners7.setdefault(h, set()).add(j)
+    return owners7
+
+
+def hash_conflicts(hashes6: dict[int, frozenset[str]],
+                   hashes7: dict[int, frozenset[str]]) -> dict[int, list[int]]:
+    """{6.0 index k: sorted 7.x indices j != k} for every k with a hash owned by exactly one
+    7.x index j other than k (the same-code CONFLICT rule, module doc)."""
+    owners7 = _owners(hashes7)
+    out: dict[int, list[int]] = {}
+    for k, hs in hashes6.items():
+        js = sorted({j for h in hs for o in [owners7.get(h, set())] if len(o) == 1
+                     for j in o if j != k})
+        if js:
+            out[k] = js
+    return dict(sorted(out.items()))
 
 
 def cross_index_hash_pairs(hashes6: dict[int, frozenset[str]],

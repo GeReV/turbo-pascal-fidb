@@ -24,8 +24,10 @@
 #   Ghidra program. --tpl6/--tpl7 default to local/tp/<basename of DIR>/TURBO.TPL;
 #   --syspas defaults to local/round1/rtl00/SYSTEM.PAS (7.x names, MSDOS branch).
 #   --hand is OPTIONAL: omitted, there are no hand names (Task 10 creates the file); given,
-#   the file must exist and parse (index,name,evidence,reviewer), and every index must be a
-#   6.0 System entry some probe places (a mistyped index is an error, exit 1).
+#   the file must exist and parse (index,name,evidence,reviewer; reviewer `pending` or
+#   `controller+review`), and every index, pending or not, must be a 6.0 System entry some
+#   probe places (a mistyped index is an error, exit 1). Only `controller+review` rows
+#   become `hand` names; `pending` rows are counted in the report and name nothing.
 # Call-site evidence is the union (sum) over probes. Only callers in the probe's OWN code
 #   are aligned: the map's first CODE segment (the program) and any CODE segment named like a
 #   probes/*.PAS file (PROBOVLU); library units differ between versions. PROBE7X is excluded
@@ -129,7 +131,8 @@ def main(argv):
     tpl6 = args.tpl6 or ROOT / "local/tp" / args.v6.resolve().name / "TURBO.TPL"
     tpl7 = args.tpl7 or ROOT / "local/tp" / args.v7.resolve().name / "TURBO.TPL"
     try:
-        hand = tiers.read_hand(args.hand) if args.hand else {}
+        hand_rows = tiers.read_hand_rows(args.hand) if args.hand else {}
+        hand = {k: h.name for k, h in hand_rows.items() if h.reviewer == tiers.REVIEWED}
         unit6 = tpu.read_system_unit(_need(tpl6).read_bytes())
         unit7 = tpu.read_system_unit(_need(tpl7).read_bytes())
         externals = syspas.parse_externals(_need(args.syspas).read_bytes().decode("latin-1"),
@@ -195,7 +198,7 @@ def main(argv):
     full = tiers.full_link_addresses(unit6)
     unplaced = sorted(set(full) - set(paddr))
     entries6 = {k: full[k] for k in paddr}
-    stray = sorted(set(hand) - set(entries6))
+    stray = sorted(set(hand_rows) - set(entries6))
     if stray:
         print(f"tptiers: {args.hand}: index {stray} is no placed 6.0 System entry",
               file=sys.stderr)
@@ -222,7 +225,8 @@ def main(argv):
 
     report = _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6,
                      unit6, unit7, names7, hashes6, hashes7, exact, where, paddr, p6, p7, dropped,
-                     hand, len(externals), unplaced, classes, moved)
+                     hand, len(externals), unplaced, classes, moved,
+                     len(hand_rows) - len(hand))
     tmp_out = args.out.with_name(f".{args.out.name}.{os.getpid()}.tmp")
     tmp_rep = args.report.with_name(f".{args.report.name}.{os.getpid()}.tmp")
     try:
@@ -244,7 +248,7 @@ def main(argv):
 
 def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, unit6, unit7,
             names7, hashes6, hashes7, exact, where, paddr, p6, p7, dropped, hand, n_ext,
-            unplaced, classes, moved) -> str:
+            unplaced, classes, moved, n_pending) -> str:
     size = {k: hi - lo for k, (_, lo, hi) in ext6.items()}
     L = []
     w = L.append
@@ -263,7 +267,8 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
         w(f"| {t} | {len(sel)} | {sum(size[r.index] for r in sel)} |")
     w(f"| **total** | {len(rows)} | {sum(size[r.index] for r in rows)} |\n")
     w(f"6.0 has {len(unit6.entries)} entries, 7.x {len(unit7.entries)}; SYSTEM.PAS names "
-      f"7.x entries 1–{n_ext}. Hand names in use: {len(hand)}. 6.0 entries no probe places "
+      f"7.x entries 1–{n_ext}. Hand names in use: {len(hand)} (rows pending review: "
+      f"{n_pending}; only `controller+review` rows are names). 6.0 entries no probe places "
       f"(left out): {', '.join(map(str, unplaced)) or 'none'}.\n")
     w("Addresses in the names CSV are FULL-LINK addresses, not any probe's: all System TPU "
       "blocks back to back in block-map order at 0000:0000 (below every loaded program, so the CSV cannot name a real EXE by mistake). A names CSV is per program and "
@@ -355,9 +360,17 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
                 (eq if a == b else ne).append(p)
         if eq and ne:
             sc_contra.append(f"{k} (equal in {','.join(eq)}; differs in {','.join(ne)})")
-    w("- same-code rule: equal full hash in at least one pair of builds (union over probes). "
-      "Indices where the same probe's two builds disagree on it: "
-      + ("; ".join(sc_contra) or "none") + ".")
+    w("- same-code rule: some full hash of the 6.0 entry (one per probe that hashed it, a "
+      "union) is owned by exactly ONE 7.x index, the same index. A 6.0 entry any of whose "
+      "hashes is owned by exactly one OTHER 7.x index is a conflict and gets no name from "
+      "any tier (counted `unverified`). Indices where the same probe's two builds disagree "
+      "on the hash: " + ("; ".join(sc_contra) or "none") + ".")
+    conf = tiers.hash_conflicts(hashes6, hashes7)
+    w("- same-code conflicts (6.0 k → the other 7.x indices uniquely owning one of its "
+      "hashes; tier now): " + (", ".join(
+          f"{k} → {' '.join(map(str, js))} ({next(r.tier for r in rows if r.index == k)})"
+          for k, js in conf.items() if k in hashes6 and any(r.index == k for r in rows))
+          or "none") + ".")
     cross = tiers.cross_index_hash_pairs(hashes6, hashes7)
     w(f"- same full hash at DIFFERENT indices (reported, not named): {len(cross)} pairs: "
       + (", ".join(f"6.0 {a}→7.x {b}" for a, b, _ in cross) or "none") + ".")
