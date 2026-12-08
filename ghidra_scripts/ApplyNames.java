@@ -19,6 +19,9 @@
 //   * qualified name (unit.name) already used: SKIPPED (note "skipped: duplicate name ..."),
 //     whether the earlier holder is a previous CSV row or a pre-existing symbol. The first
 //     claim wins; renaming the second to something invented would make the name lie.
+//   * address already stamped by an earlier row of this CSV: SKIPPED (note "skipped: address
+//     already named <unit.name>"). The first claim wins, same as duplicate names; the second
+//     would otherwise silently overwrite the first name.
 //   Other skips: unparsable address; no code at the address and it will not disassemble.
 //
 // On ANY exception (e.g. a bad CSV header, or a broken count bracket) the script prints
@@ -51,7 +54,7 @@ public class ApplyNames extends HeadlessScript {
 		try {
 			apply();
 		}
-		catch (Exception e) {
+		catch (Throwable e) {
 			// Headless saves the program even when a script throws, and ignores the
 			// continuation option of a script that threw. So do NOT rethrow: report the
 			// failure, ask headless to discard the import (needs -okToDelete, which
@@ -78,6 +81,7 @@ public class ApplyNames extends HeadlessScript {
 		int applied = 0;
 		int skipped = 0;
 		Set<String> claimed = new HashSet<>();
+		Map<Address, String> addrClaims = new HashMap<>();   // address -> first name stamped here
 
 		List<String[]> rows = readCsv(namesFile);
 		if (rows.isEmpty() || !String.join(",", rows.get(0)).equals("address,name,unit,source")) {
@@ -94,6 +98,15 @@ public class ApplyNames extends HeadlessScript {
 				Address addr = currentProgram.getAddressFactory().getAddress(addrText);
 				if (addr == null) {
 					ledger(led, addrText, "", "", 0, "skipped: unparsable address");
+					skipped++;
+					continue;
+				}
+
+				String first = addrClaims.get(addr);
+				if (first != null) {
+					Function at = fm.getFunctionAt(addr);
+					ledger(led, addrText, at != null ? at.getName() : "", "", 0,
+						"skipped: address already named " + first);
 					skipped++;
 					continue;
 				}
@@ -147,6 +160,7 @@ public class ApplyNames extends HeadlessScript {
 				}
 				f.setName(qname, SourceType.IMPORTED);
 				claimed.add(qname);
+				addrClaims.put(addr, qname);
 				created += wasCreated;
 				applied++;
 				ledger(led, addrText, old, qname, wasCreated, wasCreated == 1 ? "created" : "renamed");

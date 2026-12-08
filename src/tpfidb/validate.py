@@ -20,6 +20,12 @@ and truth rows in that state are counted in `unknown_size`.
     recall         = correct / (correct + wrong + missed)                            [>= MIN]
     passes         = both non-None and wrong_fraction <= MAX_WRONG_FRACTION
                      and recall >= MIN_RECALL
+
+Addresses are compared LINEARLY (`seg*16 + off`), not as `seg:off` strings: the truth comes
+from `load_seg + map_seg:off` while matches and sizes come from whatever segment Ghidra gave
+the MZ block, so one location can be spelled several ways. The strings are kept for display.
+Two rows that land on one linear address are duplicates (ValueError), in the matches, in
+the truth and in the sizes.
 """
 import csv
 from dataclasses import dataclass
@@ -59,6 +65,15 @@ class Score:
     passes: bool
 
 
+def linear(address: str) -> int:
+    """`seg:off` (hex) -> linear address `seg*16 + off`."""
+    try:
+        seg, off = address.split(":")
+        return int(seg, 16) * 16 + int(off, 16)
+    except ValueError:
+        raise ValueError(f"bad address {address!r}: expected seg:off in hex") from None
+
+
 def _split(cell: str) -> tuple[str, ...]:
     return tuple(p for p in cell.split(";") if p)
 
@@ -79,42 +94,54 @@ def write_matches(rows, path) -> None:
             w.writerow([m.address, m.matched_name, ";".join(m.libraries), ";".join(m.candidates)])
 
 
-def read_sizes(path) -> dict[str, int]:
-    """`address -> body_size` from an ExportFunctions CSV."""
+def read_sizes(path) -> dict[int, int]:
+    """`linear address -> body_size` from an ExportFunctions CSV."""
     with open(path, newline="") as f:
         r = csv.DictReader(f)
         need = {"address", "body_size"}
         if not need <= set(r.fieldnames or []):
             raise ValueError(f"{path}: needs columns address,body_size")
-        return {row["address"]: int(row["body_size"]) for row in r}
+        out: dict[int, int] = {}
+        for row in r:
+            lin = linear(row["address"])
+            if lin in out:
+                raise ValueError(f"{path}: two function rows at {row['address']} (linear {lin:#x})")
+            out[lin] = int(row["body_size"])
+        return out
 
 
 def score(
     truth: list[NameRow],
     matches: list[MatchRow],
-    sizes: dict[str, int],
+    sizes: dict,
     true_library: str,
 ) -> Score:
-    by_addr: dict[str, MatchRow] = {}
+    """`sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
+    sizes = {(linear(k) if isinstance(k, str) else k): v for k, v in sizes.items()}
+    by_addr: dict[int, MatchRow] = {}
     for m in matches:
         if not m.matched_name:
             continue          # candidates only: nothing was applied here
-        if m.address in by_addr:
-            raise ValueError(f"two matches at {m.address}")
-        by_addr[m.address] = m
+        lin = linear(m.address)
+        if lin in by_addr:
+            raise ValueError(f"two matches at {m.address} (linear {lin:#x})")
+        by_addr[lin] = m
 
-    def small(addr: str) -> bool:
+    def small(addr: int) -> bool:
         return addr in sizes and sizes[addr] < MIN_SIZE_BYTES
 
     c = w = ms = exact = fp = 0
     sc = sw = sms = sfp = unknown = 0
-    truth_addrs = set()
+    truth_addrs: set[int] = set()
     for row in truth:
-        truth_addrs.add(row.address)
-        is_small = small(row.address)
-        if row.address not in sizes:
+        lin = linear(row.address)
+        if lin in truth_addrs:
+            raise ValueError(f"two truth rows at {row.address} (linear {lin:#x})")
+        truth_addrs.add(lin)
+        is_small = small(lin)
+        if lin not in sizes:
             unknown += 1
-        m = by_addr.get(row.address)
+        m = by_addr.get(lin)
         if m is None:
             outcome = "missed"
         elif m.matched_name == qualified(row) and true_library in m.libraries:

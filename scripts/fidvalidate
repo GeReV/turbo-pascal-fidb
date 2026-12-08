@@ -27,7 +27,10 @@
 # Definitions (see src/tpfidb/validate.py): correct / wrong / missed over the truth rows,
 # false_positive for matches off the truth rows, small (< 16 byte) functions kept apart.
 #
-# Exit codes: 0 bar passes; 1 bar fails; 2 usage error or unreadable input.
+# Addresses are compared linearly (seg*16+off), so one location spelled two ways matches;
+# two truth rows (or two matches) at one linear address are an error.
+#
+# Exit codes: 0 bar passes; 1 bar fails; 2 usage error, unreadable input or duplicate addresses.
 import argparse
 import sys
 from pathlib import Path

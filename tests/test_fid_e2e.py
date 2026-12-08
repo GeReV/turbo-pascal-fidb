@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tpfidb.names import read_names
-from tpfidb.validate import MIN_SIZE_BYTES, read_matches, read_sizes, score
+from tpfidb.validate import MIN_SIZE_BYTES, linear, read_matches, read_sizes, score
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = Path(__file__).parent / "fixtures" / "owlib"
@@ -68,19 +68,19 @@ def test_held_out_scores_add_up(pipeline):
     matches = read_matches(pipeline["matches"])
     s = score(truth, matches, sizes, LIBRARY)
 
-    big = [r for r in truth if sizes.get(r.address, MIN_SIZE_BYTES) >= MIN_SIZE_BYTES]
-    small = [r for r in truth if sizes.get(r.address, MIN_SIZE_BYTES) < MIN_SIZE_BYTES]
+    big = [r for r in truth if sizes.get(linear(r.address), MIN_SIZE_BYTES) >= MIN_SIZE_BYTES]
+    small = [r for r in truth if sizes.get(linear(r.address), MIN_SIZE_BYTES) < MIN_SIZE_BYTES]
     assert s.correct + s.wrong + s.missed == len(big)
     assert s.small_correct + s.small_wrong + s.small_missed == len(small)
 
     # the held-out program's own functions are negatives: never correct, any match counted
-    applied = {m.address: m for m in matches if m.matched_name}
-    own_hits = [r for r in own if r.address in applied]
+    applied = {linear(m.address): m for m in matches if m.matched_name}
+    own_hits = [r for r in own if linear(r.address) in applied]
     assert s.false_positive + s.small_false_positive >= len(own_hits)
     own_names = {f"{r.unit}.{r.name}" for r in own}
     assert not any(applied[a].matched_name in own_names for a in applied)
-    truth_addrs = {r.address for r in truth}
-    assert all(r.address not in truth_addrs for r in own)
+    truth_addrs = {linear(r.address) for r in truth}
+    assert all(linear(r.address) not in truth_addrs for r in own)
 
 
 def test_fidmatch_refuses_missing_and_invalid_fidb(pipeline, tmp_path):
@@ -94,6 +94,17 @@ def test_fidmatch_refuses_missing_and_invalid_fidb(pipeline, tmp_path):
     assert "FAILED" in r.stderr and "log kept at" in r.stderr
     assert not (tmp_path / "m.csv").exists()
     assert not list(tmp_path.glob("m.csv.tmp.*"))
+
+
+def test_fidmatch_refuses_existing_out(pipeline, tmp_path):
+    """--out is never overwritten: exit 3 before Ghidra starts, file untouched."""
+    out = tmp_path / "m.csv"
+    out.write_text("keep")
+    r = _run([ROOT / "scripts" / "fidmatch", "--fidb", pipeline["fidb"], "--exe", FIX / "HELD.EXE",
+              "--out", out], timeout=60)
+    assert r.returncode == 3, r.stderr
+    assert "matching" not in r.stderr
+    assert out.read_text() == "keep"
 
 
 def test_fidvalidate_cli_reports(pipeline):

@@ -176,4 +176,80 @@ def test_csv_roundtrip(tmp_path):
 def test_read_sizes(tmp_path):
     p = tmp_path / "f.csv"
     p.write_text("address,name,source,body_size\n1000:0010,a,IMPORTED,7\n1000:0020,b,DEFAULT,40\n")
-    assert read_sizes(p) == {"1000:0010": 7, "1000:0020": 40}
+    assert read_sizes(p) == {0x10010: 7, 0x10020: 40}
+
+
+def test_same_location_two_spellings_scores_correct():
+    t = [NameRow("1000:0010", "f", "lib_a", "map")]
+    m = [MatchRow("1001:0000", "lib_a.f", (LIB,), ())]       # 0x10010 either way
+    s = score(t, m, {"0fff:0020": 32}, LIB)                  # 0x10010 a third way
+    assert (s.correct, s.wrong, s.missed, s.false_positive) == (1, 0, 0, 0)
+    assert s.unknown_size == 0
+
+
+def test_duplicate_match_after_normalisation_rejected():
+    t = truth(1)
+    a = MatchRow("1000:0010", "lib_a.f0", (LIB,), ())
+    b = MatchRow("1001:0000", "lib_a.f0", (LIB,), ())
+    with pytest.raises(ValueError):
+        score(t, [a, b], {}, LIB)
+
+
+def test_duplicate_truth_address_rejected():
+    t = [NameRow("1000:0010", "f", "lib_a", "map"), NameRow("1001:0000", "g", "lib_a", "map")]
+    with pytest.raises(ValueError):
+        score(t, [], {}, LIB)
+
+
+def test_read_sizes_normalises_and_rejects_duplicates(tmp_path):
+    p = tmp_path / "f.csv"
+    p.write_text("address,name,source,body_size\n1001:0000,a,X,7\n")
+    assert read_sizes(p) == {0x10010: 7}
+    p.write_text("address,name,source,body_size\n1001:0000,a,X,7\n1000:0010,b,X,7\n")
+    with pytest.raises(ValueError):
+        read_sizes(p)
+
+
+def test_read_matches_keeps_display_address(tmp_path):
+    p = tmp_path / "m.csv"
+    write_matches([MatchRow("1001:0000", "a.b", (LIB,), ())], p)
+    assert read_matches(p)[0].address == "1001:0000"
+
+
+def test_bad_address_rejected():
+    with pytest.raises(ValueError):
+        score([NameRow("zz", "f", "lib_a", "map")], [], {}, LIB)
+
+
+def test_boundary_wrong_fraction_exactly_001_passes():
+    # 99 correct + 1 false positive -> wrong_fraction == 1/100 == 0.01
+    t = truth(99)
+    fp = MatchRow("2000:0000", "lib_a.f0", (LIB,), ())
+    s = score(t, [hit(r) for r in t] + [fp], sizes_for(t), LIB)
+    assert s.wrong_fraction == MAX_WRONG_FRACTION
+    assert s.passes is True
+
+
+def test_boundary_recall_exactly_080_passes():
+    t = truth(10)
+    s = score(t, [hit(r) for r in t[:8]], sizes_for(t), LIB)
+    assert s.recall == MIN_RECALL
+    assert s.passes is True
+
+
+def test_fidvalidate_cli_duplicate_truth_is_exit_2(tmp_path):
+    import subprocess
+    from pathlib import Path
+    from tpfidb.names import write_names
+    t = tmp_path / "t.csv"
+    write_names([NameRow("1000:0010", "f", "lib_a", "map"), NameRow("1001:0000", "g", "lib_a", "map")], t)
+    m = tmp_path / "m.csv"
+    write_matches([], m)
+    f = tmp_path / "f.csv"
+    f.write_text("address,name,source,body_size\n")
+    r = subprocess.run(
+        [str(Path(__file__).resolve().parent.parent / "scripts" / "fidvalidate"), "--truth", str(t),
+         "--matches", str(m), "--functions", str(f), "--library", LIB, "--units", "lib_a"],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and "two truth rows" in r.stderr
