@@ -256,6 +256,23 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       "probe addresses collide across EXEs, so no probe's address space can hold the union. "
       "The per-entry table below also gives each entry's address in its first placing probe.\n")
 
+    w("## Notes\n")
+    w("- **8087-emulator routines.** TP's 8087 routines in System are emulator code: "
+      "`INT 34h`-`3Dh` followed by the ESC instruction's ModRM and operand bytes. Ghidra's "
+      "x86 language decodes those operand bytes as ordinary instructions, so these routines' "
+      "Ghidra bodies are junk. Their FID hashes are consistent between builds (the same "
+      "bytes decode the same way), but they are not real instruction streams, and junk can "
+      "run over the next entry (FTrunc over FRound, FRound over FInt; `fidimport` seeds "
+      "those entries first, see `SeedFunctions.coveredSeeds`).")
+    w("- **MZ last-page loader issue.** Ghidra's MzLoader sizes an MZ image as "
+      "`(e_cp - 1) * 512 + e_cblp`, but `e_cblp = 0` means the last 512-byte page is full "
+      "(DOS loads it). So for any EXE whose size is a multiple of 512, Ghidra leaves the "
+      "last 512 real bytes uninitialized (measured: 6.0 PROBE87, 7.0 PROBEOVR, 7.01 "
+      "PROBEUNI). `fidimport` compensates with `ghidra_scripts/MzLastPage.java`, its first "
+      "pre-script on every import: it writes those bytes from the file, ledgered and "
+      "count-bracketed. Real targets are affected the same way: anyone importing a TP program "
+      "into Ghidra needs the same fix, or code at the end of the image (often System's last "
+      "blocks) is missing.\n")
     w("## Call-site alignment per probe\n")
     w("Own code only (the program segment, plus PROBOVLU). 7.x calls to "
       f"{', '.join(map(str, sorted(tiers.SEVEN_ONLY)))} (entries only 7.x syntax reaches) are "
@@ -270,13 +287,16 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       f"{sum(1 for e in evidence.values() if e.agree)} indices; "
       f"{len(conflicts)} replace ops.\n")
     w("### Disagreements (replace ops)\n")
-    w("Each counts `disagree` for every 6.0 index in it, and only the 6.0 side: a 7.x call to "
-      "j where 6.0 calls k says nothing about 6.0's routine at j.\n")
+    w("A `paired` replace (both sides the same length) counts `disagree` for every 6.0 index "
+      "in it, and only the 6.0 side: a 7.x call to j where 6.0 calls k says nothing about "
+      "6.0's routine at j. An `ambiguous` replace (sides of different length) pairs nothing "
+      "and counts nothing: it is often a delete beside an insert that difflib merged.\n")
     if conflicts:
-        w("| probe | 6.0 caller | 7.x caller | 6.0 indices | 7.x indices |")
-        w("|---|---|---|---|---|")
-        for p, c6, c7, a, b in conflicts:
-            w(f"| {p} | {c6} | {c7} | {' '.join(map(str, a))} | {' '.join(map(str, b))} |")
+        w("| probe | 6.0 caller | 7.x caller | 6.0 indices | 7.x indices | kind |")
+        w("|---|---|---|---|---|---|")
+        for p, c6, c7, a, b, kind in conflicts:
+            w(f"| {p} | {c6} | {c7} | {' '.join(map(str, a))} | {' '.join(map(str, b))} | "
+              f"{kind} |")
     else:
         w("None.")
     w("")
@@ -334,7 +354,7 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
 
     w("## For Task 10: entries without a name\n")
     w("A `reused` entry is called, at some site, where 7.x calls a different index (6.0 "
-      "side of a replace op, table above). Agree/disagree are shown for each.\n")
+      "side of a paired replace op, table above). Agree/disagree are shown for each.\n")
     sel = [r for r in rows if r.tier == "reused"]
     w(f"- **reused** ({len(sel)}): " + (", ".join(
         f"{r.index} (7.x {names7[r.index]}; agree {evidence[r.index].agree}, disagree "

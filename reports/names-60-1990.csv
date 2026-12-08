@@ -45,6 +45,7 @@ address,name,unit,source
 0000:531f,GetParCnt,System,exact
 0000:04a2,GetIORes,System,exact
 0000:04a9,InOutCheck,System,exact
+0000:04b7,RangeCheck,System,same-slot
 0000:04df,StackCheck,System,same-slot
 0000:0be1,WriteFloat,System,same-slot
 0000:09bb,WriteStr,System,same-slot

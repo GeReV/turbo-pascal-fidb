@@ -37,9 +37,13 @@ and must report that it did. Each procedure's System far-call targets become ent
 (an address shared by several entries maps to the LOWEST index, on both sides; a target that
 is no entry address is dropped and reported via `nonentry`). The two index lists are aligned
 with difflib.SequenceMatcher(autojunk=False): equal runs count `agree` per index; a replace
-counts `disagree` for every 6.0 index in it, and ONLY the 6.0 side (controller ruling,
-2026-12-08): a 7.0 call to j where 6.0 calls k shows that 6.0's routine at k does another
-job, and says nothing about 6.0's routine at j. Inserts and deletes count nothing (one
+whose two sides have EQUAL length pairs its calls positionally and counts `disagree` for every
+6.0 index in it, and ONLY the 6.0 side (controller ruling, 2026-12-08): a 7.0 call to j where
+6.0 calls k shows that 6.0's routine at k does another job, and says nothing about 6.0's
+routine at j. A replace whose sides differ in length is AMBIGUOUS and counts nothing (ruling,
+fix round 2): it pairs nothing positionally, and it is often a delete beside an insert that
+difflib merged (measured: TP 6.0 PROBE87's [RangeCheck] against 7.0's [FExtReal FRealExt],
+6.0's {$R+} check of a Boolean that 7.0 omits next to conversions 6.0 does inline). Inserts and deletes count nothing (one
 compiler inlined or added a call). `drop7` removes 7.0 calls to entries only
 7.x syntax reaches before aligning, so guarded ({$IFNDEF VER60}) code cannot turn an insert
 into a replace.
@@ -236,7 +240,8 @@ def align_calls(calls6: list[Call], calls7: list[Call], entries6: dict[int, str]
     order) instead of pairing procedures; for builds whose Ghidra function boundaries differ
     (the caller decides, and reports it). Callers are then reported as the first procedure's.
 
-    `conflicts` receives (caller6, caller7, indices6, indices7) per replace; `nonentry`
+    `conflicts` receives (caller6, caller7, indices6, indices7, "paired"|"ambiguous") per
+    replace; `nonentry`
     receives (side "6"/"7", caller, target_linear) per call to a non-entry System address."""
     p6 = _procedures(calls6, _index_of(entries6), "6", frozenset(), nonentry)
     p7 = _procedures(calls7, _index_of(entries7), "7", drop7, nonentry)
@@ -255,10 +260,13 @@ def align_calls(calls6: list[Call], calls7: list[Call], entries6: dict[int, str]
                 for k in s6[a0:a1]:
                     agree[k] = agree.get(k, 0) + 1
             elif op == "replace":
-                for k in s6[a0:a1]:
-                    disagree[k] = disagree.get(k, 0) + 1
+                paired = a1 - a0 == b1 - b0
+                if paired:
+                    for k in s6[a0:a1]:
+                        disagree[k] = disagree.get(k, 0) + 1
                 if conflicts is not None:
-                    conflicts.append((c6, c7, tuple(s6[a0:a1]), tuple(s7[b0:b1])))
+                    conflicts.append((c6, c7, tuple(s6[a0:a1]), tuple(s7[b0:b1]),
+                                      "paired" if paired else "ambiguous"))
     return {k: SlotEvidence(agree.get(k, 0), disagree.get(k, 0))
             for k in sorted(agree.keys() | disagree.keys())}
 

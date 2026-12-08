@@ -110,13 +110,28 @@ def test_align_equal_calls_agree():
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0)}
 
 
-def test_align_replace_charges_6x_side_only():
+def test_align_equal_length_replace_charges_6x_side_only():
     conflicts = []
-    ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 51]], E7),
+    ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 40, 51]], E7),
                      E6, E7, conflicts=conflicts)
     assert ev[9] == SlotEvidence(0, 1) and ev[10] == SlotEvidence(0, 1)
-    assert 5 not in ev and ev[51] == SlotEvidence(2, 0)
-    assert conflicts == [("1000:0000", "1000:0000", (9, 10), (5,))]
+    assert 5 not in ev and 40 not in ev and ev[51] == SlotEvidence(2, 0)
+    assert conflicts == [("1000:0000", "1000:0000", (9, 10), (5, 40), "paired")]
+
+
+def test_align_unequal_length_replace_is_ambiguous():
+    # PROBE87's shape: 6.0 [51] against 7.x [109 108] is a delete beside an insert that
+    # difflib merges; it pairs nothing positionally, so it counts neither agree nor disagree.
+    e6 = {**E6, 108: "2000:0050", 109: "2000:0060"}
+    e7 = {**E7, 108: "3000:0050", 109: "3000:0060"}
+    conflicts = []
+    ev = align_calls(_calls("1000", [[40, 51]], e6), _calls("1000", [[40, 109, 108]], e7),
+                     e6, e7, conflicts=conflicts)
+    assert ev == {40: SlotEvidence(1, 0)}
+    assert conflicts == [("1000:0000", "1000:0000", (51,), (109, 108), "ambiguous")]
+    ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 51]], E7),
+                     E6, E7)
+    assert ev == {51: SlotEvidence(2, 0)}
 
 
 def test_align_asymmetry_7x_replacement_says_nothing_about_6x_index():
@@ -280,7 +295,7 @@ def test_align_whole_program_ignores_procedure_boundaries():
         align_calls(calls6, calls7, E6, E7)
     ev = align_calls(calls6, calls7, E6, E7, whole=True)
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0),
-                  9: SlotEvidence(0, 1)}  # 10 is the 7.x side: not charged
+                  9: SlotEvidence(0, 1)}  # [9] vs [10]: equal length, 6.0 side charged
 
 
 @pytest.mark.skipif(not all(p.exists() for p in REAL), reason="Borland input absent")
