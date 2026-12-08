@@ -5,7 +5,10 @@
 // symbol (IMPORTED for names stamped by ApplyNames, DEFAULT for FUN_xxxx, ANALYSIS, ...).
 //
 // Args:  ExportFunctions.java OUT.csv      (overwritten)
-// Output header: address,name,source,body_size     (body_size = bytes in the function body)
+// Output header: address,name,source,body_size,noreturn,body_max
+//   body_size = bytes in the function body; noreturn = 1 if flagged no-return, else 0;
+//   body_max  = highest address in the body (seg:off), for "ends before X" checks on bodies
+//               of more than one range.
 // Prints "EXPORTFUNCTIONS OK n=N" on success; throws on bad usage.
 //@category TpFidb
 
@@ -25,12 +28,13 @@ public class ExportFunctions extends GhidraScript {
 		}
 		int n = 0;
 		try (PrintWriter w = new PrintWriter(new FileWriter(args[0]))) {
-			w.println("address,name,source,body_size");
+			w.println("address,name,source,body_size,noreturn,body_max");
 			FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
 			while (it.hasNext()) {
 				Function f = it.next();
 				w.println(csv(f.getEntryPoint().toString()) + "," + csv(f.getName()) + "," +
-					f.getSymbol().getSource() + "," + f.getBody().getNumAddresses());
+					f.getSymbol().getSource() + "," + f.getBody().getNumAddresses() + "," +
+					(f.hasNoReturn() ? 1 : 0) + "," + csv(f.getBody().getMaxAddress().toString()));
 				n++;
 			}
 		}

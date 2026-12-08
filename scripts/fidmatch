@@ -19,7 +19,8 @@
 #                  one row per function FID had a candidate for. matched_name is empty when
 #                  FID reported several names and applied none. libraries is ';'-joined
 #                  family/version/variant; candidates is ';'-joined distinct names.
-#   funcs.csv      address,name,source,body_size of every function Ghidra found in the EXE
+#   funcs.csv      address,name,source,body_size,noreturn,body_max of every function Ghidra
+#                  found in the EXE
 #                  (default: next to --out, "<out minus .csv>.functions.csv"); body sizes feed
 #                  fidvalidate.
 #   stderr         the FIDFILE lines (active set) and the thresholds used.

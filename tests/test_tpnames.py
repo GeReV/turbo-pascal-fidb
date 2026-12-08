@@ -9,8 +9,9 @@ import pytest
 from tpfidb.names import NameRow, read_names
 from tpfidb.syspas import External, parse_externals
 from tpfidb.tpu import Block, Entry, SystemUnit, read_system_unit
-from tpfidb.tpnames import (PlacementError, canonical_names, entry_addresses, ghidra_segment,
-                            place_blocks, system_rows)
+from tpfidb.tpnames import (NORETURN_NAMES, EntryRow, PlacementError, SeedRow,
+                            canonical_names, entry_addresses, ghidra_segment, place_blocks,
+                            seed_rows, system_rows)
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "tpnames"
@@ -313,3 +314,53 @@ def test_real_tpl_place_against_exe_bytes():
     placement = place_blocks(unit, seg)
     assert placement[0] == (0, 0)
     assert sum(unit.blocks[b].size for b, _ in placement) == len(seg)
+
+
+# --- seeds (Task 7) ------------------------------------------------------------------------
+
+def test_seed_rows_cover_every_entry_address_once():
+    entries = [EntryRow(3, "1140:0010", 0, 9), EntryRow(1, "1140:0000", 0, 9),
+               EntryRow(151, "1140:0004", 0, 9), EntryRow(152, "1140:0004", 0, 9),
+               EntryRow(5, "1140:0020", 1, 4)]
+    rows = [NameRow("1140:0000", "InitTurbo", "System", "syspas"),
+            NameRow("1140:0010", "HaltTurbo", "System", "syspas"),
+            NameRow("1140:0004", "LibEntry", "System", "syspas"),
+            NameRow("1140:0020", "LongMul", "System", "syspas"),
+            # a map public that happens to be spelled like a no-return name: not System
+            NameRow("1000:0000", "HaltError", "Prog", "tpmap")]
+    assert seed_rows(entries, rows) == [
+        SeedRow("1140:0000", 0), SeedRow("1140:0004", 1), SeedRow("1140:0010", 1),
+        SeedRow("1140:0020", 0)]
+
+
+def test_seed_rows_unnamed_entry_is_a_plain_seed():
+    # 6.0 before Task 9: no System names at all, every placed entry still seeds a start
+    entries = [EntryRow(2, "1143:00e9", 0, 30), EntryRow(1, "1143:0000", 0, 30)]
+    assert seed_rows(entries, []) == [SeedRow("1143:0000", 0), SeedRow("1143:00e9", 0)]
+
+
+def test_noreturn_names_are_system_externals():
+    _need(SYSPAS)
+    names = {x.name for x in parse_externals(SYSPAS.read_bytes().decode("latin-1"), {"MSDOS"})}
+    assert NORETURN_NAMES <= names, NORETURN_NAMES - names
+    assert {"HaltError", "HaltTurbo"} <= NORETURN_NAMES
+    assert not {"InitTurbo", "InOutCheck", "StackCheck", "RangeCheck"} & NORETURN_NAMES
+
+
+def test_real_tp70_seeds(tmp_path):
+    _need(WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS)
+    out, ents, seeds = tmp_path / "n.csv", tmp_path / "e.csv", tmp_path / "s.csv"
+    r = _run("--exe", WORK70 / "OVERLAP.EXE", "--map", WORK70 / "OVERLAP.MAP",
+             "--tpl", TP70 / "TURBO.TPL", "--syspas", SYSPAS, "--int-dir", TP70,
+             "--out", out, "--entries", ents, "--seeds", seeds)
+    assert r.returncode == 0, r.stderr
+    with open(seeds, newline="") as f:
+        assert next(csv.reader(f)) == ["address", "noreturn"]
+    srows = {row["address"]: row["noreturn"] for row in csv.DictReader(seeds.open())}
+    entries = list(csv.DictReader(ents.open()))
+    assert set(srows) == {e["address"] for e in entries}
+    assert srows["1140:0000"] == "0"  # InitTurbo returns (RETF)
+    names = {n.address: n.name for n in read_names(out)}
+    flagged = {names[a] for a, v in srows.items() if v == "1"}
+    assert flagged == NORETURN_NAMES - {"LibExit", "LibExitProc", "InitTask"}  # aliases of LibEntry
+    assert "seeds " in r.stdout

@@ -13,17 +13,21 @@
 #
 # Usage:
 #   scripts/tpnames --exe OVERLAP.EXE --map OVERLAP.MAP --tpl local/tp/70/TURBO.TPL \
-#       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv
+#       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv \
+#       [--seeds seeds.csv]
 #   scripts/tpnames ... (no --syspas for 6.0: System rows come from Task 9's tiers)
 #   scripts/tpnames --help
 #
 # Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
+#   SEEDS.csv (address,noreturn), with --seeds: one row per distinct entry address, noreturn=1
+#   where its System name is in tpnames.NORETURN_NAMES; input to `fidimport --seeds`.
 #   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
 #   A map public on a System entry address is an error (exit 1). Names and units are
-#   respelled as the .INT files spell them. Both CSVs are written to temps and renamed,
-#   so a failure (exit 1) leaves no partial NAMES.csv.
-#   Stdout: canonicalisation counts, dropped aliases, then the final line
+#   respelled as the .INT files spell them. All CSVs are written to temps and renamed,
+#   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
+#   Stdout: canonicalisation counts, dropped aliases, with --seeds a
+#   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
 #   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>), <e> entries placed, <k>/<m> blocks linked`.
 #
 # Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
@@ -67,20 +71,26 @@ def _int_texts(int_dir: Path) -> dict:
     return out
 
 
-def _write_both(out: Path, rows, entries_path: Path, entries) -> None:
-    """Write both CSVs to temp files beside their targets, then rename: a failure (raised)
+def _write_csv(path: Path, header, rows) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def _write_all(out: Path, rows, entries_path: Path, entries, seeds_path, seeds) -> None:
+    """Write every CSV to a temp file beside its target, then rename: a failure (raised)
     leaves neither a partial file nor a temp behind."""
-    tmps = [out.with_name(f".{out.name}.{os.getpid()}.tmp"),
-            entries_path.with_name(f".{entries_path.name}.{os.getpid()}.tmp")]
+    targets = [out, entries_path] + ([seeds_path] if seeds_path else [])
+    tmps = [t.with_name(f".{t.name}.{os.getpid()}.tmp") for t in targets]
     try:
         names.write_names(rows, tmps[0])
-        with open(tmps[1], "w", newline="") as f:
-            w = csv.writer(f, lineterminator="\n")
-            w.writerow(["index", "address", "block", "linked_size"])
-            for e in entries:
-                w.writerow([e.index, e.address, e.block, e.linked_size])
-        os.replace(tmps[0], out)
-        os.replace(tmps[1], entries_path)
+        _write_csv(tmps[1], ["index", "address", "block", "linked_size"],
+                   ([e.index, e.address, e.block, e.linked_size] for e in entries))
+        if seeds_path:
+            _write_csv(tmps[2], ["address", "noreturn"], ([s.address, s.noreturn] for s in seeds))
+        for t, target in zip(tmps, targets):
+            os.replace(t, target)
     finally:
         for t in tmps:
             t.unlink(missing_ok=True)
@@ -96,6 +106,7 @@ def main(argv):
                     help="the version's install dir holding *.INT (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
     ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
+    ap.add_argument("--seeds", type=Path, help="seeds CSV to write (for fidimport --seeds)")
     args = ap.parse_args(argv)
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
@@ -122,7 +133,8 @@ def main(argv):
             raise ValueError(f"map publics and placed System entries share addresses "
                              f"{sorted(clash)}: placement or map is wrong")
         entries = tpnames.entry_rows(unit, placement, seg_g)
-        _write_both(args.out, map_rows + sys_rows, args.entries, entries)
+        seeds = tpnames.seed_rows(entries, map_rows + sys_rows) if args.seeds else []
+        _write_all(args.out, map_rows + sys_rows, args.entries, entries, args.seeds, seeds)
     except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
         print(f"tpnames: {e}", file=sys.stderr)
         return 1
@@ -130,6 +142,8 @@ def main(argv):
     print("canonical names: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print(f"aliases dropped {len(dropped)}"
           + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
+    if args.seeds:
+        print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
     print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
           f"syspas {len(sys_rows)}), {len(entries)} entries placed, "
           f"{len(placement)}/{len(unit.blocks)} blocks linked")

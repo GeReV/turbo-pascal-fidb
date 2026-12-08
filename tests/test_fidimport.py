@@ -193,3 +193,87 @@ def test_second_row_at_same_address_is_skipped(tmp_path):
     assert led[1]["new_name"] == ""
     funcs = {f["address"]: f for f in _export(tmp_path, proj)}
     assert funcs[first.address]["name"] == "lib_a.a_add"
+
+
+# --- seeds (Task 7) ------------------------------------------------------------------------
+# PROBE.EXE's C runtime, from PROBE.MAP: __exit_ (0519) falls through into
+# __do_exit_with_msg_ (0536), which ends in the DOS terminate call (function 4Ch). exit_ (077e) does its
+# cleanup and JMPs to __exit_. Auto-analysis alone makes 0519 one 258-byte body running over
+# 0536, and finds no function at 0536 or 077e (baseline measured 2026-12-08).
+EXIT, DO_EXIT, EXIT_C = "1000:0519", "1000:0536", "1000:077e"
+
+
+def _seeds(path, rows):
+    path.write_text("address,noreturn\n" + "".join(f"{a},{n}\n" for a, n in rows))
+    return path
+
+
+def _ledger(path):
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def test_seeds_prevent_swallow(tmp_path):
+    names = _owmap_csv(tmp_path / "names.csv")
+    rows = read_names(names)
+    seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 1), (EXIT, 1), (EXIT_C, 0)])
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "SEEDFUNCTIONS OK created=3 noreturn=2" in r.stderr
+
+    funcs = {f["address"]: f for f in _export(tmp_path, proj)}
+    for a in (DO_EXIT, EXIT_C):
+        assert a in funcs, a  # the seeded starts analysis alone misses exist
+        assert int(funcs[a]["body_size"]) > 1, funcs[a]  # analysis grew the dummy body
+    # the routine before the seeded start ends before it
+    assert funcs[EXIT]["body_max"] < DO_EXIT, funcs[EXIT]
+    assert [funcs[a]["noreturn"] for a in (EXIT, DO_EXIT, EXIT_C)] == ["1", "1", "0"]
+    led = _ledger(ledger)
+    seed_led = [x for x in led if x["note"].startswith("seed")]
+    name_led = [x for x in led if not x["note"].startswith("seed")]
+    assert [(x["address"], x["created"], x["note"]) for x in seed_led] == [
+        (DO_EXIT, "1", "seed: created, noreturn set"),
+        (EXIT, "1", "seed: created, noreturn set"),
+        (EXIT_C, "1", "seed: created")]
+    # auto-analysis really ran after the seeds: every map function was found by analysis,
+    # none had to be created by ApplyNames, and there are more functions than seeds
+    assert len(name_led) == len(rows) and all(x["created"] == "0" for x in name_led)
+    assert len(funcs) > len(rows) + 3
+    for row in rows:
+        assert funcs[row.address]["name"] == qualified(row)
+
+
+def test_seed_covering_the_next_seed_is_skipped(tmp_path):
+    """A seed whose first instruction covers the next seed (TP's `DB 0BAh` PChar entries)
+    is skipped and ledgered; the covered seed is created. 0536 is MOV SP,0xe6 (3 bytes)."""
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    inside = "1000:0537"
+    seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 0), (inside, 0)])
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "SEEDFUNCTIONS OK created=1 noreturn=0" in r.stderr
+    led = {x["address"]: x for x in _ledger(ledger)}
+    assert led[DO_EXIT]["note"] == f"seed: skipped: first instruction (3 bytes) covers seed {inside}"
+    assert led[inside]["created"] == "1"
+    funcs = {f["address"] for f in _export(tmp_path, proj)}
+    assert inside in funcs and DO_EXIT not in funcs
+
+
+def test_seeds_with_no_analysis_is_usage_error(tmp_path):
+    names = _owmap_csv(tmp_path / "names.csv")
+    seeds = _seeds(tmp_path / "seeds.csv", [(EXIT_C, 0)])
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds), "--no-analysis"])
+    assert r.returncode == 2, r.stderr
+    assert not ledger.exists() and not any(proj.iterdir())
+
+
+def test_bad_seeds_roll_back(tmp_path):
+    names = _owmap_csv(tmp_path / "names.csv")
+    bad = tmp_path / "seeds.csv"
+    bad.write_text("addr,flag\n1000:0613,0\n")
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(bad)])
+    assert r.returncode == 1, r.stdout[-2000:] + r.stderr[-2000:]
+    assert "SEEDFUNCTIONS FAILED" in r.stderr
+    assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
+    assert not ledger.exists()

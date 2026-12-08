@@ -245,3 +245,47 @@ class EntryRow:
 def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: str) -> list[EntryRow]:
     return [EntryRow(e.index, f"{seg_ghidra}:{off:04x}", e.block, unit.blocks[e.block].size)
             for e, off in _entries_in(unit, placement)]
+
+
+# --- function-start seeds for Ghidra (Task 7) -----------------------------------------------
+
+# System externals that never return: each reaches DOS function 4Ch (terminate) on every path
+# and has no RET. Read from the 7.0 RTL source's real-mode (MSDOS) branch, MAIN.ASM / ERRC.ASM
+# (the names are SYSTEM.PAS's, `parse_externals(text, {"MSDOS"})`; descriptions, not source):
+#   HaltError (2)   MAIN.ASM: pops the caller's return address into BX:CX (the error address)
+#                   and JMPs to Terminate, which runs the exit procedures, closes Input/Output,
+#                   restores the saved vectors and ends with the DOS terminate call (function 4Ch). No RET.
+#   HaltTurbo (3)   MAIN.ASM: clears BX:CX and falls through into Terminate (above).
+#   Overflow (10)   ERRC.ASM: loads run-time error 215 and jumps to HaltError.
+#   RangeError (13) ERRC.ASM: loads run-time error 201 and jumps to HaltError.
+#   LibEntry, LibExit, LibExitProc, InitTask (151-154)  MAIN.ASM, real mode: dummy labels on
+#                   the Ctrl-C handler's load of exit code 255, which falls through into HaltTurbo.
+#                   They alias one address (the names CSV keeps LibEntry); all four are listed
+#                   so the set does not depend on which alias wins.
+# Rejected: InOutCheck, RangeCheck, StackCheck (RETF on the no-error path, JMP HaltError
+# only on error); NewPtr, DisposePtr, MethodCheck (same shape); InitEM87 (JMPs to HaltTurbo
+# only when no 8087 and no emulator, else returns via Init8087). `Halt` and `RunError` are the
+# Pascal-level names of HaltTurbo/HaltError: they are not SYSTEM.PAS externals, so a names CSV
+# never carries them. Internal error stubs (RRangeError, ROverflow, RDivZero in F48H) are
+# not externals and get no name, so they cannot be selected by name here.
+NORETURN_NAMES = frozenset({"HaltError", "HaltTurbo", "Overflow", "RangeError",
+                            "LibEntry", "LibExit", "LibExitProc", "InitTask"})
+
+
+@dataclass(frozen=True)
+class SeedRow:
+    address: str
+    noreturn: int  # 1 = flag the function no-return before analysis
+
+
+def seed_rows(entries: list[EntryRow], rows: list[NameRow]) -> list[SeedRow]:
+    """One seed per distinct placed entry address, sorted by address.
+
+    noreturn is 1 when a System row of the names CSV at that address is in NORETURN_NAMES
+    (rows of other units never flag: a program may spell a routine `Halt` too).
+    """
+    flag: dict[str, int] = {e.address: 0 for e in entries}
+    for r in rows:
+        if r.unit == SYSTEM and r.address in flag and r.name in NORETURN_NAMES:
+            flag[r.address] = 1
+    return [SeedRow(a, flag[a]) for a in sorted(flag)]
