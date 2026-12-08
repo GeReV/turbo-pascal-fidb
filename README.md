@@ -55,8 +55,10 @@ rules; see the caveat in `reports/round1.md`.
 
    The log must contain `MZLASTPAGE OK` (headless Ghidra exits 0 even when a script fails).
    A file with `e_cblp` != 0 is left unchanged (`initialized=0`).
+   Checked on TP 6.0 PROBE87 (`e_cblp` 0): `MZLASTPAGE OK initialized=512 relocated=0`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
-   FidDb..., choose `dist/turbo-pascal-real-mode.fidb`, and make sure it is active.
+   FidDb..., choose `dist/turbo-pascal-real-mode.fidb`, then check it is ticked under
+   Tools > Function ID > Choose active FidDbs... (untick the others to see only its names).
 3. **Run Function ID.** Analysis > One Shot > Function ID (or re-run auto-analysis with the
    Function ID analyzer on). Matches are labelled `Unit.Name`.
 
