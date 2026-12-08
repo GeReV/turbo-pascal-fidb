@@ -223,7 +223,7 @@ def test_real_tp70_overlap(tmp_path):
     entries = {int(e["index"]): e for e in csv.DictReader(ents.open())}
     assert entries[1]["address"] == "1140:0000"
     assert rows[entries[5]["address"]].name == "LongMul"
-    # aliases: 59/66 share one address, as do the Windows-only 151-154; one name each
+    # aliases: 59/66 share one address, as do 151-154 (MSDOS {MAIN}); one name each
     assert rows[entries[66]["address"]].name == "WriteEnd"
     assert rows[entries[154]["address"]].name == "LibEntry"
     assert "aliases dropped 4" in r.stdout

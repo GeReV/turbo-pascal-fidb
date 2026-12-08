@@ -124,7 +124,8 @@ def system_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: 
     """7.x: entry k <= len(externals) is externals[k-1]. 6.0 (no externals): no rows.
 
     One row per address (the names CSV feeds a one-name-per-function truth): when entries
-    alias one address (7.0: WriteEnd/ReadEnd; the Windows-only 151-154 on one stub), the
+    alias one address (7.0: WriteEnd/ReadEnd; LibEntry..InitTask 151-154, the MSDOS
+    branch's {MAIN} declarations, all on a 3-byte load of 00FFh into AX that falls into entry 3), the
     LOWEST entry index wins. Each loser is appended to `dropped` as (index, name, winner).
     """
     if externals is None:
