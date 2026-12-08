@@ -1,0 +1,56 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# dosrun — run DOS commands headless under DOSBox-X in a given directory.
+#
+# Why it exists: Turbo Pascal's command-line compiler must be driven from the host. The
+# directory is mounted as C: and the commands run from a generated batch file (DOSBox-X
+# drops `-c` arguments past about 12). The batch file and done-marker live in a private
+# temp drive, so DIR gains no files besides what the commands write. A hung run is killed
+# (whole process group) at the timeout. DOSBox-X does not propagate DOS errorlevels:
+# detect success by files the commands write (output EXE, map, `> LOG.TXT`).
+#
+# Usage:
+#   scripts/dosrun --dir DIR [--timeout N] -- CMD [CMD...]
+#   scripts/dosrun --dir work --timeout 60 -- 'TPC MAIN.PAS > LOG.TXT'
+# DOSBox-X: local/toolchain/dosbox-x/dosbox-x, or $TPFIDB_DOSBOX.
+#
+# Exit codes: 0 ran to completion; 1 DOSBox-X failed or the batch did not finish;
+#             124 timed out (killed); 2 usage error.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import dosrun  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"dosrun: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="dosrun", description="Run DOS commands headless under DOSBox-X.")
+    ap.add_argument("--dir", required=True, type=Path, help="host directory mounted as C:")
+    ap.add_argument("--timeout", type=int, default=120, help="seconds before kill (default 120)")
+    ap.add_argument("commands", nargs="+", metavar="CMD", help="DOS command lines (after --)")
+    args = ap.parse_args(argv)
+    if not args.dir.is_dir():
+        print(f"dosrun: not a directory: {args.dir}", file=sys.stderr)
+        return 2
+    if not dosrun.DEFAULT_DOSBOX.exists():
+        print(f"dosrun: DOSBox-X not found: {dosrun.DEFAULT_DOSBOX}", file=sys.stderr)
+        return 2
+    r = dosrun.run_dos(args.dir, args.commands, timeout_s=args.timeout)
+    print(r.log, end="", file=sys.stderr)
+    return r.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
