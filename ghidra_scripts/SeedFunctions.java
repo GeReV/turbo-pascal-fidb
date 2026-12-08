@@ -59,7 +59,8 @@
 //
 // Exit contract: headless exits 0 even when a script fails, so on success this prints
 // "SEEDFUNCTIONS skipped=K existing=E" then the sentinel
-// "SEEDFUNCTIONS OK created=N noreturn=M" (M = flags set by this run); callers check it.
+// "SEEDFUNCTIONS OK created=N noreturn=M covered=K" (M = flags set by this run; K = of the
+// created seeds, those disassembled first as covered seeds); callers check it.
 //@category TpFidb
 
 import java.io.*;
@@ -129,6 +130,7 @@ public class SeedFunctions extends HeadlessScript {
 		int flagged = 0;
 		int existing = 0;
 		int skipped = 0;
+		int coveredCreated = 0;
 		StringBuilder checkSeeds = new StringBuilder();  // for CheckSeeds, after analysis
 		List<String> badSkips = new ArrayList<>();
 
@@ -211,6 +213,7 @@ public class SeedFunctions extends HeadlessScript {
 					note = "seed: created";
 					if (cover != null) {
 						note += ", disassembled first (" + cover + ")";
+						coveredCreated++;
 					}
 					if (outer != null) {
 						note += ", carved from " + outer.getEntryPoint();
@@ -250,7 +253,8 @@ public class SeedFunctions extends HeadlessScript {
 		state.addEnvironmentVar(CHECK_VAR, checkSeeds.toString().trim());
 		state.addEnvironmentVar(GIVEN_VAR, Integer.toString(seeds.size()));
 		state.addEnvironmentVar(BAD_SKIP_VAR, String.join("|", badSkips));
-		println("SEEDFUNCTIONS OK created=" + created + " noreturn=" + flagged);
+		println("SEEDFUNCTIONS OK created=" + created + " noreturn=" + flagged + " covered=" +
+			coveredCreated);
 	}
 
 	/**

@@ -254,7 +254,7 @@ def test_seed_covering_the_next_seed_is_skipped(tmp_path):
     seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 0), (inside, 0)])
     r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert "SEEDFUNCTIONS OK created=1 noreturn=0" in r.stderr
+    assert "SEEDFUNCTIONS OK created=1 noreturn=0 covered=0" in r.stderr
     led = {x["address"]: x for x in _ledger(ledger)}
     assert led[DO_EXIT]["note"] == f"seed: skipped: first instruction (3 bytes) covers seed {inside}"
     assert led[inside]["created"] == "1"
@@ -271,6 +271,7 @@ def test_ow_limit_case_covered_seed_is_rescued(tmp_path):
     seeds = _seeds(tmp_path / "seeds.csv", [(DO_EXIT, 1), ("1000:0613", 0)])
     r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "SEEDFUNCTIONS OK created=2 noreturn=1 covered=1" in r.stderr
     led = {x["address"]: x for x in _ledger(ledger) if x["note"].startswith("seed")}
     assert led["1000:0613"]["note"].startswith("seed: created, disassembled first (instruction at ")
     assert f"in the fall-through from seed {DO_EXIT} covers it)" in led["1000:0613"]["note"]
@@ -385,13 +386,15 @@ def test_real_tp70_seeds_stop_main_before_initturbo(tmp_path):
         assert out.read_text() == kept.read_text()
 
 
-def _mz(path, image: bytes, total: int, minalloc=0x10):
-    """A synthetic MZ (made-up code, not Borland's): 32-byte header, no relocations, CS:IP
-    0000:0000, `total` file bytes declared through e_cp/e_cblp (e_cblp 0 = full last page)."""
+def _mz(path, image: bytes, total: int, minalloc=0x10, reloc=None):
+    """A synthetic MZ (made-up code, not Borland's): 32-byte header, CS:IP 0000:0000, `total`
+    file bytes declared through e_cp/e_cblp (e_cblp 0 = full last page), and at most one
+    relocation `reloc` = (offset, segment), stored at 0x1C."""
     assert len(image) == total - 32
-    hdr = struct.pack("<2s13H", b"MZ", total % 512, (total + 511) // 512, 0, 2, minalloc,
-                      0xFFFF, 0, 0x100, 0, 0, 0, 0x1C, 0)
-    path.write_bytes(hdr + bytes(32 - len(hdr)) + image)
+    hdr = struct.pack("<2s13H", b"MZ", total % 512, (total + 511) // 512, 1 if reloc else 0,
+                      2, minalloc, 0xFFFF, 0, 0x100, 0, 0, 0, 0x1C, 0)
+    tail = struct.pack("<2H", *reloc) if reloc else bytes(4)
+    path.write_bytes(hdr + tail + image)
     return path
 
 
@@ -409,7 +412,7 @@ def test_mz_last_page_with_e_cblp_zero_is_loaded(tmp_path):
     seeds = _seeds(tmp_path / "seeds.csv", [("1000:03c0", 0)])
     r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert "MZLASTPAGE OK initialized=512" in r.stderr
+    assert "MZLASTPAGE OK initialized=512 relocated=0" in r.stderr
     led = [x for x in _ledger(ledger) if x["note"].startswith("mz:")]
     assert [(x["address"], x["note"]) for x in led] == [
         ("1000:01e0", "mz: initialized 512 bytes 1000:01e0..1000:03df from file offset "
@@ -427,7 +430,7 @@ def test_mz_partial_last_page_is_left_alone(tmp_path):
     seeds = _seeds(tmp_path / "seeds.csv", [("1000:0000", 1)])
     r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert "MZLASTPAGE OK initialized=0" in r.stderr
+    assert "MZLASTPAGE OK initialized=0 relocated=0" in r.stderr
     assert not [x for x in _ledger(ledger) if x["note"].startswith("mz:")]
 
 
@@ -447,9 +450,39 @@ def test_seed_covered_by_earlier_seeds_flow_wins(tmp_path):
     seeds = _seeds(tmp_path / "seeds.csv", [(a, 0), (b, 0)])
     r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "SEEDFUNCTIONS OK created=2 noreturn=0 covered=1" in r.stderr
     led = {x["address"]: x for x in _ledger(ledger)}
     assert led[b]["note"] == ("seed: created, disassembled first (instruction at 1000:0023 "
                               "in the fall-through from seed 1000:0020 covers it)")
     funcs = {f["address"]: f for f in _export(tmp_path, proj, prog="COVER.EXE")}
     assert int(funcs[b]["body_size"]) == 2
     assert int(funcs[a]["body_size"]) == 3
+
+
+def test_mz_last_page_relocations_are_applied(tmp_path):
+    """A relocation in the dropped page: MzLoader's own write failed on uninitialized memory,
+    so MzLastPage re-applies it as MzLoader does, (1000 + word). Measured on TP 7.0 PROBEOVR:
+    two relocations in System entry 169 sat in the page."""
+    image = bytearray(1024 - 32)
+    image[0:5] = bytes([0xB8, 0x00, 0x4C, 0xCD, 0x21])
+    image[0x50] = 0xCB                                                   # 0000:0050 RETF
+    image[0x3C0:0x3C6] = bytes([0x9A, 0x50, 0x00, 0x00, 0x00, 0xCB])     # CALLF 0000:0050; RETF
+    # (segment word 0: a nonzero one would make MzLoader cut a new segment block there)
+    exe = _mz(tmp_path / "RELOC.EXE", bytes(image), 1024, reloc=(0x3C3, 0))
+    names = tmp_path / "names.csv"
+    write_names([], names)
+    seeds = _seeds(tmp_path / "seeds.csv", [("1000:03c0", 0)])
+    r, ledger, proj = _import(tmp_path, names, exe=str(exe), extra=["--seeds", str(seeds)])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "MZLASTPAGE OK initialized=512 relocated=1" in r.stderr
+    led = [x["note"] for x in _ledger(ledger) if x["note"].startswith("mz: relocation")]
+    assert led == ["mz: relocation applied at 1000:03c3: segment word 0x0000 + 1000 = 0x1000"]
+    out = tmp_path / "h.csv"
+    h = subprocess.run(
+        [str(HEADLESS), str(proj), "proj/Lib/Ver/Variant", "-process", "RELOC.EXE", "-noanalysis",
+         "-readOnly", "-scriptPath", str(SCRIPTS), "-postScript", "ExportRangeFidHashes.java",
+         str(out), "103c0", "103c0"], capture_output=True, text=True, timeout=900)
+    assert "EXPORTRANGEFIDHASHES OK n=1" in h.stdout + h.stderr
+    with open(out, newline="") as f:
+        row = next(csv.DictReader(f))
+    assert row["bytes_hex"] == "9a50000010cb"  # the segment word now reads 0x1000

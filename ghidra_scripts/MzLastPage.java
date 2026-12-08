@@ -16,27 +16,40 @@
 //   LEDGER.csv  appended to (address,old_name,new_name,created,note; header written if new):
 //               one row "mz: initialized N bytes A..B from file offset 0xO (e_cblp=0: the
 //               last page is full)" when it changes memory, none otherwise.
+// Permissions: restored bytes take the read/write/execute of the image block ending where
+//   MzLoader stopped (CODE_<n>u is made without execute; a new block would have none).
 // Range: file [(e_cp-1)*512, min(e_cp*512, file length)), at load-module linear address
 //   0x10000 + (file offset - e_cparhdr*16) (Ghidra's MZ load segment 1000). Uninitialized
 //   blocks there are split to the range and converted; addresses in no block get a new block
 //   named "<previous block>_lastpage"; an already initialized byte must equal the file's.
-// Bracket: the initialized address count must rise by exactly N, or it THROWS.
+// Relocations: every MZ relocation whose word lies (even partly) in the restored range is then
+//   re-applied as MzLoader does (its own write failed on uninitialized memory), one ledger row
+//   each ("mz: relocation applied at A: segment word 0xW + 1000 = 0xV"). Measured: 7.0 PROBEOVR
+//   has two (008b:0abe and 008b:0add, map segment:offset, in System entry 169).
+//   Ghidra's relocation table keeps MzLoader's FAILURE rows for them.
+// Brackets: the initialized address count must rise by exactly N, and every in-range
+//   relocation must be applied and read back, or it THROWS.
 // On ANY exception: prints "MZLASTPAGE FAILED: ..." and sets ABORT_AND_DELETE (needs
-// -okToDelete), like SeedFunctions. On success prints "MZLASTPAGE OK initialized=N".
+// -okToDelete), like SeedFunctions. On success prints
+// "MZLASTPAGE OK initialized=N relocated=R".
 //@category TpFidb
 
 import java.io.*;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 import ghidra.app.util.headless.HeadlessScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.SegmentedAddressSpace;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
 
 public class MzLastPage extends HeadlessScript {
 
 	private static final long LOAD_LINEAR = 0x10000;
+	private static final int LOAD_SEG = 0x1000;  // MzLoader.INITIAL_SEGMENT_VAL
 
 	@Override
 	public void run() throws Exception {
@@ -71,12 +84,20 @@ public class MzLastPage extends HeadlessScript {
 		long ghidraEnd = (cp - 1) * 512L + cblp;    // MzLoader's endOffset
 		long trueEnd = Math.min(cp * 512L, file.length);
 		if (cblp != 0 || cp == 0 || trueEnd <= ghidraEnd || ghidraEnd < hdr) {
-			println("MZLASTPAGE OK initialized=0");
+			println("MZLASTPAGE OK initialized=0 relocated=0");
 			return;
 		}
 		long lo = LOAD_LINEAR + ghidraEnd - hdr;    // linear, inclusive
 		long hi = LOAD_LINEAR + trueEnd - hdr;      // linear, exclusive
 		Memory mem = currentProgram.getMemory();
+		// the restored bytes are image bytes: they take the permissions of the image block
+		// that ends where MzLoader stopped (its CODE blocks are read/write/execute), not
+		// those of an uninitialized CODE_<n>u (no execute) or DATA block
+		MemoryBlock image = blockAtLinear(mem, lo - 1);
+		if (image == null || !image.isInitialized()) {
+			throw new IllegalStateException("no initialized image block ends before linear " +
+				Long.toHexString(lo));
+		}
 		long initBefore = mem.getAllInitializedAddressSet().getNumAddresses();
 		long newly = 0;
 		Address first = null;
@@ -98,8 +119,9 @@ public class MzLastPage extends HeadlessScript {
 					end = Math.min(end, next.getStart().getOffset());
 				}
 				at = prev.getStart().add(pos - prev.getStart().getOffset());
-				mem.createInitializedBlock(prev.getName() + "_lastpage", at, end - pos,
-					(byte) 0, monitor, false);
+				MemoryBlock nb = mem.createInitializedBlock(prev.getName() + "_lastpage", at,
+					end - pos, (byte) 0, monitor, false);
+				likeImage(nb, image);
 				newly += end - pos;
 			}
 			else {
@@ -116,7 +138,7 @@ public class MzLastPage extends HeadlessScript {
 						mem.split(b, b.getStart().add(end - pos));
 						b = mem.getBlock(at);
 					}
-					mem.convertToInitialized(b, (byte) 0);
+					likeImage(mem.convertToInitialized(b, (byte) 0), image);
 					newly += end - pos;
 				}
 				else {
@@ -143,18 +165,71 @@ public class MzLastPage extends HeadlessScript {
 			throw new IllegalStateException("initialized count bracket broken: before=" +
 				initBefore + " after=" + initAfter + " expected +" + newly);
 		}
-		if (newly > 0) {
+
+		// Re-apply the MZ relocations whose 16-bit word lies (even partly) in the restored
+		// bytes, exactly as MzLoader.getRelocationFixups/processRelocations do: entry (off, seg)
+		// at e_lfarlc, e_crlc entries; address (1000 + seg):off; file word at
+		// seg*16 + off + e_cparhdr*16; written value (1000 + word) & 0xFFFF. MzLoader's own
+		// setShort failed there (uninitialized memory), so the page holds the raw file word.
+		int crlc = u16(file, 6);
+		int lfarlc = u16(file, 0x18);
+		SegmentedAddressSpace sp =
+			(SegmentedAddressSpace) currentProgram.getAddressFactory().getDefaultAddressSpace();
+		List<String> applied = new ArrayList<>();
+		int inRange = 0;
+		for (int i = 0; i < crlc; i++) {
+			int at = lfarlc + 4 * i;
+			if (at + 4 > file.length) {
+				throw new IllegalStateException("relocation " + i + " at file offset 0x" +
+					Integer.toHexString(at) + " is past the end of the file");
+			}
+			int off = u16(file, at);
+			int seg = u16(file, at + 2);
+			long fo = seg * 16L + off + hdr;
+			if (fo + 2 <= ghidraEnd || fo >= trueEnd) {
+				continue;
+			}
+			inRange++;
+			if (fo + 2 > file.length) {
+				throw new IllegalStateException("relocation word at file offset 0x" +
+					Long.toHexString(fo) + " is past the end of the file");
+			}
+			int value = (LOAD_SEG + u16(file, (int) fo)) & 0xffff;
+			Address ra = sp.getAddress((LOAD_SEG + seg) & 0xffff, off);
+			mem.setShort(ra, (short) value);
+			if ((mem.getShort(ra) & 0xffff) != value) {
+				throw new IllegalStateException("relocated word at " + ra + " did not stick");
+			}
+			applied.add(ra + ",,,0,mz: relocation applied at " + ra + ": segment word 0x" +
+				String.format("%04x", u16(file, (int) fo)) + " + 1000 = 0x" +
+				String.format("%04x", value));
+		}
+		if (applied.size() != inRange) {
+			throw new IllegalStateException("relocation bracket broken: in range=" + inRange +
+				" applied=" + applied.size());
+		}
+
+		if (newly > 0 || !applied.isEmpty()) {
 			boolean newLedger = !ledgerFile.exists() || ledgerFile.length() == 0;
 			try (PrintWriter led = new PrintWriter(new FileWriter(ledgerFile, true))) {
 				if (newLedger) {
 					led.println("address,old_name,new_name,created,note");
 				}
-				led.println(first + ",,,0,mz: initialized " + newly + " bytes " + first + ".." +
-					last + " from file offset 0x" + Long.toHexString(ghidraEnd) +
-					" (e_cblp=0: the last page is full)");
+				if (newly > 0) {
+					led.println(first + ",,,0,mz: initialized " + newly + " bytes " + first +
+						".." + last + " from file offset 0x" + Long.toHexString(ghidraEnd) +
+						" (e_cblp=0: the last page is full)");
+				}
+				for (String row : applied) {
+					led.println(row);
+				}
 			}
 		}
-		println("MZLASTPAGE OK initialized=" + newly);
+		println("MZLASTPAGE OK initialized=" + newly + " relocated=" + applied.size());
+	}
+
+	private static void likeImage(MemoryBlock b, MemoryBlock image) {
+		b.setPermissions(image.isRead(), image.isWrite(), image.isExecute());
 	}
 
 	private MemoryBlock blockAtLinear(Memory mem, long linear) {
