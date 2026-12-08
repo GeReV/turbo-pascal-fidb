@@ -20,10 +20,11 @@ a hash (under 4 code units) take no part. Names compare case-insensitively (Pasc
 identifiers: 6.0 spells COLORSEL.REGISTERCOLORSEL where 7.0 has ColorSel.RegisterColorSel).
 
 Rule 2 (`init_blocks=True`): every unit initialization block (`Unit.@init`) is excluded.
-The cross-version rule cannot see the measured case: a 6.0 held-out program's Dos.@init has
-Crt.@init's full hash, but no probe links Dos' @init, so the colliding code is in no probe.
-Unit init blocks are short, constant-driven sequences, so their skeletons coincide across
-units; rule 2 gives up their (correct) matches to stop the wrong ones.
+A precaution with NO measured case (controller ruling: kept). It was added for a 6.0
+"Dos.@init matched as Crt.@init" row that turned out to be a truth bug (tpmap gave the code
+to a zero-length DOS segment; it is Crt's @init, and FID was right). Unit init blocks are
+short, constant-driven sequences whose skeletons may coincide across units; the rule gives
+up all their matches for that. Measured cost: see reports/round1.md.
 
 Rule 3 (`unnamed_twins=True`): a name N with full hash H in library L is excluded when some
 probe of the SAME library L also holds H on an unnamed function (one that ExportFidHashes

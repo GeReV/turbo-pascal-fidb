@@ -12,7 +12,7 @@ OTHER = "OWFixture/2.0/default"
 
 
 def truth(n=10, unit="lib_a"):
-    return [NameRow(f"1000:{i * 0x20:04x}", f"f{i}", unit, "map") for i in range(n)]
+    return [NameRow(f"1000:{i * 0x20:04x}", f"f{i}", unit, "tpmap") for i in range(n)]
 
 
 def hit(row, libs=(LIB,), name=None):
@@ -121,7 +121,7 @@ def test_empty_matched_name_is_missed():
 
 def test_false_positive_is_off_the_truth_equation():
     t = truth(10)
-    own = NameRow("1000:0900", "held_twice", "held", "map")
+    own = NameRow("1000:0900", "held_twice", "held", "tpmap")
     sizes = sizes_for(t)
     sizes[own.address] = 40
     m = [hit(r) for r in t] + [MatchRow(own.address, "lib_a.f0", (LIB,), ())]
@@ -180,7 +180,7 @@ def test_read_sizes(tmp_path):
 
 
 def test_same_location_two_spellings_scores_correct():
-    t = [NameRow("1000:0010", "f", "lib_a", "map")]
+    t = [NameRow("1000:0010", "f", "lib_a", "tpmap")]
     m = [MatchRow("1001:0000", "lib_a.f", (LIB,), ())]       # 0x10010 either way
     s = score(t, m, {"0fff:0020": 32}, LIB)                  # 0x10010 a third way
     assert (s.correct, s.wrong, s.missed, s.false_positive) == (1, 0, 0, 0)
@@ -196,7 +196,7 @@ def test_duplicate_match_after_normalisation_rejected():
 
 
 def test_duplicate_truth_address_rejected():
-    t = [NameRow("1000:0010", "f", "lib_a", "map"), NameRow("1001:0000", "g", "lib_a", "map")]
+    t = [NameRow("1000:0010", "f", "lib_a", "tpmap"), NameRow("1001:0000", "g", "lib_a", "tpmap")]
     with pytest.raises(ValueError):
         score(t, [], {}, LIB)
 
@@ -218,7 +218,7 @@ def test_read_matches_keeps_display_address(tmp_path):
 
 def test_bad_address_rejected():
     with pytest.raises(ValueError):
-        score([NameRow("zz", "f", "lib_a", "map")], [], {}, LIB)
+        score([NameRow("zz", "f", "lib_a", "tpmap")], [], {}, LIB)
 
 
 def test_boundary_wrong_fraction_exactly_001_passes():
@@ -242,7 +242,7 @@ def test_fidvalidate_cli_duplicate_truth_is_exit_2(tmp_path):
     from pathlib import Path
     from tpfidb.names import write_names
     t = tmp_path / "t.csv"
-    write_names([NameRow("1000:0010", "f", "lib_a", "map"), NameRow("1001:0000", "g", "lib_a", "map")], t)
+    write_names([NameRow("1000:0010", "f", "lib_a", "tpmap"), NameRow("1001:0000", "g", "lib_a", "tpmap")], t)
     m = tmp_path / "m.csv"
     write_matches([], m)
     f = tmp_path / "f.csv"
@@ -270,7 +270,7 @@ def test_outcomes_one_row_per_truth_and_per_off_truth_match():
         ("1000:0000", "correct", False), ("1000:0020", "wrong", False),
         ("1000:0040", "wrong", False), ("1000:0060", "missed", True),
         ("1000:0400", "false_positive", False)]
-    assert rows[1] == Outcome("1000:0020", "lib_a.f1", "map", 32, False, "lib_a.f9", (LIB,),
+    assert rows[1] == Outcome("1000:0020", "lib_a.f1", "tpmap", 32, False, "lib_a.f9", (LIB,),
                               "wrong")
     assert rows[4].truth_name == "" and rows[4].source == ""
 

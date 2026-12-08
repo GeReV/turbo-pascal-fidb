@@ -19,7 +19,8 @@ def _map(segs, pubs):
     """Build a minimal map: segs are (start, stop, name, cls) strings, pubs are lines."""
     out = [" Start  Stop   Length Name               Class", ""]
     for start, stop, name, cls in segs:
-        out.append(f" {start}H {stop}H 00001H {name:<18} {cls}")
+        n = int(stop, 16) - int(start, 16) + 1
+        out.append(f" {start}H {stop}H {n:05X}H {name:<18} {cls}")
     out += ["", "  Address         Publics by Value", ""]
     out += [f" {p}" for p in pubs]
     return "\r\n".join(out) + "\r\n"
@@ -41,7 +42,7 @@ def test_tp6_fixture_units_and_program():
         ("1021:0001", "@init", "System"),
         ("1021:0040", "MOVE", "System"),
     ]
-    assert Segment(0x80, 0x200, "CRT", "CODE") in m.segments
+    assert any((x.start, x.stop, x.name, x.cls) == (0x80, 0x200, "CRT", "CODE") for x in m.segments)
     assert all(r.source == "tpmap" for r in m.rows)
 
 
@@ -134,3 +135,19 @@ def test_real_tp7_hello():
         pytest.skip("no real map")
     m = parse_tpmap(p.read_bytes().decode("ascii"))
     assert ("1021:0177", "TextMode") in {(r.address, r.name) for r in m.rows}
+
+
+def test_zero_length_segment_owns_no_public():
+    """A unit that links no code gets a zero-length segment starting at the next unit's first
+    byte (BGIDEMO: 07460H 07460H 00000H DOS, then CRT at 07460H). The public there is Crt's."""
+    text = "\r\n".join([
+        " Start  Stop   Length Name               Class", "",
+        " 00000H 0000FH 00010H PROG               CODE",
+        " 00210H 00210H 00000H DOS                CODE",
+        " 00210H 00823H 00614H CRT                CODE", "",
+        "  Address         Publics by Value", "",
+        " 0021:0000       @",
+        " 0021:01CC       ClrScr"]) + "\r\n"
+    rows = parse_tpmap(text).rows
+    assert [(r.address, r.name, r.unit) for r in rows] == [
+        ("1021:0000", "@init", "Crt"), ("1021:01cc", "ClrScr", "Crt")]

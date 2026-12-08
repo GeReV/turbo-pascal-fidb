@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HEADER = ["address", "name", "unit", "source"]
+# Every producer's `source` value: tptiers' tiers, tpmap, syspas (7.x externals), rtl
+# (reviewed 7.x RTL rows), and owmap (the Open Watcom test fixture's map parser).
+# read_names rejects anything else, so a typo cannot slip through.
+SOURCES = frozenset({"exact", "same-code", "same-slot", "hand", "tpmap", "syspas", "rtl", "owmap"})
 
 
 @dataclass(frozen=True)
@@ -40,4 +44,12 @@ def read_names(path) -> list[NameRow]:
         r = csv.reader(f)
         if next(r, None) != HEADER:
             raise ValueError(f"{path}: header is not {','.join(HEADER)}")
-        return [NameRow(*row) for row in r]
+        out = []
+        for n, row in enumerate(r, 2):
+            if len(row) != 4:
+                raise ValueError(f"{path}:{n}: expected 4 fields, got {len(row)}")
+            if row[3] not in SOURCES:
+                raise ValueError(f"{path}:{n}: source {row[3]!r} is not one of "
+                                 f"{', '.join(sorted(SOURCES))}")
+            out.append(NameRow(*row))
+        return out

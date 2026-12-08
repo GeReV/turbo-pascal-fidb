@@ -57,9 +57,10 @@
 # Refusals (before any work): a full run exits 3 if --db exists, or if WORK/score exists
 # (scores of an earlier database); --rescore exits 2 if --db is missing, and 3 if a kept
 # WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
-# by step 6, differs or is missing). Any run exits 3 when
-# the reviewed 7.x names differ from those WORK/lib was built with (WORK/names.fp; a WORK/lib
-# without it was built with none): the project holds the old names, so the run needs a new
+# by step 6, differs or is missing). Any run exits 3 when the naming inputs differ from those
+# WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of the tier names,
+# SYSTEM.PAS and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
+# counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
 # Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
 # Progress lines go to stderr; the last stdout lines are the per-version ACCURACY lines.
@@ -133,13 +134,32 @@ for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
     for k, n in sorted(rtlnames.reviewed(rows, v).items()):
         print(f"{v},{k},{n}")' "$root/src" "$HAND7X" "$@" || die "bad $HAND7X"
 }
-fp_now="$(reviewed)" || exit 2
+# inputs_fp: everything WORK/lib and the held-out truth are derived from: the reviewed 7.x
+# rows, then sha256 of TIERS, SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
+# (paths relative to the repo, so the fingerprint does not depend on where it is checked out).
+inputs_fp() {
+  reviewed || return 1
+  local files=("reports/names-60-1990.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
+  for s in "${SLUGS[@]}"; do
+    for p in "${PROBES[@]}"; do
+      for f in "$root/local/build/$s/$p"/*.EXE "$root/local/build/$s/$p/NAMES.csv" \
+               "$root/local/build/$s/$p/SEEDS.csv"; do
+        [ -f "$f" ] || { echo "round1-build: missing probe input $f" >&2; return 1; }
+        files+=("${f#"$root"/}")
+      done
+    done
+  done
+  (cd "$root" && sha256sum "${files[@]}")
+}
+fp_now="$(inputs_fp)" || exit 2
 if [ -d "$work/lib" ]; then
   fp_was=""
   [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
   if [ "$fp_now" != "$fp_was" ]; then
-    echo "round1-build: the reviewed 7.x names differ from those $work/lib was built with;" \
-      "refusing (use a new --work, --project and --db)" >&2
+    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, SYSTEM.PAS or a probe" \
+      "build's EXE/NAMES/SEEDS) differ from those $work/lib was built with; refusing" \
+      "(use a new --work, --project and --db)" >&2
+    diff <(echo "$fp_was") <(echo "$fp_now") | grep '^[<>]' | head -5 >&2
     exit 3
   fi
 fi

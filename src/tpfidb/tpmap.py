@@ -32,9 +32,17 @@ class TpMapError(ValueError):
 @dataclass(frozen=True)
 class Segment:
     start: int  # linear address
-    stop: int   # linear address, inclusive
+    stop: int   # linear address, inclusive (equals start for a zero-length segment)
     name: str
     cls: str
+    length: int | None = None  # the map's Length column; None = stop - start + 1
+
+    def owns(self, linear: int) -> bool:
+        """start <= linear < start + length. A zero-length segment (a unit that links no
+        code, e.g. 07460H 07460H 00000H DOS) owns nothing: its start is the NEXT segment's
+        first byte, so `start <= linear <= stop` would give that unit's first public to it."""
+        n = self.stop - self.start + 1 if self.length is None else self.length
+        return n > 0 and self.start <= linear < self.start + n
 
 
 @dataclass(frozen=True)
@@ -54,7 +62,7 @@ def parse_tpmap(text: str) -> TpMap:
             break
         m = _SEG.match(line)
         if m:
-            segments.append(Segment(int(m[1], 16), int(m[2], 16), m[4], m[5]))
+            segments.append(Segment(int(m[1], 16), int(m[2], 16), m[4], m[5], int(m[3], 16)))
     if header_at is None:
         raise TpMapError("no 'Publics by Value' section (was the map made with /GD?)")
     code = [s for s in segments if s.cls == "CODE"]
@@ -81,7 +89,7 @@ def parse_tpmap(text: str) -> TpMap:
             raise TpMapError(f"line {lineno}: not a public symbol line: {line!r}")
         seg, off, name = int(m[1], 16), int(m[2], 16), m[3]
         linear = seg * 16 + off
-        owner = next((s for s in segments if s.start <= linear <= s.stop), None)
+        owner = next((s for s in segments if s.owns(linear)), None)
         if owner is None:
             raise TpMapError(f"line {lineno}: public {name} at {m[1]}:{m[2]} is outside every segment")
         if owner.cls != "CODE" or owner.name == program:
