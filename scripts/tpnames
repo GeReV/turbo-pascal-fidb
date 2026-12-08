@@ -1,0 +1,124 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpnames — place System's TPU code blocks in a Turbo Pascal EXE and write its full names CSV.
+#
+# Why it exists: a TP map names every unit routine except System's code. This places the
+# System TPU's blocks in the EXE from byte evidence alone (never Ghidra function starts: the
+# output seeds Ghidra), gives every linked entry an address (ENTRIES.csv), names 7.x entries
+# from SYSTEM.PAS's externals, and respells the map's names as the version's .INT files do.
+# No exact cover, or more than one, is an error naming the candidates (exit 1).
+#
+# Usage:
+#   scripts/tpnames --exe OVERLAP.EXE --map OVERLAP.MAP --tpl local/tp/70/TURBO.TPL \
+#       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv
+#   scripts/tpnames ... (no --syspas for 6.0: System rows come from Task 9's tiers)
+#   scripts/tpnames --help
+#
+# Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas rows);
+#   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
+#   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
+#   A map public on a System entry address is an error (exit 1).
+#   Stdout: canonicalisation counts, dropped aliases, then the final line
+#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>), <e> entries placed, <k>/<m> blocks linked`.
+#
+# Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
+import argparse
+import csv
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import names, syspas, tpmap, tpnames, tpu  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpnames: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _system_segment(m):
+    segs = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "SYSTEM"]
+    if len(segs) != 1:
+        raise tpmap.TpMapError(f"expected one System CODE segment, found {len(segs)}")
+    return segs[0]
+
+
+def _image(exe: bytes) -> bytes:
+    if exe[:2] not in (b"MZ", b"ZM") or len(exe) < 0x1C:
+        raise ValueError("not an MZ executable")
+    return exe[struct.unpack_from("<H", exe, 8)[0] * 16:]
+
+
+def _int_texts(int_dir: Path) -> dict:
+    out = {}
+    for p in sorted(int_dir.iterdir()):
+        if p.is_file() and p.suffix.upper() == ".INT":
+            out[p.stem] = p.read_bytes().decode("latin-1")
+    return out
+
+
+def main(argv):
+    ap = _Parser(prog="tpnames", description="Place System in a TP EXE; write names and entries.")
+    ap.add_argument("--exe", type=Path, required=True)
+    ap.add_argument("--map", type=Path, required=True, help="the TPC /GD map of the EXE")
+    ap.add_argument("--tpl", type=Path, required=True, help="the version's TURBO.TPL")
+    ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name System entries")
+    ap.add_argument("--int-dir", type=Path, required=True,
+                    help="the version's install dir holding *.INT (name spelling)")
+    ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
+    ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
+    args = ap.parse_args(argv)
+    try:
+        m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
+        seg = _system_segment(m)
+        image = _image(args.exe.read_bytes())
+        length = seg.stop + 1 - seg.start
+        if seg.start + length > len(image):
+            raise ValueError(f"EXE image ({len(image):#x} bytes) ends before System's segment "
+                             f"{seg.start:#x}..{seg.stop:#x}")
+        unit = tpu.read_system_unit(args.tpl.read_bytes())
+        externals = None
+        if args.syspas:
+            externals = syspas.parse_externals(args.syspas.read_bytes().decode("latin-1"),
+                                               {"MSDOS"})
+        int_texts = _int_texts(args.int_dir)
+        seg_g = tpnames.ghidra_segment(seg.start)
+        placement = tpnames.place_blocks(unit, image[seg.start:seg.start + length])
+    except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
+        print(f"tpnames: {e}", file=sys.stderr)
+        return 1
+
+    counts = {}
+    map_rows = tpnames.canonical_names(m.rows, int_texts, counts)
+    dropped = []
+    sys_rows = tpnames.system_rows(unit, placement, seg_g, externals, dropped)
+    clash = {r.address for r in map_rows} & {r.address for r in sys_rows}
+    if clash:
+        print(f"tpnames: map publics and placed System entries share addresses "
+              f"{sorted(clash)}: placement or map is wrong", file=sys.stderr)
+        return 1
+    entries = tpnames.entry_rows(unit, placement, seg_g)
+    names.write_names(map_rows + sys_rows, args.out)
+    with open(args.entries, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["index", "address", "block", "linked_size"])
+        for e in entries:
+            w.writerow([e.index, e.address, e.block, e.linked_size])
+    print("canonical names: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print(f"aliases dropped {len(dropped)}"
+          + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
+    print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
+          f"syspas {len(sys_rows)}), {len(entries)} entries placed, "
+          f"{len(placement)}/{len(unit.blocks)} blocks linked")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

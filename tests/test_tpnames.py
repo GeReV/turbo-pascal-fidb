@@ -1,0 +1,274 @@
+import csv
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tpfidb.names import NameRow, read_names
+from tpfidb.syspas import External, parse_externals
+from tpfidb.tpu import Block, Entry, SystemUnit, read_system_unit
+from tpfidb.tpnames import (PlacementError, canonical_names, entry_addresses, ghidra_segment,
+                            place_blocks, system_rows)
+
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "tpnames"
+TP60, TP70 = ROOT / "local" / "tp" / "60-1990", ROOT / "local" / "tp" / "70"
+WORK60, WORK70 = ROOT / "local" / "round1" / "work60", ROOT / "local" / "round1" / "work70"
+SYSPAS = ROOT / "local" / "round1" / "rtl00" / "SYSTEM.PAS"
+OVL = ROOT / "local" / "round1" / "ovl"
+
+# Synthetic code blocks (made-up bytes, not Borland's).
+A = bytes([0x55, 0x8B, 0xEC, 0x11, 0x22, 0x5D, 0xCB])
+B = bytes([0xB8, 0x01, 0x02, 0xC3])
+C = bytes([0x90, 0x31, 0xC0, 0x40, 0xCB])
+
+
+def _unit(blocks, entries=(), fixups=None):
+    fixups = fixups or {}
+    return SystemUnit(
+        signature="TPUQ",
+        blocks=[Block(index=i, size=len(code), code=code, fixups=sorted(fixups.get(i, [])))
+                for i, code in enumerate(blocks)],
+        entries=[Entry(index=k + 1, block=b, offset=o) for k, (b, o) in enumerate(entries)],
+    )
+
+
+def test_place_skips_unlinked_block():
+    assert place_blocks(_unit([A, B, C]), A + C) == [(0, 0), (2, len(A))]
+
+
+def test_place_masks_fixup_bytes():
+    linked = bytearray(A)
+    linked[3:5] = b"\xAA\xBB"  # the linker patched the word at offset 3
+    assert place_blocks(_unit([A, B], fixups={0: [3, 4]}), bytes(linked) + B) == [(0, 0), (1, len(A))]
+
+
+def test_place_unmasked_difference_is_no_cover():
+    linked = bytearray(A)
+    linked[3:5] = b"\xAA\xBB"
+    with pytest.raises(PlacementError, match="no cover"):
+        place_blocks(_unit([A, B], fixups={0: [3]}), bytes(linked) + B)
+
+
+def test_ambiguous_cover_raises():
+    with pytest.raises(PlacementError, match="ambiguous") as ei:
+        place_blocks(_unit([A, A]), A)
+    assert "[0]" in str(ei.value) and "[1]" in str(ei.value)
+
+
+def test_no_cover_raises():
+    with pytest.raises(PlacementError, match="no cover"):
+        place_blocks(_unit([A, B]), A + C)
+
+
+def test_entry_addresses():
+    unit = _unit([A, B, C], entries=[(0, 0), (None, 0xFFFF), (1, 2), (2, 1)])
+    assert entry_addresses(unit, [(0, 0), (2, len(A))], "1143") == {1: "1143:0000", 4: "1143:0008"}
+
+
+def test_syspas_naming():
+    unit = _unit([A], entries=[(0, 3)])
+    ext = [External(index=1, name="InitTurbo", module="SYS")]
+    assert system_rows(unit, [(0, 0)], "1143", ext) == [
+        NameRow("1143:0003", "InitTurbo", "System", "syspas")]
+
+
+def test_system_rows_one_name_per_address():
+    # Entries 1 and 3 alias one address (as 7.0's WriteEnd/ReadEnd do): the lowest index wins.
+    unit = _unit([A], entries=[(0, 2), (0, 0), (0, 2)])
+    ext = [External(1, "Low", "X"), External(2, "Other", "X"), External(3, "High", "X")]
+    dropped = []
+    assert system_rows(unit, [(0, 0)], "1000", ext, dropped) == [
+        NameRow("1000:0002", "Low", "System", "syspas"),
+        NameRow("1000:0000", "Other", "System", "syspas")]
+    assert dropped == [(3, "High", "Low")]
+
+
+def test_system_rows_without_externals_is_empty():
+    assert system_rows(_unit([A], entries=[(0, 3)]), [(0, 0)], "1143", None) == []
+
+
+def test_system_rows_only_named_entries():
+    unit = _unit([A, B], entries=[(0, 0), (1, 1), (0, 2)])
+    ext = [External(1, "First", "X"), External(2, "Second", "X")]
+    # entry 2 is in unlinked block 1; entry 3 is past the externals list
+    assert system_rows(unit, [(0, 0)], "1000", ext) == [NameRow("1000:0000", "First", "System", "syspas")]
+
+
+def test_ghidra_segment():
+    assert ghidra_segment(0x1400) == "1140"
+    with pytest.raises(PlacementError, match="paragraph"):
+        ghidra_segment(0x1401)
+
+
+# A made-up interface file, written for this test.
+DEMO_INT = """{ demo unit }
+unit Demo;
+interface
+uses Dos;
+const MaxThing = 3; { procedure NotAHeading; }
+type
+  PWidget = ^TWidget;
+  TWidget = object
+    constructor Init(X: Integer);
+    destructor Done; virtual;
+    procedure DrawIt;
+  end;
+(* function AlsoNotAHeading: Byte; *)
+procedure ClrThing;
+function GetThingCount(var A: Word;
+  B: Byte): Integer;
+implementation
+procedure HiddenThing;
+"""
+
+
+def test_canonical_names():
+    rows = [NameRow("1010:0000", "CLRTHING", "Demo", "tpmap"),
+            NameRow("1010:0010", "GETTHINGCOUNT", "Demo", "tpmap"),
+            NameRow("1010:0020", "@init", "Demo", "tpmap"),
+            NameRow("1010:0030", "HIDDENTHING", "Demo", "tpmap"),
+            NameRow("1010:0040", "NOTAHEADING", "Demo", "tpmap"),
+            NameRow("1010:0050", "ALSONOTAHEADING", "Demo", "tpmap"),
+            NameRow("1010:0060", "TWIDGET.DRAWIT", "Demo", "tpmap"),
+            NameRow("1010:0070", "CLRTHING", "Other", "tpmap")]
+    counts = {}
+    out = canonical_names(rows, {"DEMO": DEMO_INT}, counts)
+    assert [r.name for r in out] == ["ClrThing", "GetThingCount", "@init", "HIDDENTHING",
+                                     "NOTAHEADING", "ALSONOTAHEADING", "TWidget.DrawIt", "CLRTHING"]
+    assert [r.address for r in out] == [r.address for r in rows]
+    # @init is never looked up; a unit with no .INT text counts as no match
+    assert counts == {"respelled": 3, "unchanged": 0, "no_match": 4, "skipped": 1}
+    assert canonical_names(rows, {"Demo": DEMO_INT}) == out  # unit key is case-insensitive
+
+
+# --- real files (Borland inputs, never committed) ---------------------------------------
+
+def _run(*args):
+    return subprocess.run([sys.executable, "-I", str(SCRIPT), *map(str, args)],
+                          capture_output=True, text=True)
+
+
+def test_cli_usage_exits_2():
+    r = _run("--exe", "x")
+    assert r.returncode == 2
+
+
+def _synthetic_inputs(tmp_path, blocks, linked):
+    """A made-up TPL, a one-segment-of-System map and an MZ EXE whose System is `linked`."""
+    from test_tpu import _tpu
+    tpl = tmp_path / "T.TPL"
+    tpl.write_bytes(_tpu("TPUQ", name=b"System", blocks=[(b, []) for b in blocks],
+                         entries=[(0, 0)]))
+    prog = b"\xCB" * 16
+    image = prog + linked
+    exe = tmp_path / "P.EXE"
+    hdr = bytearray(32)
+    hdr[0:2] = b"MZ"
+    struct.pack_into("<H", hdr, 8, 2)  # 2 header paragraphs
+    exe.write_bytes(bytes(hdr) + image)
+    stop = len(image) - 1
+    mp = tmp_path / "P.MAP"
+    mp.write_text(
+        "\n Start  Stop   Length Name               Class\n\n"
+        f" 00000H 0000FH 00010H P                  CODE\n"
+        f" 00010H {stop:05X}H {len(linked):05X}H System             CODE\n\n"
+        "  Address         Publics by Value\n\n 0000:0000       Main\n")
+    return exe, mp, tpl
+
+
+def test_cli_ambiguous_exits_1(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, A], A)
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path,
+             "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 1 and "ambiguous" in r.stderr
+    assert "[0]" in r.stderr and "[1]" in r.stderr
+    assert not (tmp_path / "n.csv").exists()
+
+
+def test_cli_synthetic_ok(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path,
+             "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "e.csv").read_text().splitlines() == [
+        "index,address,block,linked_size", "1,1001:0000,0,7"]
+    assert r.stdout.splitlines()[-1] == (f"TPNAMES {tmp_path / 'n.csv'}: 0 rows (tpmap 0, "
+                                         f"syspas 0), 1 entries placed, 2/3 blocks linked")
+
+
+def _need(*paths):
+    if not all(p.exists() for p in paths):
+        pytest.skip("Borland input absent")
+
+
+def _scratch(path):
+    return {int(r["entry_index"]): (int(r["block"]), int(r["seg_offset"], 16))
+            for r in csv.DictReader(path.open())}
+
+
+def test_real_tp70_overlap(tmp_path):
+    _need(WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS, OVL / "ent70.csv")
+    out, ents = tmp_path / "n.csv", tmp_path / "e.csv"
+    r = _run("--exe", WORK70 / "OVERLAP.EXE", "--map", WORK70 / "OVERLAP.MAP",
+             "--tpl", TP70 / "TURBO.TPL", "--syspas", SYSPAS, "--int-dir", TP70,
+             "--out", out, "--entries", ents)
+    assert r.returncode == 0, r.stderr
+    rows = {r.address: r for r in read_names(out)}
+    # Entry 1 (InitTurbo) is block 0 offset 0 at the start of System (map 01400H).
+    # The brief's 1140:0003 is Ghidra's swallow artefact, not the placement.
+    assert rows["1140:0000"].name == "InitTurbo"
+    entries = {int(e["index"]): e for e in csv.DictReader(ents.open())}
+    assert entries[1]["address"] == "1140:0000"
+    assert rows[entries[5]["address"]].name == "LongMul"
+    # aliases: 59/66 share one address, as do the Windows-only 151-154; one name each
+    assert rows[entries[66]["address"]].name == "WriteEnd"
+    assert rows[entries[154]["address"]].name == "LibEntry"
+    assert "aliases dropped 4" in r.stdout
+    assert all(r.source == "syspas" and r.unit == "System" for r in rows.values())
+    # Independent cross-check: the overlap scratch placement, same index base (Task 4).
+    scratch = _scratch(OVL / "ent70.csv")
+    assert set(entries) == set(scratch)
+    for k, (blk, ofs) in scratch.items():
+        assert int(entries[k]["block"]) == blk and entries[k]["address"] == f"1140:{ofs:04x}"
+    assert r.stdout.splitlines()[-1].startswith(f"TPNAMES {out}: ")
+
+
+def test_real_tp60_overlap(tmp_path):
+    _need(WORK60 / "OVERLAP.EXE", TP60 / "TURBO.TPL", OVL / "ent60.csv")
+    out, ents = tmp_path / "n.csv", tmp_path / "e.csv"
+    r = _run("--exe", WORK60 / "OVERLAP.EXE", "--map", WORK60 / "OVERLAP.MAP",
+             "--tpl", TP60 / "TURBO.TPL", "--int-dir", TP60, "--out", out, "--entries", ents)
+    assert r.returncode == 0, r.stderr
+    entries = {int(e["index"]): e for e in csv.DictReader(ents.open())}
+    assert len(entries) == 137  # the overlap report's count
+    scratch = _scratch(OVL / "ent60.csv")
+    assert set(entries) == set(scratch)
+    for k, (blk, ofs) in scratch.items():
+        assert int(entries[k]["block"]) == blk and entries[k]["address"] == f"1143:{ofs:04x}"
+    assert read_names(out) == []  # 6.0 System is named by Task 9
+    assert "137 entries placed, 30/39 blocks linked" in r.stdout
+
+
+def test_real_tp60_hello_canonical(tmp_path):
+    _need(WORK60 / "HELLO1.EXE", TP60 / "TURBO.TPL")
+    out = tmp_path / "n.csv"
+    r = _run("--exe", WORK60 / "HELLO1.EXE", "--map", WORK60 / "HELLO1.MAP",
+             "--tpl", TP60 / "TURBO.TPL", "--int-dir", TP60, "--out", out,
+             "--entries", tmp_path / "e.csv")
+    assert r.returncode == 0, r.stderr
+    names = {r.name for r in read_names(out)}
+    assert {"ClrScr", "GetDate", "@init"} <= names and "CLRSCR" not in names
+
+
+def test_real_tpl_place_against_exe_bytes():
+    _need(WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL")
+    unit = read_system_unit((TP70 / "TURBO.TPL").read_bytes())
+    exe = (WORK70 / "OVERLAP.EXE").read_bytes()
+    image = exe[struct.unpack_from("<H", exe, 8)[0] * 16:]
+    seg = image[0x1400:0x378A + 1]
+    placement = place_blocks(unit, seg)
+    assert placement[0] == (0, 0)
+    assert sum(unit.blocks[b].size for b, _ in placement) == len(seg)
