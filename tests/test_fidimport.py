@@ -277,3 +277,54 @@ def test_bad_seeds_roll_back(tmp_path):
     assert "SEEDFUNCTIONS FAILED" in r.stderr
     assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
     assert not ledger.exists()
+
+
+TP70 = ROOT / "local" / "tp" / "70"
+WORK70 = ROOT / "local" / "round1" / "work70"
+SYSPAS = ROOT / "local" / "round1" / "rtl00" / "SYSTEM.PAS"
+
+
+def test_real_tp70_seeds_stop_main_before_initturbo(tmp_path):
+    """TP7 OVERLAP: unseeded, the main program's body runs past its final CALLF Halt and
+    swallows InitTurbo (overlap report, Boundary artefacts). Seeded, InitTurbo is a function
+    at 1140:0000, main ends before it, and every seed not shadow-skipped is a real function."""
+    if not all(p.exists() for p in (WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS)):
+        pytest.skip("Borland input absent")
+    names, ents, seeds = tmp_path / "n.csv", tmp_path / "e.csv", tmp_path / "s.csv"
+    r = subprocess.run(
+        [str(ROOT / "scripts" / "tpnames"), "--exe", str(WORK70 / "OVERLAP.EXE"),
+         "--map", str(WORK70 / "OVERLAP.MAP"), "--tpl", str(TP70 / "TURBO.TPL"),
+         "--syspas", str(SYSPAS), "--int-dir", str(TP70), "--out", str(names),
+         "--entries", str(ents), "--seeds", str(seeds)],
+        capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    proj = tmp_path / "ghproj"
+    proj.mkdir()
+    ledger = tmp_path / "ledger.csv"
+    r = subprocess.run(
+        [str(FIDIMPORT), "--project", f"{proj}/proj", "--folder", "TP/70",
+         "--exe", str(WORK70 / "OVERLAP.EXE"), "--names", str(names), "--ledger", str(ledger),
+         "--seeds", str(seeds)], capture_output=True, text=True, timeout=900)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    out = tmp_path / "funcs.csv"
+    r = subprocess.run(
+        [str(HEADLESS), str(proj), "proj/TP/70", "-process", "OVERLAP.EXE", "-noanalysis",
+         "-readOnly", "-scriptPath", str(SCRIPTS), "-postScript", "ExportFunctions.java",
+         str(out)], capture_output=True, text=True, timeout=900)
+    assert r.returncode == 0, r.stdout[-3000:]
+    funcs = {f["address"]: f for f in csv.DictReader(out.open())}
+    assert funcs["1140:0000"]["name"] == "System.InitTurbo"
+    main = funcs["1000:13b9"]
+    assert main["body_max"].startswith("1000:"), main  # ends in the program segment
+    skipped = {x["address"] for x in _ledger(ledger) if x["note"].startswith("seed: skipped")}
+    assert skipped == {"1140:05ec", "1140:0bdc", "1140:0db2"}  # the DB 0BAh PChar entries
+    for row in csv.DictReader(seeds.open()):
+        if row["address"] not in skipped:
+            f = funcs.get(row["address"])
+            assert f is not None and int(f["body_size"]) > 1, (row, f)
+            assert f["noreturn"] == row["noreturn"], (row, f)
+    assert len(funcs) > len(list(csv.DictReader(seeds.open())))
+    # run-to-run stability against a previous seeded import, when one is kept
+    kept = ROOT / "local" / "round1" / "seeds70" / "functions.csv"
+    if kept.exists():
+        assert out.read_text() == kept.read_text()
