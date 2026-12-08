@@ -132,7 +132,7 @@ def main(argv):
     tpl7 = args.tpl7 or ROOT / "local/tp" / args.v7.resolve().name / "TURBO.TPL"
     try:
         hand_rows = tiers.read_hand_rows(args.hand) if args.hand else {}
-        hand = {k: h.name for k, h in hand_rows.items() if h.reviewer == tiers.REVIEWED}
+        hand = tiers.hand_names(hand_rows)
         unit6 = tpu.read_system_unit(_need(tpl6).read_bytes())
         unit7 = tpu.read_system_unit(_need(tpl7).read_bytes())
         externals = syspas.parse_externals(_need(args.syspas).read_bytes().decode("latin-1"),

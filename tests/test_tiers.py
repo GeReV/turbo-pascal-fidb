@@ -8,7 +8,7 @@ from tpfidb.tiers import (AlignError, Call, SlotEvidence, TierRow, align_calls,
                           assign_tiers, cross_index_hash_pairs, exact_indices, extents,
                           full_link_addresses, unmasked_bytes,
                           merge_evidence, name_rows, read_calls, read_hand,
-                          read_hand_rows, HAND_HEADER, REVIEWERS)
+                          read_hand_rows, hand_names, HAND_HEADER, REVIEWERS)
 from tpfidb.tpu import Block, Entry, SystemUnit
 
 ROOT = Path(__file__).parent.parent
@@ -306,8 +306,10 @@ def test_read_hand_pending_rows_are_not_names(tmp_path):
     p.write_text("index,name,evidence,reviewer\n9,Foo,e,controller+review\n"
                  "155,Bar,e,pending\n")
     assert read_hand(p) == {9: "Foo"}
-    assert {k: (r.name, r.reviewer) for k, r in read_hand_rows(p).items()} == {
+    rows = read_hand_rows(p)
+    assert {k: (r.name, r.reviewer) for k, r in rows.items()} == {
         9: ("Foo", "controller+review"), 155: ("Bar", "pending")}
+    assert hand_names(rows) == {9: "Foo"}  # the filter tptiers applies
 
 
 @pytest.mark.parametrize("reviewer", ["", "  ", "controller", "me"])

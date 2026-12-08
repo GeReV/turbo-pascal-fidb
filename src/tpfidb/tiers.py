@@ -160,7 +160,13 @@ def read_hand_rows(path) -> dict[int, HandRow]:
 def read_hand(path) -> dict[int, str]:
     """The hand NAMES: {6.0 entry index: name} for the rows the controller has reviewed
     (reviewer == REVIEWED). `pending` rows name nothing."""
-    return {k: h.name for k, h in read_hand_rows(path).items() if h.reviewer == REVIEWED}
+    return hand_names(read_hand_rows(path))
+
+
+def hand_names(rows: dict[int, HandRow]) -> dict[int, str]:
+    """{index: name} for the reviewed rows only (reviewer == REVIEWED); `pending` rows name
+    nothing. The one filter both `read_hand` and tptiers use."""
+    return {k: h.name for k, h in rows.items() if h.reviewer == REVIEWED}
 
 
 def read_hashes(path, entries: dict[int, str]) -> dict[int, str]:
