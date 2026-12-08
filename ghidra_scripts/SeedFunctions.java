@@ -48,8 +48,10 @@
 // headless skip analysis and the post-scripts and discard the import.
 //
 // Its brackets close BEFORE analysis, so they cannot see a seed that analysis leaves a
-// one-byte dummy (or removes): the created seeds are handed, through the GhidraState
-// variable TPFIDB_SEEDS_CREATED, to the CheckSeeds post-script, which verifies them after
+// one-byte dummy (or removes): the created and already-existing seeds, the number of rows
+// given, and every skip other than the shadow guard are handed, through GhidraState
+// variables (CHECK_VAR, GIVEN_VAR, BAD_SKIP_VAR), to the CheckSeeds post-script, which
+// fails on a non-shadow skip or on zero seeds checked, and verifies each seed after
 // auto-analysis (fidimport requires both sentinels).
 //
 // Exit contract: headless exits 0 even when a script fails, so on success this prints
@@ -72,8 +74,14 @@ import ghidra.program.model.symbol.SourceType;
 
 public class SeedFunctions extends HeadlessScript {
 
-	/** GhidraState variable: the created seeds, "seg:off:N" space-separated (N = noreturn). */
-	static final String CREATED_VAR = "TPFIDB_SEEDS_CREATED";
+	// GhidraState variables read by CheckSeeds.java, which declares the same three names:
+	// keep the two in step.
+	/** Seeds to verify after analysis (created or already existing), "seg:off:N" ... */
+	static final String CHECK_VAR = "TPFIDB_SEEDS_CHECK";
+	/** Number of seed rows given. */
+	static final String GIVEN_VAR = "TPFIDB_SEEDS_GIVEN";
+	/** Rows skipped for any reason but the shadow guard, "seg:off=reason|..." */
+	static final String BAD_SKIP_VAR = "TPFIDB_SEEDS_BAD_SKIPS";
 
 	@Override
 	public void run() throws Exception {
@@ -115,7 +123,8 @@ public class SeedFunctions extends HeadlessScript {
 		int flagged = 0;
 		int existing = 0;
 		int skipped = 0;
-		StringBuilder createdSeeds = new StringBuilder();  // for CheckSeeds, after analysis
+		StringBuilder checkSeeds = new StringBuilder();  // for CheckSeeds, after analysis
+		List<String> badSkips = new ArrayList<>();
 
 		boolean newLedger = !ledgerFile.exists() || ledgerFile.length() == 0;
 		try (PrintWriter led = new PrintWriter(new FileWriter(ledgerFile, true))) {
@@ -137,6 +146,7 @@ public class SeedFunctions extends HeadlessScript {
 					if (!currentProgram.getMemory().getLoadedAndInitializedAddressSet()
 							.contains(s.addr)) {
 						ledger(led, s.text, "", "", 0, "seed: skipped: not in initialized memory");
+						badSkips.add(s.text + "=not in initialized memory");
 						skipped++;
 						continue;
 					}
@@ -153,6 +163,7 @@ public class SeedFunctions extends HeadlessScript {
 					if (!cmd.applyTo(currentProgram, monitor)) {
 						ledger(led, s.text, "", "", 0,
 							"seed: skipped: create failed: " + cmd.getStatusMsg());
+						badSkips.add(s.text + "=create failed");
 						skipped++;
 						continue;
 					}
@@ -181,9 +192,7 @@ public class SeedFunctions extends HeadlessScript {
 					}
 				}
 				ledger(led, s.text, old, f.getName(), wasCreated, note);
-				if (wasCreated == 1) {
-					createdSeeds.append(s.text).append(s.noReturn ? ":1" : ":0").append(' ');
-				}
+				checkSeeds.append(s.text).append(s.noReturn ? ":1" : ":0").append(' ');
 			}
 		}
 
@@ -200,7 +209,9 @@ public class SeedFunctions extends HeadlessScript {
 		println("SEEDFUNCTIONS skipped=" + skipped + " existing=" + existing);
 		// handed to the CheckSeeds post-script: headless passes one GhidraState from the
 		// pre-scripts to the post-scripts (HeadlessAnalyzer.analyzeProgram)
-		state.addEnvironmentVar(CREATED_VAR, createdSeeds.toString().trim());
+		state.addEnvironmentVar(CHECK_VAR, checkSeeds.toString().trim());
+		state.addEnvironmentVar(GIVEN_VAR, Integer.toString(seeds.size()));
+		state.addEnvironmentVar(BAD_SKIP_VAR, String.join("|", badSkips));
 		println("SEEDFUNCTIONS OK created=" + created + " noreturn=" + flagged);
 	}
 

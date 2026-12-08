@@ -7,17 +7,24 @@
 // after INT 21h/4Ch and stayed a dummy; on TP7 OVERLAP, seeding the `DB 0BAh` PChar entries
 // left AssignFile and RenameFile as one-byte dummies. Both runs printed "OK".
 //
-// Input: the GhidraState variable TPFIDB_SEEDS_CREATED that SeedFunctions sets (headless
-// passes one state from pre-scripts to post-scripts): "seg:off:N ..." for exactly the seeds
-// whose ledger row says created=1 in this run, N = 1 if seeded no-return. Missing variable =
-// SeedFunctions did not run or failed: an error. No args.
+// Input: GhidraState variables set by SeedFunctions (headless passes one state from
+// pre-scripts to post-scripts); missing = SeedFunctions did not run or failed: an error.
+//   TPFIDB_SEEDS_CHECK      "seg:off:N ..." the seeds created or already existing in this
+//                           run, N = 1 if seeded no-return
+//   TPFIDB_SEEDS_GIVEN      number of seed rows given
+//   TPFIDB_SEEDS_BAD_SKIPS  "seg:off=reason|..." rows skipped for any reason other than
+//                           the documented shadow guard (not in initialized memory,
+//                           create failed)
+// It FAILS if any bad skip is listed, or if seeds were given and none was checked (so a
+// wrong-segment seeds file, or one wholly shadowed, cannot pass as "seeds=0"). No args.
 //
-// For each created seed it requires: a function at the address; an instruction at its
+// For each checked seed it requires: a function at the address; an instruction at its
 // entry; a body larger than one byte; the no-return flag still set if seeded no-return.
 // fidimport runs it as the first -postScript, before ApplyNames.
 //
 // On any failure it prints one "SEEDCHECK BAD <addr>: <reasons>" line per seed, then
-// "SEEDCHECK FAILED n=<k> of <n>: <addr> <addr> ...", and sets ABORT_AND_DELETE (needs
+// "SEEDCHECK FAILED n=<k> of <given>: <addr> <addr> ..." (or "SEEDCHECK FAILED: <given> seeds
+// given, none checked ..." when every row was shadowed), and sets ABORT_AND_DELETE (needs
 // -okToDelete) without rethrowing, so fidimport's failure contract rolls the import back.
 // On success it prints the sentinel "SEEDCHECK OK seeds=<n>"; callers must check for it.
 //@category TpFidb
@@ -30,7 +37,11 @@ import ghidra.program.model.listing.Function;
 
 public class CheckSeeds extends HeadlessScript {
 
-	private static final String CREATED_VAR = "TPFIDB_SEEDS_CREATED";
+	// The same three names as SeedFunctions.CHECK_VAR / GIVEN_VAR / BAD_SKIP_VAR, which sets
+	// them: keep the two in step.
+	private static final String CHECK_VAR = "TPFIDB_SEEDS_CHECK";
+	private static final String GIVEN_VAR = "TPFIDB_SEEDS_GIVEN";
+	private static final String BAD_SKIP_VAR = "TPFIDB_SEEDS_BAD_SKIPS";
 
 	@Override
 	public void run() throws Exception {
@@ -44,13 +55,27 @@ public class CheckSeeds extends HeadlessScript {
 		}
 	}
 
-	private void check() throws Exception {
-		Object var = state.getEnvironmentVar(CREATED_VAR);
-		if (!(var instanceof String)) {
-			throw new IllegalStateException(CREATED_VAR + " not set: SeedFunctions did not run");
+	private String stateVar(String name) {
+		Object v = state.getEnvironmentVar(name);
+		if (!(v instanceof String)) {
+			throw new IllegalStateException(name + " not set: SeedFunctions did not run");
 		}
-		String text = ((String) var).trim();
+		return (String) v;
+	}
+
+	private void check() throws Exception {
+		String text = stateVar(CHECK_VAR).trim();
+		int given = Integer.parseInt(stateVar(GIVEN_VAR));
+		String badSkips = stateVar(BAD_SKIP_VAR);
 		List<String> bad = new ArrayList<>();
+		if (!badSkips.isEmpty()) {
+			for (String item : badSkips.split("\\|")) {
+				int eq = item.indexOf('=');
+				println("SEEDCHECK BAD " + item.substring(0, eq) + ": skipped, " +
+					item.substring(eq + 1));
+				bad.add(item.substring(0, eq));
+			}
+		}
 		int n = 0;
 		for (String item : text.isEmpty() ? new String[0] : text.split("\\s+")) {
 			int colon = item.lastIndexOf(':');
@@ -80,8 +105,13 @@ public class CheckSeeds extends HeadlessScript {
 				bad.add(addrText);
 			}
 		}
+		if (given > 0 && n == 0 && bad.isEmpty()) {
+			println("SEEDCHECK FAILED: " + given + " seeds given, none checked (all shadowed?)");
+			setHeadlessContinuationOption(HeadlessContinuationOption.ABORT_AND_DELETE);
+			return;
+		}
 		if (!bad.isEmpty()) {
-			println("SEEDCHECK FAILED n=" + bad.size() + " of " + n + ": " + String.join(" ", bad));
+			println("SEEDCHECK FAILED n=" + bad.size() + " of " + given + ": " + String.join(" ", bad));
 			setHeadlessContinuationOption(HeadlessContinuationOption.ABORT_AND_DELETE);
 			return;
 		}

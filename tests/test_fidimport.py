@@ -278,6 +278,19 @@ def test_seed_left_a_placeholder_fails_the_import(tmp_path):
     assert not ledger.exists()
 
 
+def test_seeds_outside_memory_fail_the_import(tmp_path):
+    """Every seed skipped as not in initialized memory (e.g. wrong segment addresses):
+    nothing was seeded, so the import must fail and roll back, not pass with seeds=0."""
+    names = _owmap_csv(tmp_path / "names.csv")
+    seeds = _seeds(tmp_path / "seeds.csv", [("2000:0000", 1), ("2000:0010", 0)])
+    r, ledger, proj = _import(tmp_path, names, extra=["--seeds", str(seeds)])
+    assert r.returncode == 1, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "SEEDCHECK FAILED" in r.stderr
+    assert "2000:0000" in r.stderr and "not in initialized memory" in r.stderr
+    assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
+    assert not ledger.exists()
+
+
 def test_seeds_with_no_analysis_is_usage_error(tmp_path):
     names = _owmap_csv(tmp_path / "names.csv")
     seeds = _seeds(tmp_path / "seeds.csv", [(EXIT_C, 0)])
