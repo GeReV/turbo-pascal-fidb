@@ -167,7 +167,8 @@ def main(argv):
         if args.rtl_names:
             rtl_rows = rtlnames.rtl_rows(
                 rtlnames.reviewed(rtlnames.read_rows(args.rtl_names), args.rtl_version),
-                {e.index: e.address for e in entries}, {r.address for r in sys_rows}, dropped)
+                {e.index: e.address for e in entries}, {r.address for r in sys_rows}, dropped,
+                {e.index for e in unit.entries})
             clash = {r.address for r in map_rows} & {r.address for r in rtl_rows}
             if clash:
                 raise ValueError(f"map publics and rtl-named System entries share addresses "

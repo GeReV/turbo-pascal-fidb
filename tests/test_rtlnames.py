@@ -136,5 +136,6 @@ def test_rtl_rows_place_reviewed_names_and_skip_taken_addresses():
     assert [(r.address, r.name, r.unit, r.source) for r in rows] == \
         [("1000:0010", "ClearDSeg", "System", "rtl")]
     assert [d[0] for d in dropped] == [156, 157]
+    assert rtl_rows({160: "X"}, {}, set(), indices={160}) == []  # block not linked here
     with pytest.raises(ValueError):
-        rtl_rows({160: "X"}, {}, set())
+        rtl_rows({999: "X"}, {}, set(), indices={160})

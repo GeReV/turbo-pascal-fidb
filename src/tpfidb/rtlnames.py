@@ -287,16 +287,20 @@ def reviewed(rows: list[RtlRow], version: str) -> dict[int, str]:
 
 
 def rtl_rows(named: dict[int, str], entry_addrs: dict[int, str], taken: set[str],
-             dropped: list[tuple[int, str, str]] | None = None) -> list:
+             dropped: list[tuple[int, str, str]] | None = None,
+             indices: set[int] | None = None) -> list:
     """Name rows (source `rtl`, unit System) for the reviewed entries `named` {index: name},
     at their EXE address. An entry whose address already has a System name (`taken`, e.g.
     an alias of an external) or an earlier rtl row gets none (lowest index wins; appended to
-    `dropped` as (index, name, "address taken")). Raises on an index that was not placed."""
+    `dropped` as (index, name, "address taken")). An entry not placed in this EXE (its block
+    is not linked) gets no row. Raises on an index that is not a TPU entry (`indices`)."""
     from .names import NameRow
     rows, seen = [], set(taken)
     for k in sorted(named):
+        if indices is not None and k not in indices:
+            raise ValueError(f"rtl name {named[k]!r}: the System TPU has no entry {k}")
         if k not in entry_addrs:
-            raise ValueError(f"rtl name {named[k]!r}: System entry {k} was not placed")
+            continue
         a = entry_addrs[k]
         if a in seen:
             if dropped is not None:
