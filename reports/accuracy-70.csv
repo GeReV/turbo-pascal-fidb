@@ -23,18 +23,18 @@ ARTY,10bc:1549,Graph.GetDefaultPalette,tpmap,31,0,Graph.GetDefaultPalette,Turbo 
 ARTY,10bc:1568,Graph.SetTextJustify,tpmap,61,0,Graph.SetTextJustify,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 ARTY,10bc:15aa,Graph.SetTextStyle,tpmap,572,0,Graph.SetTextStyle,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 ARTY,10bc:17e6,Graph.TextHeight,tpmap,46,0,Graph.TextHeight,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-ARTY,10bc:1814,Graph.@init,tpmap,89,0,Graph.@init,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,10bc:1814,Graph.@init,tpmap,89,0,,,missed,
 ARTY,10bc:1980,Graph.SetVisualPage,tpmap,22,0,,,missed,
 ARTY,10bc:199a,Graph.SetActivePage,tpmap,20,0,,,missed,
-ARTY,10bc:19b7,Graph.SetWriteMode,tpmap,22,0,Graph.SetWriteMode,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-ARTY,10bc:1b5f,Graph.Line,tpmap,26,0,Graph.Line,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,10bc:19b7,Graph.SetWriteMode,tpmap,22,0,,,missed,
+ARTY,10bc:1b5f,Graph.Line,tpmap,26,0,,,missed,
 ARTY,10bc:1b79,Graph.DrawPoly,tpmap,23,0,,,missed,
 ARTY,10bc:1b90,Graph.FillPoly,tpmap,23,0,,,missed,
-ARTY,10bc:1ba7,Graph.Bar,tpmap,26,0,Graph.Bar,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,10bc:1ba7,Graph.Bar,tpmap,26,0,,,missed,
 ARTY,10bc:1bc1,Graph.Bar3D,tpmap,56,0,Graph.Bar3D,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-ARTY,10bc:1bf9,Graph.Ellipse,tpmap,39,0,Graph.Ellipse,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,10bc:1bf9,Graph.Ellipse,tpmap,39,0,,,missed,
 ARTY,10bc:1c20,Graph.FillEllipse,tpmap,52,0,Graph.FillEllipse,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-ARTY,10bc:1c54,Graph.Sector,tpmap,39,0,Graph.Sector,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,10bc:1c54,Graph.Sector,tpmap,39,0,,,missed,
 ARTY,10bc:1c7b,Graph.GetArcCoords,tpmap,32,0,Graph.GetArcCoords,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 ARTY,10bc:1c9b,Graph.SetColor,tpmap,24,0,Graph.SetColor,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 ARTY,10bc:1cb3,Graph.GetMaxColor,tpmap,16,0,Graph.GetMaxColor,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -47,7 +47,7 @@ ARTY,10bc:1e7b,Graph.TextWidth,tpmap,25,0,,,missed,
 ARTY,10bc:1eac,Graph.GetPixel,tpmap,24,0,,,missed,
 ARTY,10bc:1ec4,Graph.PutPixel,tpmap,23,0,,,missed,
 ARTY,10bc:1edb,Graph.GetImage,tpmap,52,0,Graph.GetImage,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-ARTY,146d:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+ARTY,146d:000d,Crt.@init,tpmap,46,0,,,missed,
 ARTY,146d:0177,Crt.TextMode,tpmap,,0,,,missed,
 ARTY,146d:018c,Crt.Window,tpmap,,0,,,missed,
 ARTY,146d:01cc,Crt.ClrScr,tpmap,,0,,,missed,
@@ -89,7 +89,7 @@ ARTY,14cf:0da1,System.SPacked,syspas,27,0,System.SPacked,Turbo Pascal/7.0 (1992)
 ARTY,14cf:0dbc,System.SInsert,syspas,95,0,System.SInsert,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 ARTY,14cf:0e1b,System.SDelete,syspas,111,0,System.SDelete,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 ARTY,14cf:028a,System.NewPtr,syspas,21,0,,,missed,
-ARTY,14cf:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+ARTY,14cf:029f,System.DisposePtr,syspas,26,0,,,missed,
 ARTY,14cf:02b9,System.MarkPtr,syspas,,0,,,missed,
 ARTY,14cf:02cb,System.ReleasePtr,syspas,,0,,,missed,
 ARTY,14cf:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -137,7 +137,6 @@ ARTY,14cf:0f8e,System.RandReal,syspas,,0,,,missed,
 ARTY,14cf:0548,System.AssignTextC,syspas,,0,,,missed,
 ARTY,14cf:08ff,System.AssignFileC,syspas,,0,,,missed,
 ARTY,14cf:0113,System.LibEntry,syspas,,0,,,missed,
-ARTY,14cf:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 BGIDEMO,1381:027e,Graph.GraphErrorMsg,tpmap,629,0,Graph.GraphErrorMsg,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 BGIDEMO,1381:04f3,Graph.GraphResult,tpmap,24,0,,,missed,
 BGIDEMO,1381:07c2,Graph.RegisterBGIdriver,tpmap,434,0,Graph.RegisterBGIdriver,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -187,18 +186,18 @@ BGIDEMO,1381:1bde,Graph.GetDriverName,tpmap,34,0,Graph.GetDriverName,Turbo Pasca
 BGIDEMO,1381:1c00,Graph.GetModeName,tpmap,34,0,Graph.GetModeName,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 BGIDEMO,1381:1c22,Graph.InstallUserDriver,tpmap,293,0,Graph.InstallUserDriver,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 BGIDEMO,1381:1d47,Graph.SetAspectRatio,tpmap,19,0,,,missed,
-BGIDEMO,1381:1d5a,Graph.@init,tpmap,89,0,Graph.@init,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BGIDEMO,1381:1d5a,Graph.@init,tpmap,89,0,,,missed,
 BGIDEMO,1381:1ec6,Graph.SetVisualPage,tpmap,22,0,,,missed,
 BGIDEMO,1381:1ee0,Graph.SetActivePage,tpmap,20,0,,,missed,
-BGIDEMO,1381:1efd,Graph.SetWriteMode,tpmap,22,0,Graph.SetWriteMode,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-BGIDEMO,1381:20a5,Graph.Line,tpmap,26,0,Graph.Line,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BGIDEMO,1381:1efd,Graph.SetWriteMode,tpmap,22,0,,,missed,
+BGIDEMO,1381:20a5,Graph.Line,tpmap,26,0,,,missed,
 BGIDEMO,1381:20bf,Graph.DrawPoly,tpmap,23,0,,,missed,
 BGIDEMO,1381:20d6,Graph.FillPoly,tpmap,23,0,,,missed,
 BGIDEMO,1381:20ed,Graph.Bar,tpmap,26,0,,,missed,
 BGIDEMO,1381:2107,Graph.Bar3D,tpmap,56,0,Graph.Bar3D,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-BGIDEMO,1381:213f,Graph.Ellipse,tpmap,39,0,Graph.Ellipse,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BGIDEMO,1381:213f,Graph.Ellipse,tpmap,39,0,,,missed,
 BGIDEMO,1381:2166,Graph.FillEllipse,tpmap,52,0,Graph.FillEllipse,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-BGIDEMO,1381:219a,Graph.Sector,tpmap,39,0,Graph.Sector,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BGIDEMO,1381:219a,Graph.Sector,tpmap,39,0,,,missed,
 BGIDEMO,1381:21c1,Graph.GetArcCoords,tpmap,32,0,Graph.GetArcCoords,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 BGIDEMO,1381:21e1,Graph.SetColor,tpmap,24,0,Graph.SetColor,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 BGIDEMO,1381:21f9,Graph.GetMaxColor,tpmap,16,0,Graph.GetMaxColor,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -211,7 +210,7 @@ BGIDEMO,1381:23c1,Graph.TextWidth,tpmap,25,0,Graph.TextWidth,Turbo Pascal/7.0 (1
 BGIDEMO,1381:23f2,Graph.GetPixel,tpmap,24,0,,,missed,
 BGIDEMO,1381:240a,Graph.PutPixel,tpmap,23,0,,,missed,
 BGIDEMO,1381:2421,Graph.GetImage,tpmap,52,0,Graph.GetImage,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-BGIDEMO,1786:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BGIDEMO,1786:000d,Crt.@init,tpmap,46,0,,,missed,
 BGIDEMO,1786:0177,Crt.TextMode,tpmap,,0,,,missed,
 BGIDEMO,1786:018c,Crt.Window,tpmap,,0,,,missed,
 BGIDEMO,1786:01cc,Crt.ClrScr,tpmap,,0,,,missed,
@@ -253,7 +252,7 @@ BGIDEMO,17e8:0d19,System.SPacked,syspas,27,0,System.SPacked,Turbo Pascal/7.0 (19
 BGIDEMO,17e8:0d34,System.SInsert,syspas,95,0,System.SInsert,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 BGIDEMO,17e8:0d93,System.SDelete,syspas,111,0,System.SDelete,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 BGIDEMO,17e8:028a,System.NewPtr,syspas,21,0,,,missed,
-BGIDEMO,17e8:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+BGIDEMO,17e8:029f,System.DisposePtr,syspas,26,0,,,missed,
 BGIDEMO,17e8:02b9,System.MarkPtr,syspas,,0,,,missed,
 BGIDEMO,17e8:02cb,System.ReleasePtr,syspas,,0,,,missed,
 BGIDEMO,17e8:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -298,7 +297,7 @@ BGIDEMO,17e8:059c,System.BufferText,syspas,,0,,,missed,
 BGIDEMO,17e8:11fe,System.RAdd,syspas,6,1,,,missed,
 BGIDEMO,17e8:1204,System.RSub,syspas,6,1,,,missed,
 BGIDEMO,17e8:1210,System.RMul,syspas,6,1,,,missed,
-BGIDEMO,17e8:1216,System.RDiv,syspas,22,0,System.RDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+BGIDEMO,17e8:1216,System.RDiv,syspas,22,0,,,missed,
 BGIDEMO,17e8:1220,System.RCmp,syspas,,0,,,missed,
 BGIDEMO,17e8:1224,System.RFloat,syspas,4,1,,,missed,
 BGIDEMO,17e8:1228,System.RTrunc,syspas,8,1,,,missed,
@@ -307,8 +306,8 @@ BGIDEMO,17e8:120a,System.RSqr,syspas,,0,,,missed,
 BGIDEMO,17e8:1272,System.RInt,syspas,81,0,System.RInt,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 BGIDEMO,17e8:12c3,System.RFrac,syspas,20,0,System.RFrac,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 BGIDEMO,17e8:12d7,System.RSqrt,syspas,,0,,,missed,
-BGIDEMO,17e8:1349,System.RSin,syspas,97,0,System.RSin,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
-BGIDEMO,17e8:1336,System.RCos,syspas,19,0,System.RCos,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+BGIDEMO,17e8:1349,System.RSin,syspas,97,0,System.RSin,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
+BGIDEMO,17e8:1336,System.RCos,syspas,19,0,,,missed,
 BGIDEMO,17e8:13d4,System.RLn,syspas,,0,,,missed,
 BGIDEMO,17e8:147d,System.RExp,syspas,,0,,,missed,
 BGIDEMO,17e8:1520,System.RArcTan,syspas,,0,,,missed,
@@ -316,13 +315,9 @@ BGIDEMO,17e8:16da,System.RandReal,syspas,,0,,,missed,
 BGIDEMO,17e8:0548,System.AssignTextC,syspas,,0,,,missed,
 BGIDEMO,17e8:08ff,System.AssignFileC,syspas,,0,,,missed,
 BGIDEMO,17e8:0113,System.LibEntry,syspas,,0,,,missed,
-BGIDEMO,17e8:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-BGIDEMO,17e8:0eed,,,195,0,System.RealAdd,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-BGIDEMO,17e8:10b3,,,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-BGIDEMO,17e8:112a,,,23,0,System.RealCmp,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 BREAKOUT,1207:0000,Dos.MsDos,tpmap,,0,,,missed,
 BREAKOUT,1207:000b,Dos.Intr,tpmap,93,0,Dos.Intr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
-BREAKOUT,120e:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+BREAKOUT,120e:000d,Crt.@init,tpmap,46,0,,,missed,
 BREAKOUT,120e:0177,Crt.TextMode,tpmap,,0,,,missed,
 BREAKOUT,120e:018c,Crt.Window,tpmap,,0,,,missed,
 BREAKOUT,120e:01cc,Crt.ClrScr,tpmap,26,0,,,missed,
@@ -349,7 +344,7 @@ BREAKOUT,1270:0116,System.HaltTurbo,syspas,218,0,,,missed,
 BREAKOUT,1270:052a,System.Overflow,syspas,,0,,,missed,
 BREAKOUT,1270:0524,System.RangeError,syspas,,0,,,missed,
 BREAKOUT,1270:028a,System.NewPtr,syspas,21,0,,,missed,
-BREAKOUT,1270:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+BREAKOUT,1270:029f,System.DisposePtr,syspas,26,0,,,missed,
 BREAKOUT,1270:02b9,System.MarkPtr,syspas,,0,,,missed,
 BREAKOUT,1270:02cb,System.ReleasePtr,syspas,,0,,,missed,
 BREAKOUT,1270:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -385,8 +380,7 @@ BREAKOUT,1270:05b9,System.CopyObject,syspas,,0,,,missed,
 BREAKOUT,1270:05dc,System.MethodCheck,syspas,,0,,,missed,
 BREAKOUT,1270:05ec,System.AssignTextC,syspas,,0,,,missed,
 BREAKOUT,1270:0113,System.LibEntry,syspas,,0,,,missed,
-BREAKOUT,1270:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-CRTDEMO,1037:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+CRTDEMO,1037:000d,Crt.@init,tpmap,46,0,,,missed,
 CRTDEMO,1037:0177,Crt.TextMode,tpmap,21,0,,,missed,
 CRTDEMO,1037:018c,Crt.Window,tpmap,64,0,Crt.Window,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 CRTDEMO,1037:01cc,Crt.ClrScr,tpmap,26,0,,,missed,
@@ -562,7 +556,7 @@ EDITPAL,2142:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.
 EDITPAL,2142:0103,Memory.LowMemory,tpmap,16,0,Memory.LowMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 EDITPAL,2142:0113,Memory.MemAlloc,tpmap,93,0,Memory.MemAlloc,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 EDITPAL,2142:0170,Memory.NewCache,tpmap,76,0,,,missed,
-EDITPAL,2142:01bc,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+EDITPAL,2142:01bc,Memory.DisposeCache,tpmap,93,0,,,missed,
 EDITPAL,2142:0219,Memory.SetMemTop,tpmap,31,0,Memory.SetMemTop,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 EDITPAL,2166:0000,System.InitTurbo,syspas,177,0,System.InitTurbo,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 EDITPAL,2166:010f,System.HaltError,syspas,4,1,,,missed,
@@ -588,7 +582,7 @@ EDITPAL,2166:0bca,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23-
 EDITPAL,2166:0c5f,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 EDITPAL,2166:0c7f,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 EDITPAL,2166:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-EDITPAL,2166:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+EDITPAL,2166:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 EDITPAL,2166:02b9,System.MarkPtr,syspas,,0,,,missed,
 EDITPAL,2166:02cb,System.ReleasePtr,syspas,,0,,,missed,
 EDITPAL,2166:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -625,8 +619,6 @@ EDITPAL,2166:05b9,System.CopyObject,syspas,,0,,,missed,
 EDITPAL,2166:05dc,System.MethodCheck,syspas,,0,,,missed,
 EDITPAL,2166:05ec,System.AssignTextC,syspas,,0,,,missed,
 EDITPAL,2166:0113,System.LibEntry,syspas,,0,,,missed,
-EDITPAL,2142:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-EDITPAL,2166:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 EXECDEMO,1012:0000,Dos.GetEnv,tpmap,,0,,,missed,
 EXECDEMO,1012:006e,Dos.Exec,tpmap,148,0,Dos.Exec,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 EXECDEMO,1012:0102,Dos.DosExitCode,tpmap,,0,,,missed,
@@ -704,7 +696,6 @@ FIB8087,100f:2f9f,System.FExtReal,syspas,,0,,,missed,
 FIB8087,100f:02e5,System.InitEM86,syspas,28,0,,,missed,
 FIB8087,100f:33d5,System.AssignTextC,syspas,,0,,,missed,
 FIB8087,100f:0113,System.LibEntry,syspas,,0,,,missed,
-FIB8087,100f:2c31,,,92,0,System.E087_Entry,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 GENRDEMO,1418:1c7e,ColorSel.ColorItem,tpmap,92,0,ColorSel.ColorItem,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 GENRDEMO,1418:1cda,ColorSel.ColorGroup,tpmap,99,0,ColorSel.ColorGroup,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 GENRDEMO,1418:1d43,ColorSel.DesktopColorItems,tpmap,52,0,,,missed,
@@ -789,7 +780,7 @@ GENRDEMO,2484:0e5d,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23
 GENRDEMO,2484:0ef2,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 GENRDEMO,2484:0f12,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 GENRDEMO,2484:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-GENRDEMO,2484:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+GENRDEMO,2484:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 GENRDEMO,2484:02b9,System.MarkPtr,syspas,,0,,,missed,
 GENRDEMO,2484:02cb,System.ReleasePtr,syspas,,0,,,missed,
 GENRDEMO,2484:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -833,7 +824,6 @@ GENRDEMO,2484:05b9,System.CopyObject,syspas,,0,,,missed,
 GENRDEMO,2484:05dc,System.MethodCheck,syspas,,0,,,missed,
 GENRDEMO,2484:05ec,System.AssignTextC,syspas,,0,,,missed,
 GENRDEMO,2484:0113,System.LibEntry,syspas,,0,,,missed,
-GENRDEMO,2484:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 GREP2MSG,102b:0000,System.InitTurbo,syspas,177,0,System.InitTurbo,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 GREP2MSG,102b:010f,System.HaltError,syspas,,0,,,missed,
 GREP2MSG,102b:0116,System.HaltTurbo,syspas,218,0,,,missed,
@@ -990,7 +980,7 @@ MAKERES,22a0:0e5d,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23-
 MAKERES,22a0:0ef2,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 MAKERES,22a0:0f12,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 MAKERES,22a0:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-MAKERES,22a0:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+MAKERES,22a0:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 MAKERES,22a0:02b9,System.MarkPtr,syspas,,0,,,missed,
 MAKERES,22a0:02cb,System.ReleasePtr,syspas,,0,,,missed,
 MAKERES,22a0:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -1034,8 +1024,7 @@ MAKERES,22a0:05b9,System.CopyObject,syspas,,0,,,missed,
 MAKERES,22a0:05dc,System.MethodCheck,syspas,,0,,,missed,
 MAKERES,22a0:05ec,System.AssignTextC,syspas,,0,,,missed,
 MAKERES,22a0:0113,System.LibEntry,syspas,,0,,,missed,
-MAKERES,22a0:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-OVRDEMO,1012:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+OVRDEMO,1012:000d,Crt.@init,tpmap,46,0,,,missed,
 OVRDEMO,1012:0177,Crt.TextMode,tpmap,,0,,,missed,
 OVRDEMO,1012:018c,Crt.Window,tpmap,,0,,,missed,
 OVRDEMO,1012:01cc,Crt.ClrScr,tpmap,26,0,,,missed,
@@ -1170,7 +1159,7 @@ PROCVAR,1010:03ba,System.FlushText,syspas,,0,,,missed,
 PROCVAR,1010:0339,System.BufferText,syspas,,0,,,missed,
 PROCVAR,1010:02e5,System.AssignTextC,syspas,,0,,,missed,
 PROCVAR,1010:0113,System.LibEntry,syspas,,0,,,missed,
-QSORT,1025:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+QSORT,1025:000d,Crt.@init,tpmap,46,0,,,missed,
 QSORT,1025:0177,Crt.TextMode,tpmap,,0,,,missed,
 QSORT,1025:018c,Crt.Window,tpmap,,0,,,missed,
 QSORT,1025:01cc,Crt.ClrScr,tpmap,,0,,,missed,
@@ -1270,7 +1259,7 @@ SHOWEVNT,1c96:00b8,Memory.InitDosMem,tpmap,17,0,Memory.InitDosMem,Turbo Pascal/7
 SHOWEVNT,1c96:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 SHOWEVNT,1c96:0103,Memory.LowMemory,tpmap,16,0,,,missed,
 SHOWEVNT,1c96:0113,Memory.NewCache,tpmap,76,0,,,missed,
-SHOWEVNT,1c96:015f,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+SHOWEVNT,1c96:015f,Memory.DisposeCache,tpmap,93,0,,,missed,
 SHOWEVNT,1c96:01bc,Memory.SetMemTop,tpmap,31,0,Memory.SetMemTop,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 SHOWEVNT,1cb4:0000,System.InitTurbo,syspas,177,0,System.InitTurbo,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 SHOWEVNT,1cb4:010f,System.HaltError,syspas,4,1,,,missed,
@@ -1292,7 +1281,7 @@ SHOWEVNT,1cb4:0cf3,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23
 SHOWEVNT,1cb4:0d88,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 SHOWEVNT,1cb4:0da8,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 SHOWEVNT,1cb4:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-SHOWEVNT,1cb4:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+SHOWEVNT,1cb4:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 SHOWEVNT,1cb4:02b9,System.MarkPtr,syspas,,0,,,missed,
 SHOWEVNT,1cb4:02cb,System.ReleasePtr,syspas,,0,,,missed,
 SHOWEVNT,1cb4:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -1336,8 +1325,6 @@ SHOWEVNT,1cb4:05b9,System.CopyObject,syspas,,0,,,missed,
 SHOWEVNT,1cb4:05dc,System.MethodCheck,syspas,,0,,,missed,
 SHOWEVNT,1cb4:05ec,System.AssignTextC,syspas,,0,,,missed,
 SHOWEVNT,1cb4:0113,System.LibEntry,syspas,,0,,,missed,
-SHOWEVNT,1c96:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-SHOWEVNT,1cb4:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 TEST286,100a:0000,System.InitTurbo,syspas,,0,,,missed,
 TEST286,100a:010f,System.HaltError,syspas,4,1,,,missed,
 TEST286,100a:0116,System.HaltTurbo,syspas,218,0,,,missed,
@@ -1369,7 +1356,7 @@ TVDEMO,152a:17c8,ColorSel.DesktopColorItems,tpmap,,0,,,missed,
 TVDEMO,152a:1842,ColorSel.MenuColorItems,tpmap,,0,,,missed,
 TVDEMO,152a:1a9c,ColorSel.DialogColorItems,tpmap,,0,,,missed,
 TVDEMO,152a:1e8f,ColorSel.WindowColorItems,tpmap,,0,,,missed,
-TVDEMO,1a7a:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+TVDEMO,1a7a:000d,Crt.@init,tpmap,46,0,,,missed,
 TVDEMO,1a7a:0177,Crt.TextMode,tpmap,,0,,,missed,
 TVDEMO,1a7a:018c,Crt.Window,tpmap,,0,,,missed,
 TVDEMO,1a7a:01cc,Crt.ClrScr,tpmap,,0,,,missed,
@@ -1452,7 +1439,7 @@ TVDEMO,2c87:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.0
 TVDEMO,2c87:0103,Memory.LowMemory,tpmap,16,0,Memory.LowMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVDEMO,2c87:0113,Memory.MemAlloc,tpmap,93,0,Memory.MemAlloc,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVDEMO,2c87:0170,Memory.NewCache,tpmap,76,0,,,missed,
-TVDEMO,2c87:01bc,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+TVDEMO,2c87:01bc,Memory.DisposeCache,tpmap,93,0,,,missed,
 TVDEMO,2c87:0312,Memory.NewBuffer,tpmap,119,0,,,missed,
 TVDEMO,2c87:0389,Memory.DisposeBuffer,tpmap,23,0,,,missed,
 TVDEMO,2c87:03a0,Memory.SetBufferSize,tpmap,89,0,,,missed,
@@ -1497,7 +1484,7 @@ TVDEMO,2d0e:0e85,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23-1
 TVDEMO,2d0e:0f1a,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVDEMO,2d0e:0f3a,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVDEMO,2d0e:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-TVDEMO,2d0e:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVDEMO,2d0e:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVDEMO,2d0e:02b9,System.MarkPtr,syspas,,0,,,missed,
 TVDEMO,2d0e:02cb,System.ReleasePtr,syspas,,0,,,missed,
 TVDEMO,2d0e:02e7,System.GetFreMem,syspas,53,0,,,missed,
@@ -1553,14 +1540,14 @@ TVDEMO,2d0e:0640,System.BufferText,syspas,,0,,,missed,
 TVDEMO,2d0e:13e1,System.RAdd,syspas,6,1,,,missed,
 TVDEMO,2d0e:13e7,System.RSub,syspas,6,1,,,missed,
 TVDEMO,2d0e:13f3,System.RMul,syspas,6,1,,,missed,
-TVDEMO,2d0e:13f9,System.RDiv,syspas,22,0,System.RDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVDEMO,2d0e:13f9,System.RDiv,syspas,22,0,,,missed,
 TVDEMO,2d0e:1403,System.RCmp,syspas,4,1,,,missed,
 TVDEMO,2d0e:1407,System.RFloat,syspas,,0,,,missed,
 TVDEMO,2d0e:140b,System.RTrunc,syspas,,0,,,missed,
 TVDEMO,2d0e:1413,System.RRound,syspas,,0,,,missed,
 TVDEMO,2d0e:13ed,System.RSqr,syspas,,0,,,missed,
-TVDEMO,2d0e:1975,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
-TVDEMO,2d0e:19d8,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVDEMO,2d0e:1975,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
+TVDEMO,2d0e:19d8,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVDEMO,2d0e:144a,System.RandReal,syspas,,0,,,missed,
 TVDEMO,2d0e:0548,System.Construct,syspas,68,0,System.Construct,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVDEMO,2d0e:058c,System.Destruct,syspas,18,0,,,missed,
@@ -1570,12 +1557,6 @@ TVDEMO,2d0e:05ec,System.AssignTextC,syspas,,0,,,missed,
 TVDEMO,2d0e:07a0,System.AssignFileC,syspas,,0,,,missed,
 TVDEMO,2d0e:0976,System.RenameFileC,syspas,,0,,,missed,
 TVDEMO,2d0e:0113,System.LibEntry,syspas,,0,,,missed,
-TVDEMO,2c87:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-TVDEMO,2d0e:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVDEMO,2d0e:10d0,,,195,0,System.RealAdd,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVDEMO,2d0e:1296,,,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVDEMO,2d0e:15b2,,,236,0,System.Real2Str,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVDEMO,2d0e:1735,,,172,0,System.Str2Real,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 TVEDIT,16de:0000,MsgBox.MessageBox,tpmap,169,0,MsgBox.MessageBox,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVEDIT,16de:00a9,MsgBox.MessageBoxRect,tpmap,536,0,MsgBox.MessageBoxRect,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVEDIT,1841:01aa,Dialogs.NewSItem,tpmap,82,0,Dialogs.NewSItem,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -1626,7 +1607,7 @@ TVEDIT,2363:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.0
 TVEDIT,2363:0103,Memory.LowMemory,tpmap,16,0,Memory.LowMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVEDIT,2363:0113,Memory.MemAlloc,tpmap,93,0,Memory.MemAlloc,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVEDIT,2363:0170,Memory.NewCache,tpmap,76,0,,,missed,
-TVEDIT,2363:01bc,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+TVEDIT,2363:01bc,Memory.DisposeCache,tpmap,93,0,,,missed,
 TVEDIT,2363:0312,Memory.NewBuffer,tpmap,119,0,,,missed,
 TVEDIT,2363:0389,Memory.DisposeBuffer,tpmap,23,0,,,missed,
 TVEDIT,2363:03a0,Memory.SetBufferSize,tpmap,89,0,,,missed,
@@ -1665,7 +1646,7 @@ TVEDIT,23dc:0dfd,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23-1
 TVEDIT,23dc:0e92,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVEDIT,23dc:0eb2,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVEDIT,23dc:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-TVEDIT,23dc:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVEDIT,23dc:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVEDIT,23dc:02b9,System.MarkPtr,syspas,,0,,,missed,
 TVEDIT,23dc:02cb,System.ReleasePtr,syspas,,0,,,missed,
 TVEDIT,23dc:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -1714,14 +1695,14 @@ TVEDIT,23dc:0640,System.BufferText,syspas,,0,,,missed,
 TVEDIT,23dc:1359,System.RAdd,syspas,6,1,,,missed,
 TVEDIT,23dc:135f,System.RSub,syspas,6,1,,,missed,
 TVEDIT,23dc:136b,System.RMul,syspas,6,1,,,missed,
-TVEDIT,23dc:1371,System.RDiv,syspas,22,0,System.RDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVEDIT,23dc:1371,System.RDiv,syspas,22,0,,,missed,
 TVEDIT,23dc:137b,System.RCmp,syspas,4,1,,,missed,
 TVEDIT,23dc:137f,System.RFloat,syspas,,0,,,missed,
 TVEDIT,23dc:1383,System.RTrunc,syspas,,0,,,missed,
 TVEDIT,23dc:138b,System.RRound,syspas,,0,,,missed,
 TVEDIT,23dc:1365,System.RSqr,syspas,,0,,,missed,
-TVEDIT,23dc:17cf,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
-TVEDIT,23dc:1832,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVEDIT,23dc:17cf,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
+TVEDIT,23dc:1832,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVEDIT,23dc:0548,System.Construct,syspas,68,0,System.Construct,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVEDIT,23dc:058c,System.Destruct,syspas,18,0,,,missed,
 TVEDIT,23dc:05b9,System.CopyObject,syspas,,0,,,missed,
@@ -1730,12 +1711,6 @@ TVEDIT,23dc:05ec,System.AssignTextC,syspas,,0,,,missed,
 TVEDIT,23dc:07a0,System.AssignFileC,syspas,,0,,,missed,
 TVEDIT,23dc:0976,System.RenameFileC,syspas,,0,,,missed,
 TVEDIT,23dc:0113,System.LibEntry,syspas,,0,,,missed,
-TVEDIT,2363:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-TVEDIT,23dc:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVEDIT,23dc:1048,,,195,0,System.RealAdd,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVEDIT,23dc:120e,,,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVEDIT,23dc:1488,,,236,0,System.Real2Str,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVEDIT,23dc:160b,,,172,0,System.Str2Real,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 TVFM,1e3b:0000,MsgBox.MessageBox,tpmap,169,0,MsgBox.MessageBox,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVFM,1e3b:00a9,MsgBox.MessageBoxRect,tpmap,536,0,MsgBox.MessageBoxRect,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVFM,1e3b:02c1,MsgBox.InputBox,tpmap,116,0,MsgBox.InputBox,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -1809,7 +1784,7 @@ TVFM,2d3a:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.0 (
 TVFM,2d3a:0103,Memory.LowMemory,tpmap,16,0,Memory.LowMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVFM,2d3a:0113,Memory.MemAlloc,tpmap,93,0,Memory.MemAlloc,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVFM,2d3a:0170,Memory.NewCache,tpmap,76,0,,,missed,
-TVFM,2d3a:01bc,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+TVFM,2d3a:01bc,Memory.DisposeCache,tpmap,93,0,,,missed,
 TVFM,2d3a:0219,Memory.SetMemTop,tpmap,31,0,Memory.SetMemTop,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVFM,2d5e:0000,System.InitTurbo,syspas,177,0,System.InitTurbo,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVFM,2d5e:010f,System.HaltError,syspas,4,1,,,missed,
@@ -1835,7 +1810,7 @@ TVFM,2d5e:1162,System.ZLoad,syspas,42,0,System.ZLoad,Turbo Pascal/6.0 (10-23-199
 TVFM,2d5e:11f7,System.ZStore,syspas,32,0,System.ZStore,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVFM,2d5e:1217,System.ZBitMask,syspas,32,0,System.ZBitMask,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVFM,2d5e:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-TVFM,2d5e:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVFM,2d5e:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVFM,2d5e:02b9,System.MarkPtr,syspas,,0,,,missed,
 TVFM,2d5e:02cb,System.ReleasePtr,syspas,,0,,,missed,
 TVFM,2d5e:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -1899,7 +1874,7 @@ TVFM,2d5e:0640,System.BufferText,syspas,,0,,,missed,
 TVFM,2d5e:16be,System.RAdd,syspas,,0,,,missed,
 TVFM,2d5e:16c4,System.RSub,syspas,,0,,,missed,
 TVFM,2d5e:16d0,System.RMul,syspas,6,1,,,missed,
-TVFM,2d5e:16d6,System.RDiv,syspas,22,0,System.RDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVFM,2d5e:16d6,System.RDiv,syspas,22,0,,,missed,
 TVFM,2d5e:16e0,System.RCmp,syspas,,0,,,missed,
 TVFM,2d5e:16e4,System.RFloat,syspas,4,1,,,missed,
 TVFM,2d5e:16e8,System.RTrunc,syspas,14,1,,,missed,
@@ -1913,9 +1888,6 @@ TVFM,2d5e:05ec,System.AssignTextC,syspas,,0,,,missed,
 TVFM,2d5e:0a7d,System.AssignFileC,syspas,,0,,,missed,
 TVFM,2d5e:0c53,System.RenameFileC,syspas,,0,,,missed,
 TVFM,2d5e:0113,System.LibEntry,syspas,,0,,,missed,
-TVFM,2d3a:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-TVFM,2d5e:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVFM,2d5e:1573,,,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 TVHC,129b:0000,Views.GetFAttr,tpmap,36,0,Dos.GetFAttr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,wrong,
 TVHC,129b:0024,Dos.SetFAttr,tpmap,30,0,Dos.SetFAttr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVHC,129b:0042,Dos.FSplit,tpmap,82,0,Dos.FSplit,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
@@ -1954,7 +1926,7 @@ TVHC,13b0:0eb9,System.SPacked,syspas,,0,,,missed,
 TVHC,13b0:0ed4,System.SInsert,syspas,95,0,System.SInsert,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVHC,13b0:0f33,System.SDelete,syspas,111,0,System.SDelete,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,same-slot
 TVHC,13b0:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-TVHC,13b0:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVHC,13b0:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVHC,13b0:02b9,System.MarkPtr,syspas,,0,,,missed,
 TVHC,13b0:02cb,System.ReleasePtr,syspas,,0,,,missed,
 TVHC,13b0:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -2002,7 +1974,6 @@ TVHC,13b0:05ec,System.AssignTextC,syspas,,0,,,missed,
 TVHC,13b0:09a3,System.AssignFileC,syspas,,0,,,missed,
 TVHC,13b0:0b79,System.RenameFileC,syspas,,0,,,missed,
 TVHC,13b0:0113,System.LibEntry,syspas,,0,,,missed,
-TVHC,13b0:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
 TVRDEMO,111d:0012,Overlay.OvrInit,tpmap,215,0,Overlay.OvrInit,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVRDEMO,111d:01a3,Overlay.OvrSetBuf,tpmap,79,0,Overlay.OvrSetBuf,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVRDEMO,111d:01f2,Overlay.OvrGetBuf,tpmap,,0,,,missed,
@@ -2017,7 +1988,7 @@ TVRDEMO,1194:16fb,Drivers.RegisterHelpFile,tpmap,,0,,,missed,
 TVRDEMO,1194:1714,Drivers.NotAssigned,tpmap,,0,,,missed,
 TVRDEMO,11a1:0547,Crt.RegisterASCIITab,tpmap,,0,,,missed,
 TVRDEMO,11aa:0a08,Dialogs.RegisterPuzzle,tpmap,,0,,,missed,
-TVRDEMO,11af:000d,Crt.@init,tpmap,46,0,Crt.@init,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
+TVRDEMO,11af:000d,Crt.@init,tpmap,46,0,,,missed,
 TVRDEMO,11af:0177,Crt.TextMode,tpmap,,0,,,missed,
 TVRDEMO,11af:018c,Crt.Window,tpmap,,0,,,missed,
 TVRDEMO,11af:01cc,Crt.ClrScr,tpmap,,0,,,missed,
@@ -2093,7 +2064,7 @@ TVRDEMO,14e6:00c9,Memory.DoneDosMem,tpmap,58,0,Memory.DoneDosMem,Turbo Pascal/7.
 TVRDEMO,14e6:0103,Memory.LowMemory,tpmap,,0,,,missed,
 TVRDEMO,14e6:0113,Memory.MemAlloc,tpmap,,0,,,missed,
 TVRDEMO,14e6:0170,Memory.NewCache,tpmap,76,0,,,missed,
-TVRDEMO,14e6:01bc,Memory.DisposeCache,tpmap,93,0,Memory.FreeBufMem,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,
+TVRDEMO,14e6:01bc,Memory.DisposeCache,tpmap,93,0,,,missed,
 TVRDEMO,14e6:0312,Memory.NewBuffer,tpmap,119,0,,,missed,
 TVRDEMO,14e6:0389,Memory.DisposeBuffer,tpmap,23,0,,,missed,
 TVRDEMO,14e6:03a0,Memory.SetBufferSize,tpmap,89,0,,,missed,
@@ -2138,7 +2109,7 @@ TVRDEMO,156d:1118,System.ZLoad,syspas,,0,,,missed,
 TVRDEMO,156d:11ad,System.ZStore,syspas,,0,,,missed,
 TVRDEMO,156d:11cd,System.ZBitMask,syspas,,0,,,missed,
 TVRDEMO,156d:028a,System.NewPtr,syspas,21,0,System.NewPtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
-TVRDEMO,156d:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVRDEMO,156d:029f,System.DisposePtr,syspas,26,0,System.DisposePtr,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVRDEMO,156d:02b9,System.MarkPtr,syspas,,0,,,missed,
 TVRDEMO,156d:02cb,System.ReleasePtr,syspas,,0,,,missed,
 TVRDEMO,156d:02e7,System.GetFreMem,syspas,,0,,,missed,
@@ -2207,8 +2178,8 @@ TVRDEMO,156d:169a,System.RFloat,syspas,,0,,,missed,
 TVRDEMO,156d:169e,System.RTrunc,syspas,,0,,,missed,
 TVRDEMO,156d:16a6,System.RRound,syspas,,0,,,missed,
 TVRDEMO,156d:1680,System.RSqr,syspas,,0,,,missed,
-TVRDEMO,156d:1c08,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
-TVRDEMO,156d:1c6b,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode,wrong,exact
+TVRDEMO,156d:1c08,System.StrReal,syspas,99,0,System.StrReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
+TVRDEMO,156d:1c6b,System.ValReal,syspas,51,0,System.ValReal,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVRDEMO,156d:16dd,System.RandReal,syspas,,0,,,missed,
 TVRDEMO,156d:0548,System.Construct,syspas,68,0,System.Construct,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,exact
 TVRDEMO,156d:058c,System.Destruct,syspas,18,0,,,missed,
@@ -2218,9 +2189,3 @@ TVRDEMO,156d:05ec,System.AssignTextC,syspas,,0,,,missed,
 TVRDEMO,156d:0a33,System.AssignFileC,syspas,,0,,,missed,
 TVRDEMO,156d:0c09,System.RenameFileC,syspas,,0,,,missed,
 TVRDEMO,156d:0113,System.LibEntry,syspas,,0,,,missed,
-TVRDEMO,14e6:002f,,,38,0,Memory.DoneMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,
-TVRDEMO,156d:041e,,,95,0,System.DisMemory,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVRDEMO,156d:1363,,,195,0,System.RealAdd,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVRDEMO,156d:1529,,,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVRDEMO,156d:1845,,,236,0,System.Real2Str,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
-TVRDEMO,156d:19c8,,,172,0,System.Str2Real,Turbo Pascal/6.0 (10-23-1990)/real-mode,false_positive,hand
