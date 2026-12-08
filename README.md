@@ -28,9 +28,9 @@ name, so the unit goes into it. Held-out scores per version:
 
 | version | programs | correct (single-library) | wrong | false pos. | missed | wrong fraction | recall |
 |---|---|---|---|---|---|---|---|
-| 6.0 (10-23-1990) | 47 | 2431 (1452) | 10 | 0 | 2004 | **0.0041** PASS | **0.5469** FAIL |
-| 7.0 (1992) | 23 | 1204 (8) | 1 | 0 | 1151 | **0.0008** PASS | **0.5110** FAIL |
-| 7.01 | 23 | 1212 (16) | 1 | 0 | 1143 | **0.0008** PASS | **0.5144** FAIL |
+| 6.0 (10-23-1990) | 47 | 2432 (1452) | 9 | 0 | 2004 | **0.0037** PASS | **0.5471** FAIL |
+| 7.0 (1992) | 23 | 1205 (8) | 0 | 0 | 1151 | **0.0000** PASS | **0.5115** FAIL |
+| 7.01 | 23 | 1213 (16) | 0 | 0 | 1143 | **0.0000** PASS | **0.5149** FAIL |
 
 Precision passes the bar (wrong fraction at most 0.01) for every version. Recall fails the
 0.80 bar: about half of the runtime functions in an unseeded target do not exist as Ghidra
@@ -79,7 +79,8 @@ scripts/round1-build --rescore --work ... --project ... --db ...   # keep the db
 
 It expects the TP installs in `local/tp/<slug>` (`scripts/tpinstall`; slugs `60-1990`, `70`,
 `701`), the probe builds in `local/build/<slug>/<PROBE>` (`scripts/tpprobes <slug>`), the
-BP7 RTL source in `local/round1/rtl00`, the tier names `reports/names-60-1990.csv`
+BP7 RTL source in `local/round1/rtl00` (made by hand: see `notes/STATE.md`, "Inputs no
+committed step produces"), the tier names `reports/names-60-1990.csv`
 (`scripts/tptiers`) and the reviewed 7.x RTL names `inputs/hand-names-7x.csv`. It writes
 `reports/accuracy-<slug>.csv` and prints one `ACCURACY` line per version.
 
@@ -100,7 +101,9 @@ BP7 RTL source in `local/round1/rtl00`, the tier names `reports/names-60-1990.cs
 FID cannot tell apart two functions with one full hash, so a name is excluded when:
 1. another version's probes hold its hash under another name, or unnamed (a rename such as
    TV 1.0 FreeBufMem = TV 2.0 DisposeCache);
-2. it is a unit initialization block (`Unit.@init`): their skeletons coincide across units;
+2. it is a unit initialization block (`Unit.@init`): a precaution with no measured case (the
+   case it was added for was a truth bug), kept by ruling; it costs about 18 / 10 / 10
+   correct rows (6.0 / 7.0 / 7.01);
 3. a probe of its own version holds its hash on an unnamed function (7.x InOutProc and the
    unnamed FlushProc after it).
 

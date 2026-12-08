@@ -2222,7 +2222,7 @@ TVFM,2d5e:1650,System.RealTrunc,rtl,110,0,System.RealTrunc,Turbo Pascal/7.0 (199
 TVFM,2d5e:1470,System.RealMul,rtl,261,0,,,missed,
 TVFM,2d5e:1573,System.RealDiv,rtl,119,0,System.RealDiv,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,hand
 TVFM,2d5e:1614,System.RealFloat,rtl,60,0,System.RealFloat,Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,hand
-TVHC,129b:0000,Views.GetFAttr,tpmap,36,0,Dos.GetFAttr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,wrong,
+TVHC,129b:0000,Dos.GetFAttr,tpmap,36,0,Dos.GetFAttr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVHC,129b:0024,Dos.SetFAttr,tpmap,30,0,Dos.SetFAttr,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVHC,129b:0042,Dos.FSplit,tpmap,82,0,Dos.FSplit,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
 TVHC,12a6:0022,Drivers.DoneEvents,tpmap,36,0,Drivers.DoneEvents,Turbo Pascal/6.0 (10-23-1990)/real-mode;Turbo Pascal/7.0 (1992)/real-mode;Turbo Pascal/7.01/real-mode,correct,
