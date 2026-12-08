@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# fidmatch — run Ghidra's Function ID against an EXE using ONLY the given .fidb; export matches.
+#
+# Why it exists: to measure a FidDb you must ask it about a program it was not built from and
+# read back what it named. Stock Ghidra also consults every bundled and user-attached FidDb,
+# so another library could contribute matches and flatter the score. ghidra_scripts/
+# ExportFidMatches.java deactivates every other FidFile (and puts the user's preferences back
+# afterwards), runs the analyzer's own code path, and this wrapper checks from the log that
+# exactly one FidFile was active. The EXE is imported (x86:LE:16:Real Mode) and auto-analysed
+# in a throwaway project, with NO names stamped on it, so FID names are the only names.
+#
+# Usage:
+#   scripts/fidmatch --fidb FILE.fidb --exe EXE --out matches.csv [--functions funcs.csv]
+#   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidmatch ...      # alternative Ghidra install
+#   scripts/fidmatch --help
+#
+# Output:
+#   matches.csv    address,matched_name,libraries,candidates
+#                  one row per function FID had a candidate for. matched_name is empty when
+#                  FID reported several names and applied none. libraries is ';'-joined
+#                  family/version/variant; candidates is ';'-joined distinct names.
+#   funcs.csv      address,name,source,body_size of every function Ghidra found in the EXE
+#                  (default: next to --out, "<out minus .csv>.functions.csv"); body sizes feed
+#                  fidvalidate.
+#   stderr         the FIDFILE lines (active set) and the thresholds used.
+#
+# Atomic: both files are written to temp names and moved into place only after the
+# sentinels ("EXPORTFIDMATCHES OK", "EXPORTFUNCTIONS OK") appeared and exactly one FidFile
+# was active. Headless Ghidra exits 0 even when a script throws, so the log is what is judged.
+#
+# Exit codes: 0 matches written; 1 Ghidra/script failure or wrong active set (log path and
+#             tail on stderr, nothing written); 2 usage error or missing input.
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
+die() { echo "fidmatch: $*" >&2; exit 2; }
+
+fidb="" exe="" out="" funcs=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --fidb|--exe|--out|--functions)
+      [ "$#" -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --fidb) fidb="$2" ;; --exe) exe="$2" ;; --out) out="$2" ;; --functions) funcs="$2" ;;
+      esac
+      shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+for v in fidb exe out; do
+  [ -n "${!v}" ] || { usage >&2; die "missing --$v"; }
+done
+[ -f "$fidb" ] || die "no such fidb: $fidb"
+[ -f "$exe" ] || die "no such EXE: $exe"
+[ -d "$(dirname "$out")" ] || die "output directory does not exist: $(dirname "$out")"
+[ -n "$funcs" ] || funcs="${out%.csv}.functions.csv"
+[ -d "$(dirname "$funcs")" ] || die "output directory does not exist: $(dirname "$funcs")"
+
+abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+fidb="$(abs "$fidb")"; exe="$(abs "$exe")"; out="$(abs "$out")"; funcs="$(abs "$funcs")"
+
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/fidmatch.XXXXXX")"
+log="$scratch/log.txt"
+tmp_out="$out.tmp.$$"; tmp_funcs="$funcs.tmp.$$"
+cleanup() { rm -f "$tmp_out" "$tmp_funcs"; rm -rf "$scratch/proj"; }
+trap cleanup EXIT
+mkdir -p "$scratch/proj"
+
+echo "fidmatch: matching $(basename "$exe") against $(basename "$fidb") (log $log)" >&2
+timeout 900 "$SELF/scripts/ghidra-headless" "$scratch/proj" scratch \
+  -import "$exe" -processor "x86:LE:16:Real Mode" -deleteProject \
+  -scriptPath "$SELF/ghidra_scripts" \
+  -postScript ExportFunctions.java "$tmp_funcs" \
+  -postScript ExportFidMatches.java "$tmp_out" "$fidb" \
+  > "$log" 2>&1
+rc=$?
+
+nactive="$(grep -c 'FIDFILE ACTIVE ' "$log")"
+if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR\|EXPORTFIDMATCHES FAILED" "$log" \
+   || ! grep -q "EXPORTFIDMATCHES OK" "$log" || ! grep -q "EXPORTFUNCTIONS OK" "$log" \
+   || [ "$nactive" -ne 1 ] || [ ! -s "$tmp_out" ] || [ ! -s "$tmp_funcs" ]; then
+  echo "fidmatch: FAILED (exit $rc, active FidFiles: $nactive); log kept at $log; last lines:" >&2
+  tail -25 "$log" >&2
+  exit 1
+fi
+grep -o "FIDFILE .*\|FID thresholds.*\|EXPORTFIDMATCHES OK.*" "$log" >&2
+mv -f "$tmp_out" "$out" && mv -f "$tmp_funcs" "$funcs" || { echo "fidmatch: could not move results into place" >&2; exit 1; }
+echo "MATCHES $out: $(grep -o 'EXPORTFIDMATCHES OK.*' "$log" | tail -1 | sed 's/EXPORTFIDMATCHES OK //')"
+exit 0

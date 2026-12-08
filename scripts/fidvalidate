@@ -1,0 +1,80 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# fidvalidate — score a fidmatch result against ground-truth names; exit 0 only if the bar passes.
+#
+# Why it exists: "FID found a lot of functions" says nothing about whether it named them
+# RIGHT. This compares the matches against the true names and reports the two fractions the
+# done-bar is stated in (wrong_fraction <= 0.01, recall >= 0.80, over functions of at least
+# 16 bytes), so a wrong name cannot hide behind a high match count.
+#
+# Usage:
+#   scripts/fidvalidate --truth names.csv --matches matches.csv --functions funcs.csv \
+#                       --library OWFixture/1.0/default --units lib_a,lib_b
+#   scripts/fidvalidate --help
+#
+#   --truth      names CSV (address,name,unit,source), e.g. `scripts/owmap HELD.MAP`
+#   --matches    fidmatch output (address,matched_name,libraries,candidates)
+#   --functions  fidmatch --functions output (address,name,source,body_size), for sizes
+#   --library    the true library, family/version/variant
+#   --units      REQUIRED, comma-separated: the library units whose functions are truth.
+#                Truth rows of other units (the held-out program's own code) are not truth:
+#                a match there is a false_positive. Deliberately explicit: there is no
+#                fidb here to infer the library's units from.
+#
+# Definitions (see src/tpfidb/validate.py): correct / wrong / missed over the truth rows,
+# false_positive for matches off the truth rows, small (< 16 byte) functions kept apart.
+#
+# Exit codes: 0 bar passes; 1 bar fails; 2 usage error or unreadable input.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import names, validate  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"fidvalidate: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main() -> int:
+    p = _Parser(prog="fidvalidate", description="Score FID matches against ground truth.")
+    p.add_argument("--truth", required=True)
+    p.add_argument("--matches", required=True)
+    p.add_argument("--functions", required=True)
+    p.add_argument("--library", required=True)
+    p.add_argument("--units", required=True, help="comma-separated library units that are truth")
+    a = p.parse_args()
+    units = {u for u in a.units.split(",") if u}
+    if not units:
+        p.error("--units is empty")
+    try:
+        rows = names.read_names(a.truth)
+        matches = validate.read_matches(a.matches)
+        sizes = validate.read_sizes(a.functions)
+    except (OSError, ValueError) as e:
+        print(f"fidvalidate: {e}", file=sys.stderr)
+        return 2
+    truth = [r for r in rows if r.unit in units]
+    if not truth:
+        print(f"fidvalidate: no truth rows for units {sorted(units)}", file=sys.stderr)
+        return 2
+    try:
+        s = validate.score(truth, matches, sizes, a.library)
+    except ValueError as e:
+        print(f"fidvalidate: {e}", file=sys.stderr)
+        return 2
+    print(f"truth rows: {len(truth)} (units {','.join(sorted(units))}); match rows: {len(matches)}")
+    print(validate.format_report(s, a.library))
+    return 0 if s.passes else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
