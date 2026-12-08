@@ -1,0 +1,62 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# manifest — validate the input manifest against a directory of archives.
+#
+# Why it exists: the database is only reproducible if every input archive is
+# the exact one named in inputs/manifest.csv. This checks presence, sha256,
+# tier range (1, 2, 3) and duplicate rows before anything is processed.
+#
+# Usage:
+#   scripts/manifest check --dir DIR [--manifest inputs/manifest.csv]
+#
+# Exit codes: 0 manifest OK; 1 problems found (printed to stderr);
+#             2 usage error or unreadable manifest.
+import argparse
+import sys
+from pathlib import Path
+
+# Import tpfidb from the repo's src/, located relative to this file.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import manifest  # noqa: E402
+
+DEFAULT_MANIFEST = Path(__file__).resolve().parent.parent / "inputs" / "manifest.csv"
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"manifest: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="manifest", description="Validate the input manifest.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="check archives against the manifest")
+    c.add_argument("--dir", required=True, type=Path, help="directory holding the archives")
+    c.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    args = ap.parse_args(argv)
+
+    if not args.dir.is_dir():
+        print(f"manifest: not a directory: {args.dir}", file=sys.stderr)
+        return 2
+    try:
+        rows = manifest.load(args.manifest)
+    except (OSError, KeyError, ValueError) as e:
+        print(f"manifest: cannot read {args.manifest}: {e!r}", file=sys.stderr)
+        return 2
+    problems = manifest.check(rows, args.dir)
+    for p in problems:
+        print(p, file=sys.stderr)
+    if problems:
+        return 1
+    print(f"OK: {len(rows)} row(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

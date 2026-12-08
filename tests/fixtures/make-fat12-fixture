@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# make-fat12-fixture — build the 720 KB FAT12 floppy image (and .7z, EXPECTED.json) that the
+# FAT12 extractor is tested against.
+#
+# Why it exists: the extractor (a FAT12 reader we write ourselves) must be tested against an
+# image that WE did not format: DOSBox-X's IMGMAKE/IMGMOUNT/COPY produce it, so a bug in our
+# reader cannot be mirrored in the fixture. EXPECTED.json is written from the SOURCE files'
+# sha256, and the script then has DOS copy every file back OUT of the image and hashes those
+# too; a mismatch aborts, so EXPECTED.json provably describes what DOS stored, with no
+# dependency on a FAT reader of ours. Files are copied with COPY /B (no ^Z appended).
+#
+# Contents (all paths relative to the image root, POSIX separators in EXPECTED.json):
+#   README.TXT      "hello" (5 bytes, NO trailing newline)
+#   SUB/DATA.BIN    the 256 bytes 0..255
+#   ABCDEFGH.XYZ    "abcdefgh.xyz\n" (full 8.3 width name)
+#
+# Usage:
+#   tests/fixtures/make-fat12-fixture            # writes tests/fixtures/fat12/{FIX720.IMG,FIX720.7z,EXPECTED.json}
+#   TPFIDB_DOSBOX=/path/to/dosbox-x tests/fixtures/make-fat12-fixture
+#   tests/fixtures/make-fat12-fixture --help
+#
+# Exit codes: 0 ok; 2 usage / missing DOSBox-X or tool; 3 a fixture file already exists
+#   (never overwritten; delete it by hand); 4 DOSBox-X failed, timed out or produced a
+#   wrong-sized image; 5 round-trip hash mismatch; 6 .7z creation failed.
+#
+# Note: image timestamps and volume serial come from the host clock, so rebuilding gives a
+# different image. That is why an existing fixture is never overwritten.
+
+set -uo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+fi
+if [[ $# -ne 0 ]]; then
+    echo "usage: $0 [--help]" >&2
+    exit 2
+fi
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+out="$here/fat12"
+dosbox="${TPFIDB_DOSBOX:-$root/local/toolchain/dosbox-x/dosbox-x}"
+
+if [[ ! -x "$dosbox" ]]; then
+    echo "make-fat12-fixture: DOSBox-X not found at $dosbox (run scripts/install-toolchain or set TPFIDB_DOSBOX)" >&2
+    exit 2
+fi
+for tool in jq sha256sum uv; do
+    if ! command -v "$tool" > /dev/null; then
+        echo "make-fat12-fixture: missing tool: $tool" >&2
+        exit 2
+    fi
+done
+
+for f in FIX720.IMG FIX720.7z EXPECTED.json; do
+    if [[ -e "$out/$f" ]]; then
+        echo "make-fat12-fixture: $out/$f already exists; refusing to overwrite" >&2
+        exit 3
+    fi
+done
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/fat12fx.XXXXXX")" || exit 2
+trap '[[ -n "${KEEP:-}" ]] || \rm -rf "$work"' EXIT
+mkdir -p "$work/src/SUB" "$work/back/SUB" "$out" || exit 2
+
+printf 'hello' > "$work/src/README.TXT"
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(256)))' > "$work/src/SUB/DATA.BIN"
+printf 'abcdefgh.xyz\n' > "$work/src/ABCDEFGH.XYZ"
+
+paths=(README.TXT SUB/DATA.BIN ABCDEFGH.XYZ)
+
+# EXPECTED.json from the source files, before they go into the image.
+expected="{}"
+for p in "${paths[@]}"; do
+    h="$(sha256sum "$work/src/$p" | cut -d' ' -f1)"
+    expected="$(jq -n --argjson e "$expected" --arg p "$p" --arg h "$h" '$e + {($p): $h}')"
+done
+
+# DOSBox-X seems to drop trailing -c arguments past about a dozen, so the DOS steps go in
+# a batch file (CRLF) and only mount + run it from the command line.
+printf '%s\r\n' \
+    'imgmake FIX720.IMG -t fd_720' \
+    'imgmount a FIX720.IMG -t floppy' \
+    'mkdir a:\SUB' \
+    'copy /b src\README.TXT a:\' \
+    'copy /b src\SUB\DATA.BIN a:\SUB\' \
+    'copy /b src\ABCDEFGH.XYZ a:\' \
+    'dir a: /s > listing.txt' \
+    'copy /b a:\README.TXT back\' \
+    'copy /b a:\SUB\DATA.BIN back\SUB\' \
+    'copy /b a:\ABCDEFGH.XYZ back\' \
+    'echo done > done.txt' \
+    'exit' > "$work/RUN.BAT"
+
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+timeout 120 "$dosbox" -defaultconf -nopromptfolder -nogui -silent \
+    -c "mount c $work" -c "c:" -c "RUN.BAT" > "$work/dosbox.log" 2>&1
+rc=$?
+if [[ $rc -ne 0 ]]; then
+    echo "make-fat12-fixture: DOSBox-X exited $rc (log: $work/dosbox.log)" >&2
+    tail -n 20 "$work/dosbox.log" >&2
+    trap - EXIT
+    exit 4
+fi
+
+if [[ ! -e "$work/DONE.TXT" ]]; then
+    echo "make-fat12-fixture: DOS batch did not run to completion" >&2
+    exit 4
+fi
+img="$work/FIX720.IMG"
+size="$(stat -c %s "$img" 2> /dev/null || echo 0)"
+if [[ "$size" -ne 737280 ]]; then
+    echo "make-fat12-fixture: image is $size bytes, expected 737280" >&2
+    exit 4
+fi
+
+# Round trip: DOS read these files back out of the image; they must hash as expected.
+# (DOSBox-X's host side may show names in upper case.)
+for p in "${paths[@]}"; do
+    want="$(jq -r --arg p "$p" '.[$p]' <<< "$expected")"
+    f="$(find "$work/back" -type f -iname "$(basename "$p")" | head -n 1)"
+    if [[ -z "$f" ]]; then
+        echo "make-fat12-fixture: $p was not copied back out of the image" >&2
+        exit 5
+    fi
+    got="$(sha256sum "$f" | cut -d' ' -f1)"
+    if [[ "$got" != "$want" ]]; then
+        echo "make-fat12-fixture: round-trip mismatch for $p: $got != $want" >&2
+        exit 5
+    fi
+done
+
+cp "$img" "$out/FIX720.IMG" || exit 2
+if ! uv run --with py7zr python -I -c '
+import sys, py7zr
+with py7zr.SevenZipFile(sys.argv[2], "w") as z:
+    z.write(sys.argv[1], "FIX720.IMG")
+' "$out/FIX720.IMG" "$out/FIX720.7z"; then
+    echo "make-fat12-fixture: .7z creation failed" >&2
+    \rm -f "$out/FIX720.IMG" "$out/FIX720.7z"
+    exit 6
+fi
+jq -S . <<< "$expected" > "$out/EXPECTED.json"
+
+echo "wrote $out/FIX720.IMG ($size bytes), FIX720.7z, EXPECTED.json"
+cat "$work"/LISTING.TXT
+exit 0

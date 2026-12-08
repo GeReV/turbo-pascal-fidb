@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# fidbuild — build a Function ID database (.fidb) from a Ghidra project of named libraries.
+#
+# Why it exists: the second half of the pipeline. fidimport stamps known names onto
+# programs (as SourceType.IMPORTED); this turns those programs into a .fidb headlessly,
+# via ghidra_scripts/BuildFidDb.java (the FidService ingest CreateMultipleLibraries uses,
+# without its dialogs), then compacts it (the RepackFid table copy). Library identity comes
+# from the project folder path: ROOT/<library>/<version>/<variant>/<programs>; the language
+# is the programs' own (x86:LE:16:Real Mode for this repo's targets).
+#
+# What may enter the database: only functions whose name is SourceType.IMPORTED, and, with
+# --units, whose unit (the part of "Unit.Name" before the first '.') is listed. Mechanism:
+# the Predicate<Pair<Function,FidHashQuad>> function filter that
+# FidService.createNewLibraryFromPrograms accepts. FUN_xxx (DEFAULT-named) functions are
+# rejected by FID itself before that filter runs; thunks and bodies under 4 code units too.
+#
+# Child-call relations: FID also hashes each function's callees (parent/child
+# distinguishers). A relation to a callee that was EXCLUDED (not IMPORTED, or another unit)
+# is DROPPED: the stored function simply has no such child, so it is not distinguished by
+# that call. Only entering functions take part in the database.
+#
+# Failure on emptiness: a database with 0 functions, or one where any unit named in --units
+# contributed 0 functions, is an error (exit 1, message in the tail): it nearly always means
+# names were not stamped or a unit was misspelled.
+#
+# Ghidra steps (fidimport, fidbuild, fidmatch) share local/ghidra-home: run them SERIALLY.
+#
+# Usage:
+#   scripts/fidbuild --project DIR/NAME --root FOLDER --out FILE.fidb \
+#                    [--units lib_a,lib_b] [--common-symbols FILE]
+#   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidbuild ...      # alternative Ghidra install
+#   scripts/fidbuild --help
+#
+#   FOLDER is the project folder whose subtree is library/version/variant ("/" = whole
+#   project). --units limits entry to those units (default: every IMPORTED function); an
+#   empty --units "" is a usage error (exit 2), never "all". Entries are trimmed.
+#   --common-symbols is a file of symbol names (one per line) too common to be used as
+#   parent/child distinguishers. The project is opened read-only.
+#
+# Output (stdout, last line):
+#   FIDB <path>: <L> libraries, <F> functions (excluded: N non-imported, M other-unit,
+#        K too-short, D duplicate, T thunk)
+# Everything up to the "(" is the stable, parseable part; L and F are re-read from the
+# finished file. Details per library go to the log, whose path is printed on failure.
+#
+# Atomic output: the database is built and compacted at temp paths beside --out and renamed
+# into place only after Ghidra printed its success sentinel, so a failed build leaves
+# nothing at --out. Headless Ghidra exits 0 even when a script throws, so success is judged
+# by the "BUILDFIDDB OK" sentinel, not by the exit status.
+#
+# Exit codes: 0 built; 1 Ghidra/script failure, empty database or a --units unit with no
+#             functions (log path and tail on stderr, nothing at --out); 2 usage error or
+#             missing input; 3 --out already exists (checked before
+#             Ghidra starts, so stale and new results are never merged).
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
+die() { echo "fidbuild: $*" >&2; exit 2; }
+
+project="" root="" out="" units="" common="" units_given=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --project|--root|--out|--units|--common-symbols)
+      [ "$#" -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --project) project="$2" ;; --root) root="$2" ;; --out) out="$2" ;;
+        --units) units="$2"; units_given=1 ;; --common-symbols) common="$2" ;;
+      esac
+      shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+for v in project root out; do
+  [ -n "${!v}" ] || { usage >&2; die "missing --$v"; }
+done
+if [ "$units_given" -eq 1 ] && [ -z "${units//[ ,]/}" ]; then
+  usage >&2; die "--units lists no unit (omit the flag for every IMPORTED function)"
+fi
+projdir="$(dirname "$project")"
+projname="$(basename "$project")"
+[ -f "$projdir/$projname.gpr" ] || die "no Ghidra project at $project (.gpr not found)"
+[ -z "$common" ] || [ -f "$common" ] || die "no such common-symbols file: $common"
+outdir="$(dirname "$out")"
+[ -d "$outdir" ] || die "output directory does not exist: $outdir"
+
+abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+out="$(abs "$out")"
+projdir="$(cd "$projdir" && pwd)"
+[ ! -e "$out" ] || { echo "fidbuild: $out already exists; refusing to merge (remove it first)" >&2; exit 3; }
+[ -z "$common" ] || common="$(abs "$common")"
+case "$root" in /*) ;; *) root="/$root" ;; esac
+
+work="$out.work.$$.fidb"
+packed="$out.packed.$$.fidb"
+log="$(mktemp "${TMPDIR:-/tmp}/fidbuild.XXXXXX")"
+cleanup() { rm -f "$work" "$packed"; }
+trap cleanup EXIT
+
+echo "fidbuild: building from $projdir/$projname:$root (log $log)" >&2
+timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname" -readOnly -noanalysis \
+  -scriptPath "$SELF/ghidra_scripts" \
+  -preScript BuildFidDb.java "$root" "$work" "$packed" "${units:-ALL}" "${common:-NONE}" \
+  > "$log" 2>&1
+rc=$?
+
+if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR\|BUILDFIDDB FAILED" "$log" || ! grep -q "BUILDFIDDB OK libraries" "$log" || [ ! -s "$packed" ]; then
+  echo "fidbuild: FAILED (exit $rc); log kept at $log; last lines:" >&2
+  tail -25 "$log" >&2
+  exit 1
+fi
+if ! mv -n "$packed" "$out" || [ ! -s "$out" ] || [ -e "$packed" ]; then
+  echo "fidbuild: could not move the built database into place at $out; log $log" >&2
+  exit 1
+fi
+
+line="$(grep -o "BUILDFIDDB OK.*" "$log" | tail -1)"
+get() { echo "$line" | sed -n "s/.* $1=\([0-9]*\).*/\1/p"; }
+echo "FIDB $out: $(get libraries) libraries, $(get functions) functions (excluded: $(get nonimported) non-imported, $(get otherunit) other-unit, $(get tooshort) too-short, $(get duplicate) duplicate, $(get thunk) thunk)"
+exit 0
