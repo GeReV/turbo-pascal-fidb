@@ -7,7 +7,7 @@
 // compaction to a fresh file (the RepackFid.java table copy), and a sentinel so a caller can
 // tell success from a swallowed exception (headless exits 0 even when a script throws).
 //
-// Args:  BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON
+// Args:  BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE
 //   ROOT      project folder holding the libraries, e.g. "/" or "/Borland"
 //   WORKFILE  scratch .fidb to create (must not exist) and ingest into
 //   REPACKED  final compacted .fidb to write (must not exist); the caller renames it into place
@@ -15,6 +15,9 @@
 //             (entries trimmed; a list with no unit is an error), or "ALL" for every IMPORTED
 //             function
 //   COMMON    common-symbols file (one symbol per line), or "NONE"
+//   EXCLUDE   collision-exclusion file, or "NONE": lines "family/version/variant<TAB>name<TAB>
+//             full hash (16 hex digits)" (scripts/fidcollisions). A function of that library
+//             with that name AND that FID full hash does not enter (counted "collision").
 //
 // Library identity comes from the folder path below ROOT, exactly three levels:
 //   ROOT/<family>/<version>/<variant>/<programs...>   (programs may sit in deeper subfolders)
@@ -26,7 +29,8 @@
 //
 // What may enter (the function filter, a Predicate<Pair<Function,FidHashQuad>>):
 //   * the function's symbol source must be SourceType.IMPORTED, and
-//   * when UNITS is given, its unit must be in the set.
+//   * when UNITS is given, its unit must be in the set;
+//   * its (library, name, full hash) must not be listed in EXCLUDE.
 // FID itself already drops (before the filter runs) functions whose symbol is DEFAULT
 // (FUN_xxx), thunks, and bodies shorter than 4 code units (FAILS_MINIMUM_SHORTHASH_LENGTH);
 // those are reported from the FidPopulateResult dispositions.
@@ -38,7 +42,7 @@
 //
 // Exit contract: headless exits 0 even when a script throws, so on success this prints the
 // last line "BUILDFIDDB OK libraries=N functions=N nonimported=N otherunit=N tooshort=N
-// duplicate=N thunk=N"; the counts of libraries/functions are re-read from the REPACKED file.
+// duplicate=N thunk=N collision=N"; the counts of libraries/functions are re-read from the REPACKED file.
 // On any exception it prints "BUILDFIDDB FAILED: ..." and does not print the OK line.
 //@category TpFidb
 
@@ -84,9 +88,22 @@ public class BuildFidDb extends GhidraScript {
 
 	private void build() throws Exception {
 		String[] args = getScriptArgs();
-		if (args.length != 5) {
+		if (args.length != 6) {
 			throw new IllegalArgumentException(
-				"usage: BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON");
+				"usage: BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE");
+		}
+		if (!args[5].equals("NONE")) {
+			exclude = new HashSet<>();
+			for (String line : readLines(new File(args[5]))) {
+				if (line.trim().isEmpty()) {
+					continue;
+				}
+				String[] f = line.split("\t");
+				if (f.length != 3 || f[0].split("/").length != 3 || !f[2].matches("[0-9a-f]{16}")) {
+					throw new IllegalArgumentException("bad EXCLUDE line: '" + line + "'");
+				}
+				exclude.add(line);
+			}
 		}
 		String rootPath = args[0];
 		File work = new File(args[1]);
@@ -155,6 +172,7 @@ public class BuildFidDb extends GhidraScript {
 					String langId = commonLanguage(programs, n);
 					nonImported = 0;
 					otherUnit = 0;
+					currentLib = String.join("/", n);
 					Predicate<Pair<Function, FidHashQuad>> filter = this::accept;
 					FidPopulateResult res = service.createNewLibraryFromPrograms(fidDb, n[0], n[1],
 						n[2], programs, filter, new FidFilter(langId, "", ""), null, commonSymbols,
@@ -216,11 +234,15 @@ public class BuildFidDb extends GhidraScript {
 		}
 		println("BUILDFIDDB OK libraries=" + counts[0] + " functions=" + counts[1] +
 			" nonimported=" + (totalNonImported + noSymbol) + " otherunit=" + totalOtherUnit +
-			" tooshort=" + tooShort + " duplicate=" + duplicate + " thunk=" + thunk);
+			" tooshort=" + tooShort + " duplicate=" + duplicate + " thunk=" + thunk +
+			" collision=" + collision);
 	}
 
 	private int totalNonImported = 0;
 	private int totalOtherUnit = 0;
+	private Set<String> exclude = null; // "library\tname\thash" lines
+	private String currentLib = "";
+	private int collision = 0;
 
 	/** The function filter: IMPORTED names only, and only from the allowed units. */
 	private boolean accept(Pair<Function, FidHashQuad> p) {
@@ -237,6 +259,11 @@ public class BuildFidDb extends GhidraScript {
 				otherUnit++;
 				return false;
 			}
+		}
+		if (exclude != null && p.second != null && exclude.contains(currentLib + "\t" +
+			f.getName() + "\t" + String.format("%016x", p.second.getFullHash()))) {
+			collision++;
+			return false;
 		}
 		return true;
 	}

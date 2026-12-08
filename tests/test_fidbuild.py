@@ -21,7 +21,8 @@ LANGUAGE = "x86:LE:16:Real Mode"
 SUMMARY = re.compile(
     r"^FIDB (?P<path>\S+): (?P<libs>\d+) libraries, (?P<funcs>\d+) functions"
     r" \(excluded: (?P<nonimp>\d+) non-imported, (?P<other>\d+) other-unit,"
-    r" (?P<short>\d+) too-short, (?P<dup>\d+) duplicate, (?P<thunk>\d+) thunk\)$"
+    r" (?P<short>\d+) too-short, (?P<dup>\d+) duplicate, (?P<thunk>\d+) thunk,"
+    r" (?P<coll>\d+) collision\)$"
 )
 
 # Library functions FID refuses to learn, and why. Measured on the first green run: FID's
@@ -188,3 +189,50 @@ def test_unit_with_no_functions_fails(built, units, missing):
     assert "BUILDFIDDB FAILED" in r.stderr
     assert missing in r.stderr.split("BUILDFIDDB FAILED")[1].splitlines()[0]
     assert not out.exists()
+
+
+def _hashes(proj: Path, out: Path):
+    r = subprocess.run(
+        [str(HEADLESS), str(proj), "p/OWFixture/1.0/default", "-process", "PROBE.EXE",
+         "-noanalysis", "-readOnly", "-scriptPath", str(SCRIPTS), "-postScript",
+         "ExportFidHashes.java", str(out)],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 0 and "EXPORTFIDHASHES OK" in r.stdout + r.stderr, r.stdout[-3000:]
+    import csv
+    return list(csv.DictReader(out.open()))
+
+
+def test_exclude_keeps_exactly_the_listed_name_and_hash_out(built):
+    """fidbuild --exclude (library<TAB>name<TAB>full_hash, from fidcollisions): the listed
+    (library, name, hash) does not enter; a listed name with another hash does."""
+    assert built["run"].returncode == 0
+    rows = _hashes(built["proj"], built["tmp"] / "hashes.csv")
+    by = {x["name"]: x for x in rows}
+    assert by["lib_a.a_sum"]["source"] == "IMPORTED" and len(by["lib_a.a_sum"]["full_hash"]) == 16
+    assert any(x["source"] == "DEFAULT" for x in rows)  # unnamed functions are listed too
+    lib = "OWFixture/1.0/default"
+    excl = built["tmp"] / "exclude.tsv"
+    excl.write_text(f"{lib}\tlib_a.a_sum\t{by['lib_a.a_sum']['full_hash']}\n"
+                    f"{lib}\tlib_b.b_max\t0000000000000000\n")
+    out = built["tmp"] / "excl.fidb"
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/", "--out", str(out),
+         "--units", "lib_a,lib_b", "--exclude", str(excl)],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    m = SUMMARY.match(r.stdout.strip().splitlines()[-1])
+    assert m and int(m["coll"]) == 1, r.stdout
+    _, funcs = _dump(built["proj"], out)
+    names = {f[1] for f in funcs}
+    assert "lib_a.a_sum" not in names and "lib_b.b_max" in names
+
+
+def test_exclude_file_must_exist(built):
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/",
+         "--out", str(built["tmp"] / "q.fidb"), "--exclude", str(built["tmp"] / "nope.tsv")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode == 2 and "building from" not in r.stderr
