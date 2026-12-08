@@ -1,0 +1,20 @@
+
+ Start  Stop   Length Name               Class
+
+ 00000H 00040H 00041H DEMO               CODE
+ 00050H 00070H 00021H DOS                CODE
+ 00080H 00200H 00181H MYUNIT                CODE
+ 00210H 00400H 001F1H SYSTEM             CODE
+ 00410H 00500H 000F1H DATA               DATA
+ 00510H 00910H 00400H STACK              STACK
+ 00910H 00910H 00000H HEAP               HEAP
+
+  Address         Publics by Value
+
+ 0008:0010       Foo
+
+Line numbers for DEMO(DEMO.PAS) segment DEMO
+
+     5 0000:0003
+
+Program entry point at 0000:0003
