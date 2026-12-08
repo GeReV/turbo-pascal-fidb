@@ -105,8 +105,8 @@ address,name,unit,source
 0000:3e5a,RSub,System,exact
 0000:3e66,RMul,System,exact
 0000:3e6c,RDiv,System,exact
-0000:3e76,RCmp,System,exact
-0000:3e7a,RFloat,System,exact
+0000:3e76,RCmp,System,same-slot
+0000:3e7a,RFloat,System,same-slot
 0000:3e7e,RTrunc,System,exact
 0000:3e86,RRound,System,exact
 0000:3e60,RSqr,System,exact
