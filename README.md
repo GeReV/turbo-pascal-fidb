@@ -53,7 +53,8 @@ rules; see the caveat in `reports/round1.md`.
        -preScript MzLastPage.java TARGET.EXE "$TMPDIR/mz-ledger.csv"
    ```
 
-   The log must contain `MZLASTPAGE OK` (headless Ghidra exits 0 even when a script fails).
+   Run it from the repo root: `-scriptPath ghidra_scripts` is a relative path. The log must
+   contain `MZLASTPAGE OK` (headless Ghidra exits 0 even when a script fails).
    A file with `e_cblp` != 0 is left unchanged (`initialized=0`).
    Checked on TP 6.0 PROBE87 (`e_cblp` 0): `MZLASTPAGE OK initialized=512 relocated=0`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
