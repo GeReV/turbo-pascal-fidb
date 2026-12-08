@@ -58,6 +58,14 @@ def test_same_code_from_full_hash():
     assert t[5].tier == "same-code" and t[5].name == "R5"
 
 
+def test_same_code_needs_a_unique_7x_match():
+    # 103/104 share a full hash in 7.x: the 6.0 hash matches two 7.x indices, so no name.
+    h6 = {103: frozenset({"dd"}), 105: frozenset({"ee"})}
+    h7 = {103: frozenset({"dd"}), 104: frozenset({"dd"}), 105: frozenset({"ee"})}
+    t = _tiers({103: "2000:0000", 105: "2000:0010"}, hashes6=h6, hashes7=h7)
+    assert t[103].tier == "unverified" and t[105].tier == "same-code"
+
+
 def test_hand_overrides():
     t = _tiers({9: "2000:0010", 160: "2000:0100"}, exact={9}, hand={9: "LongAbs", 160: "Foo"})
     assert t[9] == TierRow(9, "2000:0010", "LongAbs", "hand")
@@ -112,11 +120,11 @@ def test_align_equal_calls_agree():
 
 def test_align_equal_length_replace_charges_6x_side_only():
     conflicts = []
-    ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 40, 51]], E7),
-                     E6, E7, conflicts=conflicts)
-    assert ev[9] == SlotEvidence(0, 1) and ev[10] == SlotEvidence(0, 1)
-    assert 5 not in ev and 40 not in ev and ev[51] == SlotEvidence(2, 0)
-    assert conflicts == [("1000:0000", "1000:0000", (9, 10), (5, 40), "paired")]
+    ev = align_calls(_calls("1000", [[51, 40, 9, 10, 40, 51]], E6),
+                     _calls("1000", [[51, 40, 5, 10, 40, 51]], E7), E6, E7, conflicts=conflicts)
+    assert ev[9] == SlotEvidence(0, 1) and 5 not in ev
+    assert ev[51] == SlotEvidence(2, 0) and ev[40] == SlotEvidence(2, 0)
+    assert conflicts == [("1000:0000", "1000:0000", (9,), (5,), "paired")]
 
 
 def test_align_unequal_length_replace_is_ambiguous():
@@ -125,29 +133,52 @@ def test_align_unequal_length_replace_is_ambiguous():
     e6 = {**E6, 108: "2000:0050", 109: "2000:0060"}
     e7 = {**E7, 108: "3000:0050", 109: "3000:0060"}
     conflicts = []
-    ev = align_calls(_calls("1000", [[40, 51]], e6), _calls("1000", [[40, 109, 108]], e7),
+    ev = align_calls(_calls("1000", [[5, 40, 51]], e6), _calls("1000", [[5, 40, 109, 108]], e7),
                      e6, e7, conflicts=conflicts)
-    assert ev == {40: SlotEvidence(1, 0)}
+    assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0)}
     assert conflicts == [("1000:0000", "1000:0000", (51,), (109, 108), "ambiguous")]
-    ev = align_calls(_calls("1000", [[51, 9, 10, 51]], E6), _calls("1000", [[51, 5, 51]], E7),
-                     E6, E7)
-    assert ev == {51: SlotEvidence(2, 0)}
+    ev = align_calls(_calls("1000", [[5, 40, 9, 10, 5, 40]], E6),
+                     _calls("1000", [[5, 40, 51, 5, 40]], E7), E6, E7)
+    assert ev == {5: SlotEvidence(2, 0), 40: SlotEvidence(2, 0)}
 
 
 def test_align_asymmetry_7x_replacement_says_nothing_about_6x_index():
     # 6.0 calls 51 where 7.x calls 5: only 51 is charged. 5 keeps its agree and becomes
     # same-slot; swapping the builds' roles charges 5 instead.
-    ev = align_calls(_calls("1000", [[5, 51]], E6), _calls("1000", [[5, 5]], E7), E6, E7)
-    assert ev == {5: SlotEvidence(1, 0), 51: SlotEvidence(0, 1)}
+    ev = align_calls(_calls("1000", [[5, 40, 51]], E6), _calls("1000", [[5, 40, 5]], E7), E6, E7)
+    assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(0, 1)}
     t = _tiers({5: "2000:0000", 51: "2000:0040"}, evidence=ev)
     assert t[5].tier == "same-slot" and t[51].tier == "reused"
-    ev = align_calls(_calls("1000", [[5, 5]], E6), _calls("1000", [[5, 51]], E7), E6, E7)
-    assert ev == {5: SlotEvidence(1, 1)}
+    ev = align_calls(_calls("1000", [[5, 40, 5]], E6), _calls("1000", [[5, 40, 51]], E7), E6, E7)
+    assert ev == {5: SlotEvidence(1, 1), 40: SlotEvidence(1, 0)}
 
 
 def test_align_insert_is_not_disagreement():
+    ev = align_calls(_calls("1000", [[51, 5, 5, 51]], E6), _calls("1000", [[51, 5, 40, 5, 51]], E7),
+                     E6, E7)
+    assert ev == {51: SlotEvidence(2, 0), 5: SlotEvidence(2, 0)}  # two runs of 2 around it
     ev = align_calls(_calls("1000", [[51, 51]], E6), _calls("1000", [[51, 40, 51]], E7), E6, E7)
-    assert ev == {51: SlotEvidence(2, 0)}
+    assert ev == {}  # each equal block is one call next to the insert: no evidence
+
+
+def test_align_lone_match_next_to_indel_is_not_agree():
+    # The reviewer's case: 6.0 [9, 10] against 7.x [5, 9]. LCS matches the single 9 between
+    # a delete and an insert; that is no evidence that 9 means the same in both versions.
+    classes = {}
+    ev = align_calls(_calls("1000", [[9, 10]], E6), _calls("1000", [[5, 9]], E7), E6, E7,
+                     classes=classes)
+    assert ev == {}
+    assert classes == {9: {"dropped": 1}}
+    t = _tiers({9: "2000:0010"}, evidence=ev)
+    assert t[9].tier == "unverified"
+
+
+def test_align_lone_match_with_boundaries_both_sides_counts():
+    classes = {}
+    ev = align_calls(_calls("1000", [[9], [5, 40]], E6), _calls("1000", [[9], [5, 40]], E7),
+                     E6, E7, classes=classes)
+    assert ev == {9: SlotEvidence(1, 0), 5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0)}
+    assert classes == {9: {"lone": 1}, 5: {"run": 1}, 40: {"run": 1}}
 
 
 def test_align_keeps_zero_call_procedures_in_step():
@@ -214,13 +245,20 @@ def test_extents_run_to_next_greater_offset_or_block_end():
 
 
 def test_exact_masks_fixups_and_needs_same_fixup_positions():
-    a = bytes([0x9A, 0x11, 0x22, 0x33, 0x44, 0xCB])
-    b = bytes([0x9A, 0x55, 0x66, 0x77, 0x88, 0xCB])
-    u6 = _unit([a, a, a], [(0, 0), (1, 0), (2, 0)], {0: [1, 2, 3, 4], 1: [1, 2, 3, 4], 2: [1, 2]})
-    u7 = _unit([b, b[:5] + b"\xc3", b], [(0, 0), (1, 0), (2, 0)],
-               {0: [1, 2, 3, 4], 1: [1, 2, 3, 4], 2: [1, 2, 3, 4]})
+    a = bytes([0x55, 0x8B, 0xEC, 0x9A, 0x11, 0x22, 0x33, 0x44, 0x5D, 0xCB])
+    b = bytes([0x55, 0x8B, 0xEC, 0x9A, 0x55, 0x66, 0x77, 0x88, 0x5D, 0xCB])
+    f = [4, 5, 6, 7]
+    u6 = _unit([a, a, a], [(0, 0), (1, 0), (2, 0)], {0: f, 1: f, 2: [4, 5]})
+    u7 = _unit([b, b[:9] + b"\xc3", b], [(0, 0), (1, 0), (2, 0)], {0: f, 1: f, 2: f})
     # 1: equal outside fixups; 2: unmasked RETF/RET differs; 3: fixup positions differ
     assert exact_indices(u6, u7) == {1}
+
+
+def test_exact_needs_four_compared_bytes():
+    a = bytes([0x9A, 0x11, 0x22, 0x33, 0x44, 0xCB])           # 2 unmasked bytes
+    b = bytes([0x55, 0x9A, 0x11, 0x22, 0x33, 0x44, 0x5D, 0xCB])  # 4 unmasked bytes
+    u = _unit([a, b], [(0, 0), (1, 0)], {0: [1, 2, 3, 4], 1: [2, 3, 4, 5]})
+    assert exact_indices(u, u) == {2}
 
 
 def test_exact_needs_equal_length_and_both_indices():

@@ -153,6 +153,7 @@ def main(argv):
 
     # call-site evidence, per probe then summed
     per_probe, conflicts, nonentry, parts = [], [], [], []
+    classes: dict[int, dict[str, int]] = {}  # index -> agree evidence by class (run/lone/dropped)
     for p in order:
         n6 = len({c.caller for c in p6[p].calls})
         n7 = len({c.caller for c in p7[p].calls})
@@ -161,19 +162,24 @@ def main(argv):
         if p in EXCLUDED:
             per_probe.append((p, n6, n7, k6, k7, None, f"excluded: {EXCLUDED[p]}"))
             continue
-        cf, ne = [], []
+        cf, ne, cl = [], [], {}
         status = "aligned by procedure"
         try:
             ev = tiers.align_calls(p6[p].calls, p7[p].calls, p6[p].entries, p7[p].entries,
-                                   drop7=tiers.SEVEN_ONLY, conflicts=cf, nonentry=ne)
+                                   drop7=tiers.SEVEN_ONLY, conflicts=cf, nonentry=ne,
+                                   classes=cl)
         except tiers.AlignError:
-            cf, ne = [], []
+            cf, ne, cl = [], [], {}
             ev = tiers.align_calls(p6[p].calls, p7[p].calls, p6[p].entries, p7[p].entries,
                                    drop7=tiers.SEVEN_ONLY, conflicts=cf, nonentry=ne,
-                                   whole=True)
+                                   whole=True, classes=cl)
             status = (f"aligned WHOLE-PROGRAM: Ghidra cut {n6} vs {n7} procedures, so "
                       f"procedures cannot be paired in order")
         parts.append(ev)
+        for k, c in cl.items():
+            for name, n in c.items():
+                classes.setdefault(k, {})
+                classes[k][name] = classes[k].get(name, 0) + n
         conflicts += [(p,) + c for c in cf]
         nonentry += [(p,) + n for n in ne]
         per_probe.append((p, n6, n7, k6, k7, ev, status))
@@ -202,13 +208,21 @@ def main(argv):
             hashes7[k] = hashes7.get(k, frozenset()) | {h}
     exact = tiers.exact_indices(unit6, unit7)
     rows = tiers.assign_tiers(entries6, exact, hashes6, hashes7, names7, evidence, hand)
+    # the same tiers had lone matches next to an indel still counted as agree (before the
+    # fix-round-3 rule), to list every entry that rule moved
+    loose = dict(evidence)
+    for k, c in classes.items():
+        e = loose.get(k, tiers.SlotEvidence())
+        loose[k] = tiers.SlotEvidence(e.agree + c.get("dropped", 0), e.disagree)
+    rows_loose = tiers.assign_tiers(entries6, exact, hashes6, hashes7, names7, loose, hand)
+    moved = [(a, b) for a, b in zip(rows_loose, rows) if a.tier != b.tier]
 
     ext6 = tiers.extents(unit6)
     name_out, dropped = tiers.name_rows(rows)
 
     report = _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6,
                      unit6, unit7, names7, hashes6, hashes7, exact, where, paddr, p6, p7, dropped,
-                     hand, len(externals), unplaced)
+                     hand, len(externals), unplaced, classes, moved)
     tmp_out = args.out.with_name(f".{args.out.name}.{os.getpid()}.tmp")
     tmp_rep = args.report.with_name(f".{args.report.name}.{os.getpid()}.tmp")
     try:
@@ -230,7 +244,7 @@ def main(argv):
 
 def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, unit6, unit7,
             names7, hashes6, hashes7, exact, where, paddr, p6, p7, dropped, hand, n_ext,
-            unplaced) -> str:
+            unplaced, classes, moved) -> str:
     size = {k: hi - lo for k, (_, lo, hi) in ext6.items()}
     L = []
     w = L.append
@@ -269,8 +283,9 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       "(DOS loads it). So for any EXE whose size is a multiple of 512, Ghidra leaves the "
       "last 512 real bytes uninitialized (measured: 6.0 PROBE87, 7.0 PROBEOVR, 7.01 "
       "PROBEUNI). `fidimport` compensates with `ghidra_scripts/MzLastPage.java`, its first "
-      "pre-script on every import: it writes those bytes from the file, ledgered and "
-      "count-bracketed. Real targets are affected the same way: anyone importing a TP program "
+      "pre-script on every import: it writes those bytes from the file, re-applies the MZ "
+      "relocations that fall in them (MzLoader's own write failed there; 7.0 PROBEOVR has "
+      "two), and gives them the image's permissions, all ledgered and count-bracketed. Real targets are affected the same way: anyone importing a TP program "
       "into Ghidra needs the same fix, or code at the end of the image (often System's last "
       "blocks) is missing.\n")
     w("## Call-site alignment per probe\n")
@@ -286,6 +301,16 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
     w(f"\nUnion: {sum(e.agree for e in evidence.values())} agreeing call sites over "
       f"{sum(1 for e in evidence.values() if e.agree)} indices; "
       f"{len(conflicts)} replace ops.\n")
+    tot = {c: sum(v.get(c, 0) for v in classes.values()) for c in ("run", "lone", "dropped")}
+    w("### Agree evidence by class\n")
+    w("An equal block of the alignment counts as `agree` only when it is at least 2 calls "
+      "long (`run`) or is 1 call with sequence boundaries on both sides (`lone`). A 1-call "
+      "match next to an insert, delete or replace (`dropped`) is an LCS accident and counts "
+      "nothing. Per-entry counts are in the last table.\n")
+    w(f"Call sites: run {tot['run']}, lone {tot['lone']}, dropped {tot['dropped']}.\n")
+    w("Entries whose tier this rule changed (tier with dropped matches counted → tier "
+      "now): " + (", ".join(f"{b.index} {names7.get(b.index, '')} ({a.tier} → {b.tier})"
+                            for a, b in moved) or "none") + ".\n")
     w("### Disagreements (replace ops)\n")
     w("A `paired` replace (both sides the same length) counts `disagree` for every 6.0 index "
       "in it, and only the 6.0 side: a 7.x call to j where 6.0 calls k says nothing about "
@@ -310,8 +335,10 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
     w(f"- exact/same-code entries whose call sites also disagree: "
       + (", ".join(f"{r.index} {r.name} ({r.tier}, disagree "
                    f"{evidence[r.index].disagree})" for r in contra) or "none") + ".")
-    weak = [r for r in rows if r.tier == "exact" and tiers.unmasked_bytes(unit6, r.index) <= 2]
-    w(f"- exact entries resting on <= 2 compared (unmasked) bytes: "
+    weak = [r for r in rows if r.tier == "exact"
+            and tiers.unmasked_bytes(unit6, r.index) == tiers.MIN_EXACT_BYTES]
+    w(f"- exact entries at the floor of {tiers.MIN_EXACT_BYTES} compared (unmasked) bytes "
+      f"(fewer is not exact): "
       + (", ".join(f"{r.index} {r.name} ({tiers.unmasked_bytes(unit6, r.index)} of "
                    f"{size[r.index]} B, agree {evidence.get(r.index, tiers.SlotEvidence()).agree})"
                    for r in weak) or "none") + ".")
@@ -373,14 +400,16 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       "bytes an exact comparison compares (unmasked). Evidence is the union over aligned "
       "probes.\n")
     w("| index | address | probe | tier | name | 7.x name | probe address | block:offset | "
-      "bytes | cmp | agree | disagree |")
-    w("|---|---|---|---|---|---|---|---|---|---|---|---|")
+      "bytes | cmp | agree | disagree | run/lone/dropped |")
+    w("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for r in rows:
         ev = evidence.get(r.index, tiers.SlotEvidence())
+        c = classes.get(r.index, {})
         b, lo, _ = ext6[r.index]
         w(f"| {r.index} | {r.address} | {where[r.index]} | {r.tier} | {r.name} | "
           f"{names7.get(r.index, '')} | {paddr[r.index]} | {b}:{lo:04x} | {size[r.index]} | "
-          f"{tiers.unmasked_bytes(unit6, r.index)} | {ev.agree} | {ev.disagree} |")
+          f"{tiers.unmasked_bytes(unit6, r.index)} | {ev.agree} | {ev.disagree} | "
+          f"{c.get('run', 0)}/{c.get('lone', 0)}/{c.get('dropped', 0)} |")
     return "\n".join(L) + "\n"
 
 

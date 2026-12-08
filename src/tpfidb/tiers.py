@@ -14,7 +14,9 @@ Tiers, in precedence order (`assign_tiers`):
   exact       the entry's TPU code is byte-identical to the 7.x entry at the same index with
               fixup bytes masked (`exact_indices`, below).
   same-code   the Ghidra functions at the two entry addresses have an equal FID full hash
-              (same instruction skeleton; operand values may differ). Same index only; a
+              (same instruction skeleton; operand values may differ), and that 6.0 hash
+              matches exactly ONE 7.x index, the same index (7.x 103 and 104 share a hash:
+              neither can be named from it). Same index only; a
               same-hash pair at different indices is reported (`cross_index_hash_pairs`),
               never named.
   same-slot   index <= len(externals), call sites agree >= 1 and disagree == 0.
@@ -24,7 +26,8 @@ Tiers, in precedence order (`assign_tiers`):
 EXACT EXTENT: an entry's bytes are its block's code from the entry offset to the next
 STRICTLY greater entry offset in the same block, or to the block end (entries aliasing one
 offset share an extent; none is empty). Exact needs both versions to have the index, equal
-extent length, the same fixup byte positions within the extent (Block.fixups), and equal
+extent length, at least MIN_EXACT_BYTES (4) compared unmasked bytes (fewer falls through to
+the next tier), the same fixup byte positions within the extent (Block.fixups), and equal
 bytes at every other position. This is TPU bytes, independent of Ghidra, so it can differ
 from Ghidra's function body (which may stop early, or run on past the next entry).
 
@@ -36,7 +39,10 @@ build only), so the caller may then align each build's calls as one sequence (wh
 and must report that it did. Each procedure's System far-call targets become entry indices
 (an address shared by several entries maps to the LOWEST index, on both sides; a target that
 is no entry address is dropped and reported via `nonentry`). The two index lists are aligned
-with difflib.SequenceMatcher(autojunk=False): equal runs count `agree` per index; a replace
+with difflib.SequenceMatcher(autojunk=False): an equal block counts `agree` per index only
+when it is at least 2 calls long, or is 1 call with sequence boundaries on both sides (the
+whole of both sequences); a lone match next to an insert, delete or replace is an LCS
+accident (6.0 [9 10] vs 7.x [5 9] matches 9) and counts nothing (ruling, fix round 3); a replace
 whose two sides have EQUAL length pairs its calls positionally and counts `disagree` for every
 6.0 index in it, and ONLY the 6.0 side (controller ruling, 2026-12-08): a 7.0 call to j where
 6.0 calls k shows that 6.0's routine at k does another job, and says nothing about 6.0's
@@ -191,13 +197,16 @@ def full_link_addresses(unit: SystemUnit) -> dict[int, str]:
             for e in unit.entries if e.block is not None}
 
 
+MIN_EXACT_BYTES = 4  # unmasked compared bytes `exact` needs (ruling, fix round 3)
+
+
 def exact_indices(unit6: SystemUnit, unit7: SystemUnit) -> set[int]:
     x6, x7 = extents(unit6), extents(unit7)
     out = set()
     for k in x6.keys() & x7.keys():
         c6, m6 = _span(unit6, x6[k])
         c7, m7 = _span(unit7, x7[k])
-        if len(c6) != len(c7) or not c6 or m6 != m7:
+        if len(c6) != len(c7) or len(c6) - len(m6) < MIN_EXACT_BYTES or m6 != m7:
             continue
         if all(i in m6 or c6[i] == c7[i] for i in range(len(c6))):
             out.add(k)
@@ -233,13 +242,17 @@ def _procedures(calls: list[Call], idx: dict[int, int], side: str, drop: frozens
 def align_calls(calls6: list[Call], calls7: list[Call], entries6: dict[int, str],
                 entries7: dict[int, str], drop7: frozenset[int] = frozenset(),
                 conflicts: list | None = None, nonentry: list | None = None,
-                whole: bool = False) -> dict[int, SlotEvidence]:
+                whole: bool = False, classes: dict | None = None) -> dict[int, SlotEvidence]:
     """Per-index call-site evidence from one probe built by both versions (module doc).
 
     whole=True aligns each build's calls as ONE sequence (procedures concatenated in address
     order) instead of pairing procedures; for builds whose Ghidra function boundaries differ
     (the caller decides, and reports it). Callers are then reported as the first procedure's.
 
+    `classes`, if given, receives per index the agree evidence by class: {"run": n} from
+    equal blocks of length >= 2, {"lone": n} from a length-1 equal block that is the whole of
+    both sequences, {"dropped": n} from a length-1 equal block next to an insert, delete or
+    replace (not counted as agree).
     `conflicts` receives (caller6, caller7, indices6, indices7, "paired"|"ambiguous") per
     replace; `nonentry`
     receives (side "6"/"7", caller, target_linear) per call to a non-entry System address."""
@@ -255,10 +268,21 @@ def align_calls(calls6: list[Call], calls7: list[Call], entries6: dict[int, str]
     disagree: dict[int, int] = {}
     for (c6, s6), (c7, s7) in zip(p6, p7):
         sm = difflib.SequenceMatcher(None, s6, s7, autojunk=False)
-        for op, a0, a1, b0, b1 in sm.get_opcodes():
+        ops = sm.get_opcodes()
+        for i, (op, a0, a1, b0, b1) in enumerate(ops):
             if op == "equal":
+                if a1 - a0 >= 2:
+                    cls = "run"
+                elif len(ops) == 1:
+                    cls = "lone"   # sequence boundaries on both sides
+                else:
+                    cls = "dropped"
                 for k in s6[a0:a1]:
-                    agree[k] = agree.get(k, 0) + 1
+                    if cls != "dropped":
+                        agree[k] = agree.get(k, 0) + 1
+                    if classes is not None:
+                        c = classes.setdefault(k, {})
+                        c[cls] = c.get(cls, 0) + 1
             elif op == "replace":
                 paired = a1 - a0 == b1 - b0
                 if paired:
@@ -288,6 +312,10 @@ def assign_tiers(entries6: dict[int, str], exact: set[int], hashes6: dict[int, f
     """One TierRow per 6.0 entry (index -> Ghidra address), in index order (module doc).
 
     names7 is {7.x entry index: SYSTEM.PAS name}, i.e. 1..len(externals)."""
+    owners7: dict[str, set[int]] = {}
+    for j, hs in hashes7.items():
+        for h in hs:
+            owners7.setdefault(h, set()).add(j)
     out = []
     for k in sorted(entries6):
         a = entries6[k]
@@ -298,7 +326,7 @@ def assign_tiers(entries6: dict[int, str], exact: set[int], hashes6: dict[int, f
             out.append(TierRow(k, a, "", "unnamed"))
         elif k in exact:
             out.append(TierRow(k, a, names7[k], "exact"))
-        elif hashes6.get(k, frozenset()) & hashes7.get(k, frozenset()):
+        elif any(owners7.get(h) == {k} for h in hashes6.get(k, frozenset())):
             out.append(TierRow(k, a, names7[k], "same-code"))
         elif ev.agree >= 1 and ev.disagree == 0:
             out.append(TierRow(k, a, names7[k], "same-slot"))
