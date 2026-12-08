@@ -86,3 +86,31 @@ def test_fidcollisions_cli(tmp_path):
                                             f"{V7}\tMemory.DisposeCache\tbb"]
     assert r.stdout.splitlines()[-1] == "COLLISIONS 2 excluded (6.0 (10-23-1990) 1, 7.0 (1992) 1)"
     assert rep.read_text().splitlines()[0] == "library,name,full_hash,programs,others"
+
+
+def test_names_compare_case_insensitively():
+    """Pascal identifiers: 6.0's COLORSEL.REGISTERCOLORSEL is 7.0's ColorSel.RegisterColorSel."""
+    libs = {V6: [_r("COLORSEL.REGISTERCOLORSEL", "aa")], V7: [_r("ColorSel.RegisterColorSel", "aa")]}
+    assert exclusions(libs) == []
+
+
+def test_init_blocks_rule_excludes_every_unit_init():
+    """Dos.@init in a held-out program hashes like Crt.@init, but no probe links Dos' @init, so
+    the cross-version rule cannot see it; init_blocks=True keeps every `@init` out."""
+    libs = {V6: [_r("Crt.@init", "ee"), _r("Crt.Delay", "dd")], V7: [_r("Crt.@init", "ee")]}
+    assert exclusions(libs) == []
+    got = exclusions(libs, init_blocks=True)
+    assert [(e.library, e.name, e.others) for e in got] == [
+        (V6, "Crt.@init", ("(unit initialization block)",)),
+        (V7, "Crt.@init", ("(unit initialization block)",))]
+
+
+def test_fidcollisions_cli_init_blocks(tmp_path):
+    a = tmp_path / "a.csv"
+    a.write_text("address,name,source,code_units,full_hash\n1000:0000,Crt.@init,IMPORTED,18,ee\n")
+    out, rep = tmp_path / "x.tsv", tmp_path / "x.csv"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "fidcollisions"
+    r = subprocess.run([str(script), "--init-blocks", "--out", str(out), "--report", str(rep),
+                        f"{V6}={a}"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == f"{V6}\tCrt.@init\tee\n"

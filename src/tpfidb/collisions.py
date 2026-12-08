@@ -12,7 +12,14 @@ if some other library M has a function with hash H whose name is not N, or that 
 (an unnamed function placed in that probe: source not IMPORTED), then (L, N, H) is excluded.
 Only that hash is excluded; other bodies of N in L (another hash) stay. Collisions inside
 one library are not this rule (FID's own duplicate handling covers those). Functions without
-a hash (under 4 code units) take no part.
+a hash (under 4 code units) take no part. Names compare case-insensitively (Pascal
+identifiers: 6.0 spells COLORSEL.REGISTERCOLORSEL where 7.0 has ColorSel.RegisterColorSel).
+
+Rule 2 (`init_blocks=True`): every unit initialization block (`Unit.@init`) is excluded.
+The cross-version rule cannot see the measured case: a 6.0 held-out program's Dos.@init has
+Crt.@init's full hash, but no probe links Dos' @init, so the colliding code is in no probe.
+Unit init blocks are short, constant-driven sequences, so their skeletons coincide across
+units; rule 2 gives up their (correct) matches to stop the wrong ones.
 """
 import csv
 from dataclasses import dataclass
@@ -21,6 +28,7 @@ from pathlib import Path
 HASH_HEADER = ["address", "name", "source", "code_units", "full_hash"]
 NAMED = "IMPORTED"
 UNNAMED = "(unnamed)"
+INIT = "(unit initialization block)"
 
 
 @dataclass(frozen=True)
@@ -50,24 +58,28 @@ def read_hashes(path, program: str) -> list[HashRow]:
         return [HashRow(program, a, n, s, h) for a, n, s, _cu, h in r]
 
 
-def exclusions(libs: dict[str, list[HashRow]]) -> list[Exclusion]:
-    by_hash: dict[str, dict[str, set[str]]] = {}   # hash -> library -> names ("" unnamed)
+def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False) -> list[Exclusion]:
+    by_hash: dict[str, dict[str, dict[str, str]]] = {}  # hash -> library -> UPPER -> spelling
     for lib, rows in libs.items():
         for r in rows:
             if r.full_hash:
-                by_hash.setdefault(r.full_hash, {}).setdefault(lib, set()).add(
-                    r.name if r.source == NAMED else "")
+                key = r.name.upper() if r.source == NAMED else ""
+                by_hash.setdefault(r.full_hash, {}).setdefault(lib, {}).setdefault(key, r.name)
     found: dict[tuple[str, str, str], tuple[set[str], set[str]]] = {}
     for lib in sorted(libs):
         for r in libs[lib]:
             if not r.full_hash or r.source != NAMED:
                 continue
             others = set()
-            for m, names in by_hash[r.full_hash].items():
-                if m == lib:
-                    continue
-                for n in names - {r.name}:
-                    others.add(f"{m}: {n or UNNAMED}")
+            if init_blocks and r.name.endswith(".@init"):
+                others.add(INIT)
+            else:
+                for m, names in by_hash[r.full_hash].items():
+                    if m == lib:
+                        continue
+                    for k, n in names.items():
+                        if k != r.name.upper():
+                            others.add(f"{m}: {n if k else UNNAMED}")
             if others:
                 o, progs = found.setdefault((lib, r.name, r.full_hash), (set(), set()))
                 o |= others

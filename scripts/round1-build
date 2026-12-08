@@ -22,17 +22,27 @@
 #              name), NAMES.csv and SEEDS.csv. 7.x: the probe build's own (tpmap + syspas).
 #              6.0: tpnames rerun with --tiers reports/names-60-1990.csv, so System is named
 #              by tier and the seeds carry the no-return flags of the tier names.
+#              7.x with reviewed rows in inputs/hand-names-7x.csv (reviewer controller+review):
+#              tpnames rerun with --syspas --rtl-names, so entries past the externals are
+#              named (source rtl); without reviewed rows the probe build's files are copied.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
 #              names (VERSION: "6.0 (10-23-1990)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
-#              scripts/tpcompile and named with scripts/tpnames (7.x --syspas, 6.0 --tiers):
+#              scripts/tpcompile and named with scripts/tpnames (7.x --syspas --rtl-names,
+#              6.0 --tiers):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
 #              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
 #              `Error N:` line). Delete a SKIP to retry that program.
 #   4 units    tpheldout units over every WORK/lib NAMES.csv (probe units dropped) ->
 #              WORK/units.txt; the same list goes to fidbuild and fidvalidate.
-#   5 build    scripts/fidbuild --root / -> --db. Skipped with --rescore (the db must exist).
+#   4b hashes  scripts/ghidra-headless ExportFidHashes.java per imported library program ->
+#              WORK/hashes/SLUG-PROBE.csv; scripts/fidcollisions over all of them ->
+#              WORK/exclude.tsv and WORK/collisions.csv (spec §11 tuning: a name stays out
+#              when its full hash occurs in another version's probe under another name or none;
+#              --init-blocks: every unit @init block stays out too).
+#   5 build    scripts/fidbuild --root / --exclude WORK/exclude.tsv -> --db. Skipped with
+#              --rescore (the db must exist).
 #   6 match    scripts/fidmatch per held-out program (no seeds, no names; MzLastPage only) ->
 #              WORK/score/SLUG/PROG/{matches,functions}.csv, plus one probe (7.0 PROBETXT) as a
 #              sanity check of the pipeline itself.
@@ -43,7 +53,10 @@
 #              WORK/score/accuracy-SLUG.txt. Library under test: "Turbo Pascal/<VERSION>/real-mode".
 #
 # Refusals (before any work): a full run exits 3 if --db exists, or if WORK/score exists
-# (scores of an earlier database); --rescore exits 2 if --db is missing.
+# (scores of an earlier database); --rescore exits 2 if --db is missing. Any run exits 3 when
+# the reviewed 7.x names differ from those WORK/lib was built with (WORK/names.fp; a WORK/lib
+# without it was built with none): the project holds the old names, so the run needs a new
+# --work, --project and --db.
 # Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
 # Progress lines go to stderr; the last stdout lines are the per-version ACCURACY lines.
 #
@@ -83,6 +96,7 @@ declare -A VER=([60-1990]="6.0 (10-23-1990)" [70]="7.0 (1992)" [701]="7.01")
 PROBES=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X)
 TIERS="$root/reports/names-60-1990.csv"
 SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
+HAND7X="$root/inputs/hand-names-7x.csv"
 for s in "${SLUGS[@]}"; do
   [ -f "$root/local/tp/$s/TURBO.TPL" ] || die "no TP install at local/tp/$s"
   for p in "${PROBES[@]}"; do
@@ -91,13 +105,37 @@ for s in "${SLUGS[@]}"; do
 done
 [ -f "$TIERS" ] || die "no tier names at $TIERS"
 [ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
+[ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
+
+# reviewed [SLUG]: "version,index,name" of the reviewed 7.x rows (rtlnames.reviewed, the one
+# filter), all versions or one; exits 2 on a malformed file.
+reviewed() {
+  python3 -I -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from tpfidb import rtlnames
+rows = rtlnames.read_rows(sys.argv[2])
+for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
+    for k, n in sorted(rtlnames.reviewed(rows, v).items()):
+        print(f"{v},{k},{n}")' "$root/src" "$HAND7X" "$@" || die "bad $HAND7X"
+}
+fp_now="$(reviewed)" || exit 2
+if [ -d "$work/lib" ]; then
+  fp_was=""
+  [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
+  if [ "$fp_now" != "$fp_was" ]; then
+    echo "round1-build: the reviewed 7.x names differ from those $work/lib was built with;" \
+      "refusing (use a new --work, --project and --db)" >&2
+    exit 3
+  fi
+fi
 
 # system_args SLUG: the tpnames flags that name System for that version
 system_args() {
   if [ "$1" = 60-1990 ]; then
     echo "--tiers"; echo "$TIERS"
   else
-    echo "--syspas"; echo "$SYSPAS"
+    echo "--syspas"; echo "$SYSPAS"; echo "--rtl-names"; echo "$HAND7X"
+    echo "--rtl-version"; echo "$1"
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
@@ -110,6 +148,7 @@ skip_reason() {
 }
 
 mkdir -p "$work" "$(dirname "$project")" "$(dirname "$db")"
+[ -d "$work/lib" ] || printf '%s' "$fp_now" > "$work/names.fp"
 
 # --- 1 lib ------------------------------------------------------------------------------------
 for s in "${SLUGS[@]}"; do
@@ -123,7 +162,7 @@ for s in "${SLUGS[@]}"; do
     [ "${#exe[@]}" -eq 1 ] && [ -f "${exe[0]}" ] && [ "${#map[@]}" -eq 1 ] || fail "$b: expected one EXE and one MAP"
     rm -rf "$d"; mkdir -p "$d"
     cp -f "${exe[0]}" "$d/$p.EXE" || fail "copy ${exe[0]}"
-    if [ "$s" = 60-1990 ]; then
+    if [ "$s" = 60-1990 ] || [ -n "$(reviewed "$s")" ]; then
       "$root/scripts/tpnames" --exe "${exe[0]}" --map "${map[0]}" --tpl "$tp/TURBO.TPL" \
         --int-dir "$tp" "${sysargs[@]}" --out "$d/NAMES.csv" --entries "$d/ENTRIES.csv" \
         --seeds "$d/SEEDS.csv" > "$d/tpnames.txt" || fail "tpnames $s $p"
@@ -196,11 +235,33 @@ units="$("$root/scripts/tpheldout" units --own-dir "$root/probes" "$work"/lib/*/
 echo "$units" > "$work/units.txt"
 say "units: $units"
 
+# --- 4b hashes ---------------------------------------------------------------------------------
+projdir="$(dirname "$project")" projname="$(basename "$project")"
+hashargs=()
+mkdir -p "$work/hashes"
+for s in "${SLUGS[@]}"; do
+  for p in "${PROBES[@]}"; do
+    out="$work/hashes/$s-$p.csv"
+    hashargs+=("$(library "$s")=$out")
+    [ -s "$out" ] && continue
+    say "hashes $s $p"
+    timeout 900 "$root/scripts/ghidra-headless" "$projdir" "$projname/$(library "$s")" \
+      -process "$p.EXE" -noanalysis -readOnly -scriptPath "$root/ghidra_scripts" \
+      -postScript ExportFidHashes.java "$out.tmp" > "$work/hashes/$s-$p.log" 2>&1
+    grep -q "EXPORTFIDHASHES OK" "$work/hashes/$s-$p.log" \
+      || { rm -f "$out.tmp"; tail -5 "$work/hashes/$s-$p.log" >&2; fail "ExportFidHashes $s $p"; }
+    mv -f "$out.tmp" "$out"
+  done
+done
+"$root/scripts/fidcollisions" --init-blocks --out "$work/exclude.tsv" --report "$work/collisions.csv" \
+  "${hashargs[@]}" > "$work/collisions.txt" || fail "fidcollisions"
+say "$(tail -1 "$work/collisions.txt")"
+
 # --- 5 build ----------------------------------------------------------------------------------
 if [ "$rescore" -eq 0 ]; then
   say "fidbuild -> $db"
   "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
-    > "$work/fidbuild.txt" || fail "fidbuild (see above)"
+    --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (see above)"
   cat "$work/fidbuild.txt"
   grep -q "^FIDB .*: 3 libraries" "$work/fidbuild.txt" || fail "the database does not hold 3 libraries"
 fi

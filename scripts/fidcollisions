@@ -13,11 +13,14 @@
 # Usage:
 #   scripts/fidcollisions --out exclude.tsv --report collisions.csv \
 #       "Turbo Pascal/6.0 (10-23-1990)/real-mode=local/r1/lib/60-1990/OVERLAP/hashes.csv" ...
+#   scripts/fidcollisions --init-blocks --out ... --report ... LIBRARY=CSV ...   # + rule 2
 #   scripts/fidcollisions --help
 #
 #   Each LIBRARY=CSV is one library program's ExportFidHashes.java output; give every program
 #   of every library. --out (overwritten) is fidbuild's --exclude file (library, name, hash,
-#   tab-separated); --report (overwritten) lists each exclusion with the colliding names.
+#   tab-separated); --report (overwritten) lists each exclusion with the colliding names
+#   (names compare case-insensitively). --init-blocks also excludes every unit
+#   `@init` block (rule 2 in collisions.py: their skeletons coincide across units).
 # Stdout: one line per exclusion, then `COLLISIONS <n> excluded (<version> <k>, ...)`.
 #
 # Exit codes: 0 written (also when nothing is excluded); 2 usage error or unreadable input.
@@ -42,6 +45,7 @@ def main() -> int:
     ap = _Parser(prog="fidcollisions")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--report", required=True, type=Path)
+    ap.add_argument("--init-blocks", action="store_true")
     ap.add_argument("hashes", nargs="+", metavar="LIBRARY=CSV")
     a = ap.parse_args()
     pairs = []
@@ -51,7 +55,7 @@ def main() -> int:
             ap.error(f"expected family/version/variant=CSV, got {x!r}")
         pairs.append((lib, Path(path)))
     try:
-        excl = collisions.exclusions(collisions.library_dirs(pairs))
+        excl = collisions.exclusions(collisions.library_dirs(pairs), a.init_blocks)
         collisions.write_exclude(excl, a.out)
         collisions.write_report(excl, a.report)
     except (OSError, ValueError) as e:
