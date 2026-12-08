@@ -17,8 +17,14 @@
 #   scripts/tpcoverage --tp local/tp/70 --builds local/build/70 \
 #       --syspas local/round1/rtl00/SYSTEM.PAS --why reports/coverage-why.csv \
 #       --out reports/coverage-70.md
+#   scripts/tpcoverage --tp local/tp/701 --builds local/build/701 \
+#       --syspas local/round1/rtl00/SYSTEM.PAS \
+#       --names-source "Names come from the 7.00 SYSTEM.PAS (byte-identical to 7.01's)." \
+#       --why reports/coverage-why.csv --out reports/coverage-701.md
 #
-# The slug is the --tp directory's name. Prints: COVERAGE <slug>: <reached> of <total>
+# Every BUILDS/*/ENTRIES.csv counts; scripts/tpprobes empties BUILDS before building, so no
+# leftover dir of a renamed probe is counted. --names-source states where the --syspas names
+# come from (default: the file's name). The slug is the --tp directory's name. Prints: COVERAGE <slug>: <reached> of <total>
 #
 # Exit codes: 0 written; 1 bad input (no ENTRIES.csv, wrong header, index outside the
 #             table, unreadable TPL); 2 usage error.
@@ -45,6 +51,7 @@ def main(argv):
     ap.add_argument("--tp", required=True, type=Path, help="TP install (its TURBO.TPL)")
     ap.add_argument("--builds", required=True, type=Path, help="local/build/<slug>")
     ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name entries")
+    ap.add_argument("--names-source", help="sentence stating where the --syspas names come from")
     ap.add_argument("--why", type=Path, help="CSV slug,index,why of best guesses and notes")
     ap.add_argument("--out", required=True, type=Path, help="markdown report to write")
     args = ap.parse_args(argv)
@@ -55,12 +62,13 @@ def main(argv):
                   if (d / "ENTRIES.csv").is_file()}
         if not probes:
             raise ValueError(f"no */ENTRIES.csv under {args.builds}")
-        names = {}
+        names, names_source = {}, None
         if args.syspas:
             text = args.syspas.read_text("latin-1")
             names = {e.index: e.name for e in parse_externals(text, {"MSDOS"})}
+            names_source = args.names_source or f"Entry names come from `{args.syspas.name}`."
         why = read_why(args.why, slug) if args.why else Why({}, [])
-        md = render_report(slug, probes, unit, names, why)
+        md = render_report(slug, probes, unit, names, why, names_source)
         cov = entry_coverage(list(probes.values()), unit)
     except (OSError, ValueError) as e:  # TpuError is a ValueError
         print(f"tpcoverage: {e}", file=sys.stderr)

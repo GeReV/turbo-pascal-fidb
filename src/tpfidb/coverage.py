@@ -84,8 +84,11 @@ def _blocks(path: Path) -> tuple[int, set[int]]:
 
 
 def render_report(slug: str, probes: dict[str, Path], unit: SystemUnit,
-                  names: dict[int, str], why: Why) -> str:
-    """Markdown coverage report for one version; `probes` maps probe name -> ENTRIES.csv."""
+                  names: dict[int, str], why: Why, names_source: str | None = None) -> str:
+    """Markdown coverage report for one version; `probes` maps probe name -> ENTRIES.csv.
+
+    names_source: a sentence saying where `names` come from, printed under the summary.
+    """
     cov = entry_coverage(list(probes.values()), unit)
     per = {p: _blocks(f) for p, f in probes.items()}
     all_blocks = set().union(*(b for _, b in per.values())) if per else set()
@@ -101,6 +104,10 @@ def render_report(slug: str, probes: dict[str, Path], unit: SystemUnit,
         f"- System entries reached: **{len(cov.reached)} of {cov.total}**"
         f" ({dummies} dummy entries in the table).",
         f"- System code blocks linked by some probe: {len(all_blocks)} of {len(unit.blocks)}.",
+    ]
+    if names_source:
+        out.append(f"- {names_source}")
+    out += [
         "",
         "## Per probe",
         "",

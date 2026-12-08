@@ -76,3 +76,15 @@ def test_render_report_lists_unreached_with_names_and_why(tmp_path):
     assert "not this version" not in md
     # per-probe table: PA places 2 entries in 1 block; PB adds no block of its own
     assert "| PA | 2 | 1 |" in md and "| PB | 1 | 1 |" in md
+
+
+def test_render_report_states_names_source(tmp_path):
+    from tpfidb.coverage import Why, render_report
+
+    a = _entries_csv(tmp_path / "a.csv", [1])
+    note = "Names come from the 7.00 SYSTEM.PAS (byte-identical to 7.01's)."
+    md = render_report("701", {"PA": a}, _unit(2), names={2: "Foo"}, why=Why({}, []),
+                       names_source=note)
+    assert note in md
+    md0 = render_report("60-1990", {"PA": a}, _unit(2), names={}, why=Why({}, []))
+    assert "Names come from" not in md0

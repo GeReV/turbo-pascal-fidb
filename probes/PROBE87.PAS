@@ -5,9 +5,14 @@
   with /$E- on the TPC command line (the -87 build: 8087 code, no emulator). $E is
   deliberately NOT set in the source: a source directive overrides the command line.
   Mirrors OVERLAP's real arithmetic on Single, Double, Extended and Comp, plus Str/Val,
-  Read/Write and Real <-> Extended conversions.
+  Read/Write and Real <-> Extended conversions. Under 7.x only (IFNDEF VER60, so the
+  source still compiles under 6.0) it also does Str/Val of 8087 reals on a zero-based
+  Char array with extended syntax (X+), which 6.0 does not have.
   It is only compiled and disassembled, never meant to be run. }
 {$N+,R+,S+,I+,V+,B-,F-,O-}
+{$IFNDEF VER60}
+{$X+}
+{$ENDIF}
 program Probe87;
 
 var
@@ -21,6 +26,9 @@ var
   S: string;
   TF: Text;
   Ok: Boolean;
+{$IFNDEF VER60}
+  CA: array[0..63] of Char;
+{$ENDIF}
 
 procedure ExtOps;
 begin
@@ -94,6 +102,12 @@ begin
   Val('-3.75e-100', X, Code);
   Val('123456789012', C, Code);
   Val('3.14159', R, Code);
+{$IFNDEF VER60}
+  Str(X:12:4, CA);
+  Str(D, CA);
+  Val(CA, X, Code);
+  Val(CA, D, Code);
+{$ENDIF}
 end;
 
 procedure TextOps;
