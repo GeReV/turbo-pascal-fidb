@@ -155,6 +155,13 @@ _COMMENT = re.compile(r"\{.*?\}|\(\*.*?\*\)|'[^']*'", re.S)
 _HEADING = re.compile(r"\b(?:procedure|function|constructor|destructor)\s+([A-Za-z_]\w*)", re.I)
 _OBJECT = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*object\b", re.I)
 _SECTION = re.compile(r"\b(interface|implementation)\b", re.I)
+_UNIT = re.compile(r"\bunit\s+([A-Za-z_]\w*)\s*;", re.I)
+
+
+def unit_heading(text: str) -> str | None:
+    """The unit's own spelling from its `unit X;` heading (comments ignored), or None."""
+    m = _UNIT.search(_COMMENT.sub(" ", text))
+    return m[1] if m else None
 
 
 def interface_spellings(text: str) -> dict[str, str]:
@@ -179,17 +186,32 @@ def interface_spellings(text: str) -> dict[str, str]:
 
 def canonical_names(rows: list[NameRow], int_texts: dict[str, str],
                     counts: dict[str, int] | None = None) -> list[NameRow]:
-    """Respell each row's name as its unit's .INT interface spells it (case-insensitive).
+    """Respell each row's name and unit as its unit's .INT file spells them (case-insensitive).
 
-    `int_texts` maps unit name (any case) to .INT text. Dotted names (Type.Method) are
-    respelled part by part and only if every part is found. `@init` is not looked up. No
-    match keeps the map's spelling. If `counts` is given it receives respelled / unchanged /
-    no_match / skipped.
+    `int_texts` maps a unit name (any case: the .INT file stem) to .INT text. The unit field
+    takes the spelling of that file's `unit X;` heading (so 6.0's `OBJECTS` and 7.0's
+    `Objects` compare equal); a heading naming a different unit raises ValueError; no file,
+    or no heading, keeps the unit as it is. The name is looked up in the INTERFACE headings;
+    dotted names (Type.Method) are respelled part by part and only if every part is found.
+    `@init` is not looked up. No match keeps the map's spelling. If `counts` is given it
+    receives respelled / unchanged / no_match / skipped (names) and units_respelled.
     """
     tables = {u.upper(): interface_spellings(t) for u, t in int_texts.items()}
-    c = {"respelled": 0, "unchanged": 0, "no_match": 0, "skipped": 0}
+    units: dict[str, str] = {}
+    for u, t in int_texts.items():
+        head = unit_heading(t)
+        if head is None:
+            continue
+        if head.upper() != u.upper():
+            raise ValueError(f"{u}.INT: heading names unit {head!r}, not {u!r}")
+        units[u.upper()] = head
+    c = {"respelled": 0, "unchanged": 0, "no_match": 0, "skipped": 0, "units_respelled": 0}
     out = []
     for r in rows:
+        unit = units.get(r.unit.upper(), r.unit)
+        if unit != r.unit:
+            c["units_respelled"] += 1
+            r = NameRow(r.address, r.name, unit, r.source)
         if r.name.startswith("@"):
             c["skipped"] += 1
             out.append(r)

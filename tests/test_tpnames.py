@@ -39,6 +39,12 @@ def test_place_skips_unlinked_block():
     assert place_blocks(_unit([A, B, C]), A + C) == [(0, 0), (2, len(A))]
 
 
+def test_place_prefix_block():
+    # X is a byte prefix of Y: X matches at 0 but leaves no completable cover; Y alone fills.
+    x, y = A[:3], A
+    assert place_blocks(_unit([x, y]), y) == [(1, 0)]
+
+
 def test_place_masks_fixup_bytes():
     linked = bytearray(A)
     linked[3:5] = b"\xAA\xBB"  # the linker patched the word at offset 3
@@ -140,8 +146,33 @@ def test_canonical_names():
                                      "NOTAHEADING", "ALSONOTAHEADING", "TWidget.DrawIt", "CLRTHING"]
     assert [r.address for r in out] == [r.address for r in rows]
     # @init is never looked up; a unit with no .INT text counts as no match
-    assert counts == {"respelled": 3, "unchanged": 0, "no_match": 4, "skipped": 1}
+    assert counts == {"respelled": 3, "unchanged": 0, "no_match": 4, "skipped": 1,
+                      "units_respelled": 0}
     assert canonical_names(rows, {"Demo": DEMO_INT}) == out  # unit key is case-insensitive
+
+
+# Made-up interface file whose unit heading is mixed case, unlike its file stem.
+LIST_INT = """{ (* unit Wrong; *) }
+unit HistList;
+interface
+procedure ClearHistory;
+"""
+
+
+def test_canonical_unit_names():
+    rows = [NameRow("1010:0000", "CLEARHISTORY", "HISTLIST", "tpmap"),   # 6.0 map
+            NameRow("1020:0000", "ClearHistory", "Histlist", "tpmap"),   # another spelling
+            NameRow("1030:0000", "@init", "HISTLIST", "tpmap"),
+            NameRow("1040:0000", "FOO", "NOINT", "tpmap")]
+    counts = {}
+    out = canonical_names(rows, {"HISTLIST": LIST_INT}, counts)
+    assert [(r.name, r.unit) for r in out] == [("ClearHistory", "HistList"),
+                                               ("ClearHistory", "HistList"),
+                                               ("@init", "HistList"), ("FOO", "NOINT")]
+    assert counts["units_respelled"] == 3 and counts["respelled"] == 1
+    assert counts["unchanged"] == 1
+    with pytest.raises(ValueError, match="HistList"):
+        canonical_names(rows, {"OTHER": LIST_INT})
 
 
 # --- real files (Borland inputs, never committed) ---------------------------------------
@@ -186,6 +217,16 @@ def test_cli_ambiguous_exits_1(tmp_path):
     assert r.returncode == 1 and "ambiguous" in r.stderr
     assert "[0]" in r.stderr and "[1]" in r.stderr
     assert not (tmp_path / "n.csv").exists()
+
+
+def test_cli_unwritable_output_exits_1_leaves_nothing(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    before = set(tmp_path.iterdir())
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path,
+             "--out", tmp_path / "missing" / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 1 and r.stderr.startswith("tpnames: "), r.stderr
+    assert "Traceback" not in r.stderr
+    assert set(tmp_path.iterdir()) == before  # no ENTRIES.csv, no temp files left
 
 
 def test_cli_synthetic_ok(tmp_path):

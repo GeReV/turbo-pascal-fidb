@@ -20,13 +20,16 @@
 # Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
 #   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
-#   A map public on a System entry address is an error (exit 1).
+#   A map public on a System entry address is an error (exit 1). Names and units are
+#   respelled as the .INT files spell them. Both CSVs are written to temps and renamed,
+#   so a failure (exit 1) leaves no partial NAMES.csv.
 #   Stdout: canonicalisation counts, dropped aliases, then the final line
 #   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>), <e> entries placed, <k>/<m> blocks linked`.
 #
 # Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
 import argparse
 import csv
+import os
 import struct
 import sys
 from pathlib import Path
@@ -64,6 +67,25 @@ def _int_texts(int_dir: Path) -> dict:
     return out
 
 
+def _write_both(out: Path, rows, entries_path: Path, entries) -> None:
+    """Write both CSVs to temp files beside their targets, then rename: a failure (raised)
+    leaves neither a partial file nor a temp behind."""
+    tmps = [out.with_name(f".{out.name}.{os.getpid()}.tmp"),
+            entries_path.with_name(f".{entries_path.name}.{os.getpid()}.tmp")]
+    try:
+        names.write_names(rows, tmps[0])
+        with open(tmps[1], "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["index", "address", "block", "linked_size"])
+            for e in entries:
+                w.writerow([e.index, e.address, e.block, e.linked_size])
+        os.replace(tmps[0], out)
+        os.replace(tmps[1], entries_path)
+    finally:
+        for t in tmps:
+            t.unlink(missing_ok=True)
+
+
 def main(argv):
     ap = _Parser(prog="tpnames", description="Place System in a TP EXE; write names and entries.")
     ap.add_argument("--exe", type=Path, required=True)
@@ -91,26 +113,20 @@ def main(argv):
         int_texts = _int_texts(args.int_dir)
         seg_g = tpnames.ghidra_segment(seg.start)
         placement = tpnames.place_blocks(unit, image[seg.start:seg.start + length])
+        counts = {}
+        map_rows = tpnames.canonical_names(m.rows, int_texts, counts)
+        dropped = []
+        sys_rows = tpnames.system_rows(unit, placement, seg_g, externals, dropped)
+        clash = {r.address for r in map_rows} & {r.address for r in sys_rows}
+        if clash:
+            raise ValueError(f"map publics and placed System entries share addresses "
+                             f"{sorted(clash)}: placement or map is wrong")
+        entries = tpnames.entry_rows(unit, placement, seg_g)
+        _write_both(args.out, map_rows + sys_rows, args.entries, entries)
     except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
         print(f"tpnames: {e}", file=sys.stderr)
         return 1
 
-    counts = {}
-    map_rows = tpnames.canonical_names(m.rows, int_texts, counts)
-    dropped = []
-    sys_rows = tpnames.system_rows(unit, placement, seg_g, externals, dropped)
-    clash = {r.address for r in map_rows} & {r.address for r in sys_rows}
-    if clash:
-        print(f"tpnames: map publics and placed System entries share addresses "
-              f"{sorted(clash)}: placement or map is wrong", file=sys.stderr)
-        return 1
-    entries = tpnames.entry_rows(unit, placement, seg_g)
-    names.write_names(map_rows + sys_rows, args.out)
-    with open(args.entries, "w", newline="") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(["index", "address", "block", "linked_size"])
-        for e in entries:
-            w.writerow([e.index, e.address, e.block, e.linked_size])
     print("canonical names: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print(f"aliases dropped {len(dropped)}"
           + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
