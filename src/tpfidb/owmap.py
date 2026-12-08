@@ -8,9 +8,12 @@ Observed format (wlink 2.0 beta, DOS target; see tests/fixtures/owlib/PROBE.MAP)
     is `SSSS:OOOO[*+]  NAME` and belongs to the most recent Module line. That is how a
     symbol is tied to its object. `*` = unreferenced, `+` = referenced only locally; both
     markers are stripped.
-  * C runtime modules are printed as `Module: <path>/clibl.lib(member)`. Their rows are
-    EXCLUDED (the container is a library, not one of our objects), so a FidDb built from
-    these rows holds only the fixture's own units.
+  * Members of a library print as `Module: <path>/NAME.lib(member)`. Our fixture library is
+    `owlib.lib` (members `lib_a__a_add.c`, ...); the C runtime is `clibl.lib`. Rows from a
+    library whose base name is in `own_libs` (default `("owlib.lib",)`) are kept, and
+    `unit_of` gets the MEMBER name. Rows from any other library are EXCLUDED, so a FidDb
+    built from these rows holds only the fixture's own units. Plain objects
+    (`held.o(held.o)`) are kept, and `unit_of` gets the object base name.
 
 Decoration: for the default Watcom register calling convention, wlink prints the C name
 with one trailing underscore (`a_add_`). `NameRow.name` is the UNDECORATED source name:
@@ -18,13 +21,15 @@ exactly one trailing `_` is removed. Names without a trailing `_` (e.g. data, or
 `__cdecl` names with a leading underscore) are kept as printed. Only the default
 convention is exercised by the fixture; cdecl/pascal decoration is untested.
 
-unit_of: called with the object file's base name as the map prints it (`lib_a.o`) and
-returns the unit. The default is the stem (`lib_a`).
+unit_of: called with the object base name or library member name as the map prints it
+(`held.o`, `lib_a__a_add.c`) and returns the unit. The default drops the extension and
+anything from `__` on (`held`, `lib_a`): the fixture names one-function objects
+`<unit>__<function>`.
 
 Addresses: the map's segment values are relative to the load module (code starts at
 0000). Ghidra's MZ loader places the load module at a base segment; we ASSUME 0x1000
 (the Ghidra default for a DOS MZ image) and emit `load_seg + seg : off`, e.g. map
-`0000:00b9` -> `1000:00b9`. This is UNVERIFIED until the Task 6 Ghidra import; it is a
+`0000:00df` -> `1000:00df`. This is UNVERIFIED until the Task 6 Ghidra import; it is a
 keyword parameter (`load_seg`) so it can be corrected without a signature change.
 """
 import re
@@ -43,7 +48,8 @@ _SYMBOL = re.compile(
 
 
 def _default_unit_of(obj: str) -> str:
-    return obj.rsplit(".", 1)[0] if "." in obj else obj
+    stem = obj.rsplit(".", 1)[0] if "." in obj else obj
+    return stem.split("__", 1)[0]
 
 
 def parse_map(
@@ -51,6 +57,7 @@ def parse_map(
     unit_of: Callable[[str], str] = _default_unit_of,
     *,
     load_seg: int = 0x1000,
+    own_libs: tuple[str, ...] = ("owlib.lib",),
 ) -> list[NameRow]:
     code: list[tuple[int, int, int]] = []  # (seg, start, end) of CODE segments
     rows: list[NameRow] = []
@@ -59,11 +66,12 @@ def parse_map(
     for line in map_text.splitlines():
         m = _MODULE.match(line)
         if m:
-            path = m.group("path")
+            path = m.group("path").replace("\\", "/").rsplit("/", 1)[-1]
             if path.lower().endswith((".lib", ".a")):
-                module = None  # library member (C runtime): excluded
+                # library member: ours (named in own_libs) -> unit from member; else excluded
+                module = m.group("member") if path.lower() in own_libs else None
             else:
-                module = (path or m.group("member")).replace("\\", "/").rsplit("/", 1)[-1]
+                module = path or m.group("member")
             continue
         m = _SYMBOL.match(line)
         if m and module is not None:

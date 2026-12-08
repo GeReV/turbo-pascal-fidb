@@ -11,7 +11,7 @@ ADDR = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
 
 
 def _rows(name):
-    return parse_map((FIX / name).read_text(), unit_of=lambda obj: obj.split(".")[0])
+    return parse_map((FIX / name).read_text(), unit_of=lambda obj: obj.split("__")[0].split(".")[0])
 
 
 def test_parse_probe_map():
@@ -28,25 +28,38 @@ def test_parse_probe_map():
     assert "a_add_" not in by_name
     assert not any(r.name.startswith("__") for r in rows)
     assert {r.unit for r in rows} == {"probe", "lib_a", "lib_b"}
-    # map says lib_a_TEXT starts at 0000:00b9; default load segment is 0x1000
-    assert by_name["a_add"].address == "1000:00b9"
+    # map says lib_a__a_add_TEXT starts at 0000:00df; default load segment is 0x1000
+    assert by_name["a_add"].address == "1000:00df"
 
 
 def test_load_seg_is_a_parameter():
     text = (FIX / "PROBE.MAP").read_text()
     rows = parse_map(text, unit_of=lambda o: o.split(".")[0], load_seg=0x2000)
-    assert {r.name: r for r in rows}["a_add"].address == "2000:00b9"
+    assert {r.name: r for r in rows}["a_add"].address == "2000:00df"
 
 
 def test_parse_held_map_has_own_functions():
-    names = {r.name: r for r in _rows("HELD.MAP")}
+    rows = _rows("HELD.MAP")
+    names = {r.name: r for r in rows}
     for n in ("held_scale", "held_total", "held_twice"):
         assert names[n].unit == "held"
-    assert LIB_A | LIB_B <= set(names)
+    lib = {r.name for r in rows if r.unit in ("lib_a", "lib_b")}
+    assert lib == {"a_add", "a_neg", "a_sum", "a_fill", "a_classify", "b_inc", "b_sq", "b_max"}
+    assert len([r for r in rows if r.unit in ("lib_a", "lib_b")]) == 8
+    for n in ("a_mix", "b_hash", "b_pick", "b_run"):
+        assert n not in names
+
+
+def test_default_unit_of_and_own_libs():
+    rows = parse_map((FIX / "PROBE.MAP").read_text())
+    assert {r.unit for r in rows} == {"probe", "lib_a", "lib_b"}
+    # naming no own library excludes the fixture library too
+    rows = parse_map((FIX / "PROBE.MAP").read_text(), own_libs=())
+    assert {r.unit for r in rows} == {"probe"}
 
 
 def test_qualified_name():
-    row = NameRow("1000:00b9", "a_add", "lib_a", "owmap")
+    row = NameRow("1000:00df", "a_add", "lib_a", "owmap")
     assert qualified(row) == "lib_a.a_add"
 
 
