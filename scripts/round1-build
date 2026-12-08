@@ -40,7 +40,9 @@
 #              WORK/hashes/SLUG-PROBE.csv; scripts/fidcollisions over all of them ->
 #              WORK/exclude.tsv and WORK/collisions.csv (spec §11 tuning: a name stays out
 #              when its full hash occurs in another version's probe under another name or none;
-#              --init-blocks: every unit @init block stays out too).
+#              --init-blocks: every unit @init block stays out too; --unnamed-twins: a name
+#              stays out when a probe of its own version has its full hash on an unnamed
+#              function).
 #   5 build    scripts/fidbuild --root / --exclude WORK/exclude.tsv -> --db. Skipped with
 #              --rescore (the db must exist).
 #   6 match    scripts/fidmatch per held-out program (no seeds, no names; MzLastPage only) ->
@@ -266,7 +268,7 @@ for s in "${SLUGS[@]}"; do
     mv -f "$out.tmp" "$out"
   done
 done
-"$root/scripts/fidcollisions" --init-blocks --out "$work/exclude.tsv" --report "$work/collisions.csv" \
+"$root/scripts/fidcollisions" --init-blocks --unnamed-twins --out "$work/exclude.tsv" --report "$work/collisions.csv" \
   "${hashargs[@]}" > "$work/collisions.txt" || fail "fidcollisions"
 say "$(tail -1 "$work/collisions.txt")"
 

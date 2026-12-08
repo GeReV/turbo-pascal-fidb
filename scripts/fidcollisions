@@ -8,12 +8,14 @@
 # Why it exists: FID cannot tell apart functions with one full hash. Round 1 measured wrong
 # names from code shared across versions under other names (TV 1.0 FreeBufMem = TV 2.0
 # DisposeCache), or under no name (6.0 DoneMemory = an unnamed 7.x routine), and from the
-# units' @init blocks. Rule and reasons: src/tpfidb/collisions.py.
+# units' @init blocks, and from a name sharing its hash with an unnamed function of its own
+# version (7.x InOutProc and FlushProc). Rules and reasons: src/tpfidb/collisions.py.
 #
 # Usage:
 #   scripts/fidcollisions --out exclude.tsv --report collisions.csv \
 #       "Turbo Pascal/6.0 (10-23-1990)/real-mode=local/r1/lib/60-1990/OVERLAP/hashes.csv" ...
 #   scripts/fidcollisions --init-blocks --out ... --report ... LIBRARY=CSV ...   # + rule 2
+#   scripts/fidcollisions --init-blocks --unnamed-twins ...                         # + rule 3
 #   scripts/fidcollisions --help
 #
 #   Each LIBRARY=CSV is one library program's ExportFidHashes.java output; give every program
@@ -21,7 +23,10 @@
 #   tab-separated); --report (overwritten) lists each exclusion with the colliding names
 #   (names compare case-insensitively). --init-blocks also excludes every unit
 #   `@init` block (rule 2 in collisions.py: their skeletons coincide across units).
-# Stdout: one line per exclusion, then `COLLISIONS <n> excluded (<version> <k>, ...)`.
+#   --unnamed-twins also excludes a name whose hash an unnamed function in a probe of the
+#   same library has (rule 3). The report's `rules` column lists the rules that hit a row.
+# Stdout: one line per exclusion (with its rules), then
+#   `COLLISIONS <n> excluded (<version> <k>, ...)`.
 #
 # Exit codes: 0 written (also when nothing is excluded); 2 usage error or unreadable input.
 import argparse
@@ -46,6 +51,7 @@ def main() -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--report", required=True, type=Path)
     ap.add_argument("--init-blocks", action="store_true")
+    ap.add_argument("--unnamed-twins", action="store_true")
     ap.add_argument("hashes", nargs="+", metavar="LIBRARY=CSV")
     a = ap.parse_args()
     pairs = []
@@ -55,14 +61,16 @@ def main() -> int:
             ap.error(f"expected family/version/variant=CSV, got {x!r}")
         pairs.append((lib, Path(path)))
     try:
-        excl = collisions.exclusions(collisions.library_dirs(pairs), a.init_blocks)
+        excl = collisions.exclusions(collisions.library_dirs(pairs), a.init_blocks,
+                                     a.unnamed_twins)
         collisions.write_exclude(excl, a.out)
         collisions.write_report(excl, a.report)
     except (OSError, ValueError) as e:
         print(f"fidcollisions: {e}", file=sys.stderr)
         return 2
     for e in excl:
-        print(f"exclude {e.library}: {e.name} {e.full_hash} (also {'; '.join(e.others)})")
+        print(f"exclude {e.library}: {e.name} {e.full_hash} "
+              f"rule {','.join(map(str, e.rules))} (also {'; '.join(e.others)})")
     per = Counter(e.library.split("/")[1] for e in excl)
     print(f"COLLISIONS {len(excl)} excluded ("
           + ", ".join(f"{v} {n}" for v, n in sorted(per.items())) + ")")

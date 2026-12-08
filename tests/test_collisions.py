@@ -85,7 +85,7 @@ def test_fidcollisions_cli(tmp_path):
     assert out.read_text().splitlines() == [f"{V6}\tMemory.FreeBufMem\tbb",
                                             f"{V7}\tMemory.DisposeCache\tbb"]
     assert r.stdout.splitlines()[-1] == "COLLISIONS 2 excluded (6.0 (10-23-1990) 1, 7.0 (1992) 1)"
-    assert rep.read_text().splitlines()[0] == "library,name,full_hash,programs,others"
+    assert rep.read_text().splitlines()[0] == "library,name,full_hash,programs,others,rules"
 
 
 def test_names_compare_case_insensitively():
@@ -135,6 +135,67 @@ def test_sibling_missing_in_another_version_is_excluded():
 
 
 def test_named_somewhere_in_another_version_keeps_it_even_beside_an_unnamed_copy():
+    """Rule 1 alone: V7 names the hash A.X too, so V6's A.X is kept. With rule 3, V7's own
+    A.X goes (V7 has the hash unnamed); V6 has no unnamed twin of its own and keeps it."""
     libs = {V6: [_r("A.X", "aa")],
             V7: [_r("A.X", "aa"), _r("FUN_1", "aa", source="DEFAULT", addr="1000:0100")]}
     assert exclusions(libs) == []
+    got = exclusions(libs, unnamed_twins=True)
+    assert [(e.library, e.name, e.rules) for e in got] == [(V7, "A.X", (3,))]
+
+
+# --- rule 3: an unnamed twin in the same library ------------------------------------------
+
+def test_unnamed_twin_in_the_same_library_excludes_the_name():
+    """7.x System.InOutProc has the full hash of the unnamed FlushProc 14 bytes after it."""
+    libs = {V7: [_r("System.InOutProc", "a5", prog="PROBETXT", addr="1096:0619"),
+                 _r("FUN_1096_0627", "a5", source="DEFAULT", prog="PROBETXT", addr="1096:0627")]}
+    assert exclusions(libs) == []   # rules 1-2 do not see it
+    got = exclusions(libs, unnamed_twins=True)
+    assert [(e.library, e.name, e.full_hash, e.others, e.programs, e.rules) for e in got] == [
+        (V7, "System.InOutProc", "a5", ("(unnamed twin in the same library)",), ("PROBETXT",),
+         (3,))]
+
+
+def test_unnamed_twin_in_another_probe_of_the_same_library_excludes():
+    libs = {V7: [_r("System.InOutProc", "a5", prog="P1"),
+                 _r("FUN_1", "a5", source="ANALYSIS", prog="P2")]}
+    assert [e.name for e in exclusions(libs, unnamed_twins=True)] == ["System.InOutProc"]
+
+
+def test_named_sibling_with_the_same_hash_is_not_rule_3():
+    libs = {V7: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa", addr="1000:0010")]}
+    assert exclusions(libs, unnamed_twins=True) == []
+
+
+def test_rule_3_does_not_reach_other_libraries_unnamed_code_beyond_rule_1():
+    """An unnamed copy in ANOTHER library is rule 1's business (it excludes there unless
+    that library also names the hash N)."""
+    libs = {V6: [_r("A.X", "aa")], V7: [_r("FUN_1", "aa", source="DEFAULT")]}
+    got = exclusions(libs, unnamed_twins=True)
+    assert [(e.library, e.name, e.rules) for e in got] == [(V6, "A.X", (1,))]
+
+
+def test_rules_accumulate_on_one_exclusion():
+    libs = {V6: [_r("Crt.@init", "ee"), _r("FUN_1", "ee", source="DEFAULT", addr="1000:0010")]}
+    got = exclusions(libs, init_blocks=True, unnamed_twins=True)
+    assert [(e.name, e.rules) for e in got] == [("Crt.@init", (2, 3))]
+    assert got[0].others == ("(unit initialization block)", "(unnamed twin in the same library)")
+
+
+def test_fidcollisions_cli_unnamed_twins(tmp_path):
+    a = tmp_path / "a.csv"
+    a.write_text("address,name,source,code_units,full_hash\n"
+                 "1096:0619,System.InOutProc,IMPORTED,6,a5\n1096:0627,FUN_1096_0627,DEFAULT,6,a5\n")
+    out, rep = tmp_path / "x.tsv", tmp_path / "x.csv"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "fidcollisions"
+    r = subprocess.run([str(script), "--out", str(out), "--report", str(rep), f"{V7}={a}"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == ""
+    r = subprocess.run([str(script), "--unnamed-twins", "--out", str(out), "--report", str(rep),
+                        f"{V7}={a}"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == f"{V7}\tSystem.InOutProc\ta5\n"
+    assert " rule 3 " in r.stdout.splitlines()[0]
+    assert rep.read_text().splitlines()[1].endswith(",3")

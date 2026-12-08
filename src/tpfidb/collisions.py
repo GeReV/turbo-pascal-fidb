@@ -14,7 +14,8 @@ other names, or none: an unnamed function placed in that probe, source not IMPOR
 versions (Graph.GetMaxX/GetMaxY) are kept: FID separates them by parent/child relations, and
 round 1 measured that excluding them removed no wrong row and cost correct ones.
 Only that hash is excluded; other bodies of N in L (another hash) stay. Collisions inside
-one library are not this rule (FID's own duplicate handling covers those). Functions without
+one library are not rule 1 (between named functions FID's own duplicate handling covers
+them; an unnamed twin is rule 3). Functions without
 a hash (under 4 code units) take no part. Names compare case-insensitively (Pascal
 identifiers: 6.0 spells COLORSEL.REGISTERCOLORSEL where 7.0 has ColorSel.RegisterColorSel).
 
@@ -23,6 +24,15 @@ The cross-version rule cannot see the measured case: a 6.0 held-out program's Do
 Crt.@init's full hash, but no probe links Dos' @init, so the colliding code is in no probe.
 Unit init blocks are short, constant-driven sequences, so their skeletons coincide across
 units; rule 2 gives up their (correct) matches to stop the wrong ones.
+
+Rule 3 (`unnamed_twins=True`): a name N with full hash H in library L is excluded when some
+probe of the SAME library L also holds H on an unnamed function (one that ExportFidHashes
+lists, i.e. a function start, whose source is not IMPORTED). The measured case: 7.x
+System.InOutProc (14 bytes) has the full hash of the unnamed FlushProc 14 bytes after it in
+every 7.x probe; on a target FID could put InOutProc's name on FlushProc. Named siblings
+with one hash inside a library are not touched (they have names; FID's own duplicate
+handling and parent/child relations separate them). Rule 3 is independent of rules 1 and 2;
+an exclusion lists every rule that hit it (`rules`).
 """
 import csv
 from dataclasses import dataclass
@@ -32,6 +42,7 @@ HASH_HEADER = ["address", "name", "source", "code_units", "full_hash"]
 NAMED = "IMPORTED"
 UNNAMED = "(unnamed)"
 INIT = "(unit initialization block)"
+TWIN = "(unnamed twin in the same library)"
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ class Exclusion:
     full_hash: str
     others: tuple[str, ...]          # "<other library>: <name or (unnamed)>", sorted
     programs: tuple[str, ...] = ()   # programs of `library` where the name has this hash
+    rules: tuple[int, ...] = ()      # the rules (1, 2, 3) that exclude it
 
 
 def read_hashes(path, program: str) -> list[HashRow]:
@@ -61,32 +73,40 @@ def read_hashes(path, program: str) -> list[HashRow]:
         return [HashRow(program, a, n, s, h) for a, n, s, _cu, h in r]
 
 
-def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False) -> list[Exclusion]:
+def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False,
+               unnamed_twins: bool = False) -> list[Exclusion]:
     by_hash: dict[str, dict[str, dict[str, str]]] = {}  # hash -> library -> UPPER -> spelling
     for lib, rows in libs.items():
         for r in rows:
             if r.full_hash:
                 key = r.name.upper() if r.source == NAMED else ""
                 by_hash.setdefault(r.full_hash, {}).setdefault(lib, {}).setdefault(key, r.name)
-    found: dict[tuple[str, str, str], tuple[set[str], set[str]]] = {}
+    found: dict[tuple[str, str, str], tuple[set[str], set[str], set[int]]] = {}
     for lib in sorted(libs):
         for r in libs[lib]:
             if not r.full_hash or r.source != NAMED:
                 continue
-            others = set()
+            others: set[str] = set()
+            rules: set[int] = set()
             if init_blocks and r.name.endswith(".@init"):
                 others.add(INIT)
+                rules.add(2)
             else:
                 for m, names in by_hash[r.full_hash].items():
                     if m == lib or r.name.upper() in names:
                         continue
                     others |= {f"{m}: {n if k else UNNAMED}" for k, n in names.items()}
+                    rules.add(1)
+            if unnamed_twins and "" in by_hash[r.full_hash][lib]:
+                others.add(TWIN)
+                rules.add(3)
             if others:
-                o, progs = found.setdefault((lib, r.name, r.full_hash), (set(), set()))
+                o, progs, rs = found.setdefault((lib, r.name, r.full_hash), (set(), set(), set()))
                 o |= others
                 progs.add(r.program)
-    return [Exclusion(lib, name, h, tuple(sorted(o)), tuple(sorted(p)))
-            for (lib, name, h), (o, p) in sorted(found.items())]
+                rs |= rules
+    return [Exclusion(lib, name, h, tuple(sorted(o)), tuple(sorted(p)), tuple(sorted(rs)))
+            for (lib, name, h), (o, p, rs) in sorted(found.items())]
 
 
 def write_exclude(excl: list[Exclusion], path) -> None:
@@ -99,9 +119,10 @@ def write_exclude(excl: list[Exclusion], path) -> None:
 def write_report(excl: list[Exclusion], path) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["library", "name", "full_hash", "programs", "others"])
+        w.writerow(["library", "name", "full_hash", "programs", "others", "rules"])
         for e in excl:
-            w.writerow([e.library, e.name, e.full_hash, ";".join(e.programs), ";".join(e.others)])
+            w.writerow([e.library, e.name, e.full_hash, ";".join(e.programs), ";".join(e.others),
+                        ";".join(map(str, e.rules))])
 
 
 def library_dirs(pairs: list[tuple[str, Path]]) -> dict[str, list[HashRow]]:
