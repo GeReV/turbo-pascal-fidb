@@ -21,7 +21,12 @@
 //     claim wins; renaming the second to something invented would make the name lie.
 //   Other skips: unparsable address; no code at the address and it will not disassemble.
 //
-// Exit contract: headless Ghidra exits 0 even when a script throws, so on success this
+// On ANY exception (e.g. a bad CSV header, or a broken count bracket) the script prints
+// "APPLYNAMES FAILED: ..." and sets HeadlessContinuationOption.ABORT_AND_DELETE so headless
+// discards the half-named import (needs -okToDelete). It does NOT rethrow: headless would
+// ignore the option of a script that threw and save the program anyway.
+//
+// Exit contract: headless Ghidra exits 0 even when a script fails, so on success this
 // prints the sentinel line "APPLYNAMES OK applied=N created=N skipped=N"; callers must
 // check for it (scripts/fidimport does).
 //@category TpFidb
@@ -30,7 +35,7 @@ import java.io.*;
 import java.util.*;
 
 import ghidra.app.cmd.function.CreateFunctionCmd;
-import ghidra.app.script.GhidraScript;
+import ghidra.app.util.headless.HeadlessScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.listing.Function;
@@ -39,10 +44,26 @@ import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.Symbol;
 
-public class ApplyNames extends GhidraScript {
+public class ApplyNames extends HeadlessScript {
 
 	@Override
 	public void run() throws Exception {
+		try {
+			apply();
+		}
+		catch (Exception e) {
+			// Headless saves the program even when a script throws, and ignores the
+			// continuation option of a script that threw. So do NOT rethrow: report the
+			// failure, ask headless to discard the import (needs -okToDelete, which
+			// fidimport passes), and finish normally. fidimport treats the missing
+			// "APPLYNAMES OK" sentinel as failure.
+			println("APPLYNAMES FAILED: " + e);
+			e.printStackTrace();
+			setHeadlessContinuationOption(HeadlessContinuationOption.ABORT_AND_DELETE);
+		}
+	}
+
+	private void apply() throws Exception {
 		String[] args = getScriptArgs();
 		if (args.length != 2) {
 			throw new IllegalArgumentException("usage: ApplyNames.java NAMES.csv LEDGER.csv");

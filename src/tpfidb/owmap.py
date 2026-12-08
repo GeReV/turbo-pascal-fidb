@@ -31,8 +31,9 @@ Addresses: the map's segment values are relative to the load module (code starts
 `load_seg + seg : off`, e.g. map `0000:00df` -> `1000:00df`. MEASURED in Task 6 on
 PROBE.EXE: Ghidra's entry point is 1000:036e and the map's is 0000:036e (offset exactly
 0x1000); `main_` (map 0000:0000) is a Ghidra function at 1000:0000, and `a_add_`
-(0000:00df, 3 bytes) at 1000:00df. All 13 owmap rows land on Ghidra function entries
-(see tests/test_fidimport.py). `load_seg` stays a keyword parameter for other images.
+(0000:00df, 3 bytes) at 1000:00df. All 13 owmap rows land on functions that auto-analysis
+already found: test_apply_probe_names asserts created == 0 for every ledger row (a wrong
+load_seg would make ApplyNames create functions at wrong addresses and fail it). `load_seg` stays a keyword parameter for other images.
 Note the map's symbol address is authoritative, not the Segments table: `a_classify_` is
 listed at segment start 0107 but its symbol (and Ghidra's function) is at 011b.
 """

@@ -10,15 +10,25 @@
 #
 # Usage:
 #   scripts/fidimport --project DIR/NAME --folder "Lib/Ver/Variant" --exe EXE \
-#                     --names names.csv --ledger ledger.csv
+#                     --names names.csv --ledger ledger.csv [--no-analysis]
 #   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidimport ...     # alternative Ghidra install
 #   scripts/fidimport --help
 #
 #   DIR must exist; NAME is the project name; --folder is the project folder the program
-#   is imported into. Re-running overwrites the program (and appends to the ledger).
+#   is imported into. --no-analysis skips auto-analysis (every named function is then
+#   created by ApplyNames instead of found by analysis). The ledger is appended to.
 #
-# Exit codes: 0 imported and names applied; 1 Ghidra/script failure (log tail on stderr);
-#             2 usage error or a missing input.
+# Failure contract: a failed run leaves nothing behind. Headless Ghidra saves even when
+# a post-script throws, so on failure fidimport (a) deletes the whole project if THIS run
+# created it, otherwise relies on ApplyNames' ABORT_AND_DELETE (-okToDelete) to drop the
+# imported program and verifies it is gone, and (b) truncates the ledger back to its
+# pre-run length (removing it if it did not exist). The log file is kept; its path is
+# printed. fidimport REFUSES (exit 2, nothing touched) if the program already exists in
+# the target project.
+#
+# Exit codes: 0 imported and names applied; 1 Ghidra/script failure (rolled back as above,
+#             log path and tail on stderr); 2 usage error, missing input, or the program
+#             already exists in the project.
 set -uo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,10 +36,11 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "fidimport: $*" >&2; exit 2; }
 
-project="" folder="" exe="" names="" ledger=""
+project="" folder="" exe="" names="" ledger="" noanalysis=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --no-analysis) noanalysis="-noanalysis"; shift ;;
     --project|--folder|--exe|--names|--ledger)
       [ "$#" -ge 2 ] || die "$1 needs a value"
       case "$1" in
@@ -55,17 +66,39 @@ exe="$(abs "$exe")"; names="$(abs "$names")"
 ledger="$(abs "$ledger")"
 projdir="$(cd "$projdir" && pwd)"
 
+prog="$(basename "$exe")"
+proj_existed=0
+if [ -f "$projdir/$projname.gpr" ]; then
+  proj_existed=1
+  if grep -aq ":$prog:" "$projdir/$projname.rep/idata/~index.dat" 2>/dev/null; then
+    die "$prog already exists in project $projdir/$projname; refusing (nothing changed)"
+  fi
+fi
+ledger_size=-1
+[ -f "$ledger" ] && ledger_size="$(stat -c %s "$ledger")"
+
 log="$(mktemp "${TMPDIR:-/tmp}/fidimport.XXXXXX")"
-echo "fidimport: importing $(basename "$exe") into $projdir/$projname:/${folder#/} (log $log)" >&2
+echo "fidimport: importing $prog into $projdir/$projname:/${folder#/} (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname/${folder#/}" \
-  -import "$exe" -processor "x86:LE:16:Real Mode" -overwrite \
+  -import "$exe" -processor "x86:LE:16:Real Mode" $noanalysis -okToDelete \
   -scriptPath "$SELF/ghidra_scripts" \
   -postScript ApplyNames.java "$names" "$ledger" > "$log" 2>&1
 rc=$?
 
 if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || ! grep -q "APPLYNAMES OK" "$log"; then
-  echo "fidimport: FAILED (exit $rc); last lines of $log:" >&2
+  echo "fidimport: FAILED (exit $rc); log kept at $log; last lines:" >&2
   tail -25 "$log" >&2
+  # roll back: the project if we created it, else verify the program was dropped
+  if [ "$proj_existed" -eq 0 ]; then
+    rm -rf "$projdir/$projname.rep" "$projdir/$projname.gpr" "$projdir/$projname.lock" "$projdir/$projname.lock~"
+  elif grep -aq ":$prog:" "$projdir/$projname.rep/idata/~index.dat" 2>/dev/null; then
+    echo "fidimport: WARNING: $prog is still in the project after rollback" >&2
+  fi
+  if [ "$ledger_size" -lt 0 ]; then
+    rm -f "$ledger"
+  else
+    truncate -s "$ledger_size" "$ledger"
+  fi
   exit 1
 fi
 grep -o "APPLYNAMES OK.*" "$log" | tail -1 >&2

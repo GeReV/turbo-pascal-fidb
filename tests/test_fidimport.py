@@ -25,22 +25,22 @@ def _owmap_csv(dest: Path) -> Path:
     return dest
 
 
-def _import(tmp_path, names_csv, name="proj"):
+def _import(tmp_path, names_csv, name="proj", exe="PROBE.EXE", extra=(), ledger=None):
     proj = tmp_path / "ghproj"
     proj.mkdir(exist_ok=True)
-    ledger = tmp_path / f"{name}-ledger.csv"
+    ledger = ledger or tmp_path / f"{name}-ledger.csv"
     r = subprocess.run(
         [str(FIDIMPORT), "--project", f"{proj}/{name}", "--folder", "Lib/Ver/Variant",
-         "--exe", str(FIX / "PROBE.EXE"), "--names", str(names_csv), "--ledger", str(ledger)],
+         "--exe", str(FIX / exe), "--names", str(names_csv), "--ledger", str(ledger), *extra],
         capture_output=True, text=True, timeout=900,
     )
     return r, ledger, proj
 
 
-def _export(tmp_path, proj, name="proj"):
+def _export(tmp_path, proj, name="proj", prog="PROBE.EXE"):
     out = tmp_path / f"{name}-funcs.csv"
     r = subprocess.run(
-        [str(HEADLESS), str(proj), f"{name}/Lib/Ver/Variant", "-process", "PROBE.EXE", "-noanalysis", "-readOnly",
+        [str(HEADLESS), str(proj), f"{name}/Lib/Ver/Variant", "-process", prog, "-noanalysis", "-readOnly",
          "-scriptPath", str(SCRIPTS), "-postScript", "ExportFunctions.java", str(out)],
         capture_output=True, text=True, timeout=900,
     )
@@ -65,6 +65,9 @@ def test_apply_probe_names(tmp_path):
     with open(ledger, newline="") as f:
         led = list(csv.DictReader(f))
     assert len(led) == len(rows)
+    # Every PROBE row must land on a function auto-analysis already found: created == 0.
+    # With a wrong load segment ApplyNames would CREATE functions at the wrong addresses.
+    assert all(row["created"] == "0" for row in led), led
     assert list(led[0])[:4] == ["address", "old_name", "new_name", "created"]
 
 
@@ -93,3 +96,56 @@ def test_apply_conflicts(tmp_path):
     assert funcs[by["a_add"].address]["name"] == "lib_a.a_add"
     assert "1000:00c0" not in funcs  # no function was carved out of a_fill
     assert funcs[dup.address]["name"] != "lib_a.a_add"  # left alone
+
+
+def test_apply_probe_names_no_analysis(tmp_path):
+    """Without analysis every row takes the create path; the count bracket must balance."""
+    names = _owmap_csv(tmp_path / "names.csv")
+    rows = read_names(names)
+    r, ledger, proj = _import(tmp_path, names, extra=["--no-analysis"])
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    with open(ledger, newline="") as f:
+        led = list(csv.DictReader(f))
+    assert len(led) == len(rows)
+    assert all(row["created"] == "1" for row in led), led
+    funcs = {f["address"]: f for f in _export(tmp_path, proj)}
+    for row in rows:
+        assert funcs[row.address]["name"] == qualified(row)
+        assert funcs[row.address]["source"] == "IMPORTED"
+
+
+def _program_names(proj, name="proj"):
+    idx = proj / f"{name}.rep" / "idata" / "~index.dat"
+    return idx.read_text(errors="replace") if idx.exists() else ""
+
+
+def test_failed_apply_rolls_back_new_project(tmp_path):
+    bad = tmp_path / "bad.csv"
+    bad.write_text("not,the,right,header\n1000:0000,x,u,t\n")
+    ledger = tmp_path / "led.csv"
+    r, ledger, proj = _import(tmp_path, bad, ledger=ledger)
+    assert r.returncode == 1, r.stdout[-2000:] + r.stderr[-2000:]
+    assert "log kept at" in r.stderr
+    assert list(proj.iterdir()) == []  # project created by this run is gone
+    assert not ledger.exists()
+
+
+def test_failed_apply_rolls_back_program_in_existing_project(tmp_path):
+    good = _owmap_csv(tmp_path / "names.csv")
+    r, ledger, proj = _import(tmp_path, good)
+    assert r.returncode == 0, r.stderr[-2000:]
+    before = ledger.read_text()
+    assert "PROBE.EXE" in _program_names(proj)
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("not,the,right,header\n")
+    r2, _, _ = _import(tmp_path, bad, exe="HELD.EXE", ledger=ledger)
+    assert r2.returncode == 1, r2.stdout[-2000:] + r2.stderr[-2000:]
+    idx = _program_names(proj)
+    assert "HELD.EXE" not in idx and "PROBE.EXE" in idx
+    assert ledger.read_text() == before
+
+    # an existing program is refused up front, exit 2, nothing touched
+    r3, _, _ = _import(tmp_path, good, ledger=ledger)
+    assert r3.returncode == 2
+    assert ledger.read_text() == before
