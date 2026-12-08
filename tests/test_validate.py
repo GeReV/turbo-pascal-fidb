@@ -253,3 +253,58 @@ def test_fidvalidate_cli_duplicate_truth_is_exit_2(tmp_path):
         capture_output=True, text=True,
     )
     assert r.returncode == 2 and "two truth rows" in r.stderr
+
+
+# --- per-row outcomes ----------------------------------------------------------------------
+
+from tpfidb.validate import Outcome, outcomes, read_outcomes, summarize, write_outcomes  # noqa: E402
+
+
+def test_outcomes_one_row_per_truth_and_per_off_truth_match():
+    t = truth(4)
+    fp = MatchRow("1000:0400", "lib_a.f0", (LIB,), ())
+    m = [hit(t[0]), hit(t[1], name="lib_a.f9"), hit(t[2], libs=(OTHER,)), fp]
+    sz = sizes_for(t) | {t[3].address: 8, fp.address: 40}
+    rows = outcomes(t, m, sz, LIB)
+    assert [(o.address, o.outcome, o.small) for o in rows] == [
+        ("1000:0000", "correct", False), ("1000:0020", "wrong", False),
+        ("1000:0040", "wrong", False), ("1000:0060", "missed", True),
+        ("1000:0400", "false_positive", False)]
+    assert rows[1] == Outcome("1000:0020", "lib_a.f1", "map", 32, False, "lib_a.f9", (LIB,),
+                              "wrong")
+    assert rows[4].truth_name == "" and rows[4].source == ""
+
+
+def test_summarize_equals_score_and_pools_programs():
+    t = truth()
+    m = [hit(r) for r in t[:8]] + [hit(t[8], name="lib_a.x")]
+    s = score(t, m, sizes_for(t), LIB)
+    o = outcomes(t, m, sizes_for(t), LIB)
+    assert summarize(o) == s
+    pooled = summarize(o + o)
+    assert (pooled.correct, pooled.wrong, pooled.missed) == (16, 2, 2)
+    assert pooled.recall == s.recall
+
+
+def test_outcomes_round_trip(tmp_path):
+    t = truth(3)
+    o = outcomes(t, [hit(t[0], libs=(LIB, OTHER))], {t[0].address: 20}, LIB)
+    write_outcomes(o, tmp_path / "d.csv")
+    assert read_outcomes(tmp_path / "d.csv") == o
+
+
+def test_fidvalidate_cli_detail_writes_outcomes(tmp_path):
+    import subprocess
+    from pathlib import Path
+    from tpfidb.names import write_names
+    t = truth(2)
+    tp, m, f, d = (tmp_path / x for x in ("t.csv", "m.csv", "f.csv", "d.csv"))
+    write_names(t + [NameRow("1000:0400", "main", "PROG", "tpmap")], tp)
+    write_matches([hit(t[0])], m)
+    f.write_text("address,name,source,body_size\n1000:0000,a,x,32\n1000:0020,b,x,32\n")
+    r = subprocess.run(
+        [str(Path(__file__).resolve().parent.parent / "scripts" / "fidvalidate"), "--truth", str(tp),
+         "--matches", str(m), "--functions", str(f), "--library", LIB, "--units", "lib_a",
+         "--detail", str(d)], capture_output=True, text=True)
+    assert r.returncode == 1, r.stderr  # recall 0.5: a measurement, not a usage error
+    assert [o.outcome for o in read_outcomes(d)] == ["correct", "missed"]

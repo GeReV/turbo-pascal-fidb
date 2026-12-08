@@ -12,7 +12,7 @@
 #
 # Usage:
 #   scripts/fidvalidate --truth names.csv --matches matches.csv --functions funcs.csv \
-#                       --library OWFixture/1.0/default --units lib_a,lib_b
+#                       --library OWFixture/1.0/default --units lib_a,lib_b [--detail out.csv]
 #   scripts/fidvalidate --help
 #
 #   --truth      names CSV (address,name,unit,source), e.g. `scripts/owmap HELD.MAP`
@@ -24,6 +24,10 @@
 #                Truth rows of other units (the held-out program's own code) are not truth:
 #                a match there is a false_positive. Deliberately explicit: there is no
 #                fidb here to infer the library's units from.
+#   --detail     also write the per-row outcomes (validate.OUTCOME_HEADER: address,truth_name,
+#                source,size,small,matched_name,libraries,outcome), one row per truth row and
+#                per off-truth match, so several programs can be pooled (validate.summarize)
+#                and wrong names traced back to their truth source (6.0: the tier).
 #
 # Definitions (see src/tpfidb/validate.py): correct / wrong / missed over the truth rows,
 # false_positive for matches off the truth rows, small (< 16 byte) functions kept apart.
@@ -55,6 +59,7 @@ def main() -> int:
     p.add_argument("--functions", required=True)
     p.add_argument("--library", required=True)
     p.add_argument("--units", required=True, help="comma-separated library units that are truth")
+    p.add_argument("--detail", help="write per-row outcomes CSV here")
     a = p.parse_args()
     units = {u for u in a.units.split(",") if u}
     if not units:
@@ -71,8 +76,11 @@ def main() -> int:
         print(f"fidvalidate: no truth rows for units {sorted(units)}", file=sys.stderr)
         return 2
     try:
-        s = validate.score(truth, matches, sizes, a.library)
-    except ValueError as e:
+        rows_out = validate.outcomes(truth, matches, sizes, a.library)
+        s = validate.summarize(rows_out)
+        if a.detail:
+            validate.write_outcomes(rows_out, a.detail)
+    except (OSError, ValueError) as e:
         print(f"fidvalidate: {e}", file=sys.stderr)
         return 2
     print(f"truth rows: {len(truth)} (units {','.join(sorted(units))}); match rows: {len(matches)}")
