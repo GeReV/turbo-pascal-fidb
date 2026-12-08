@@ -23,12 +23,21 @@
 # created it, otherwise relies on ApplyNames' ABORT_AND_DELETE (-okToDelete) to drop the
 # imported program and verifies it is gone, and (b) truncates the ledger back to its
 # pre-run length (removing it if it did not exist). The log file is kept; its path is
-# printed. fidimport REFUSES (exit 2, nothing touched) if the program already exists in
-# the target project.
+# printed. fidimport REFUSES (exit 3, nothing touched) if the program already exists in
+# the target FOLDER of the project: the check is folder-scoped (it parses the project's
+# idata/~index.dat, tracks the current folder line, and compares the exact folder path and
+# program name as fixed strings), so PROBE.EXE under a second version folder is allowed.
+#
+# Concurrency: the whole run (existence check, import, rollback) holds an exclusive
+# flock on DIR/.NAME.fidimport.lock (beside the project, never inside .rep; it is left in
+# place), so the rollback's project deletion and ledger truncation cannot hit another
+# fidimport's work; a second fidimport on the same project waits (up to 1 hour, then exit 1).
+# That protects fidimport against itself only: ALL Ghidra steps (fidimport, fidbuild,
+# fidmatch) share local/ghidra-home and must be run SERIALLY, never in parallel.
 #
 # Exit codes: 0 imported and names applied; 1 Ghidra/script failure (rolled back as above,
-#             log path and tail on stderr); 2 usage error, missing input, or the program
-#             already exists in the project.
+#             log path and tail on stderr) or the lock could not be taken; 2 usage error or
+#             missing input; 3 output already exists (the program is already in that folder).
 set -uo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -67,11 +76,37 @@ ledger="$(abs "$ledger")"
 projdir="$(cd "$projdir" && pwd)"
 
 prog="$(basename "$exe")"
+fpath="/${folder#/}"; fpath="${fpath%/}"
+
+# One fidimport at a time per project: the rollback below deletes the project / truncates
+# the ledger, which must never hit another run's work.
+lock="$projdir/.$projname.fidimport.lock"
+exec 9>>"$lock" || { echo "fidimport: cannot open lock file $lock" >&2; exit 1; }
+flock -w 3600 9 || { echo "fidimport: timed out waiting for $lock" >&2; exit 1; }
+
+# in_folder IDX FOLDER PROG: true if ~index.dat lists PROG directly in FOLDER. Folder lines
+# start with "/" (full path); item lines are indented ("  STORAGE:NAME[:ID]") and belong to
+# the latest folder line. Exact, fixed-string comparison (no regex: names hold dots, spaces
+# and parentheses).
+in_folder() {
+  F="$2" P="$3" awk '
+    BEGIN { f = ENVIRON["F"]; p = ENVIRON["P"]; cur = ""; hit = 0 }
+    /^\// { cur = $0; next }
+    /^  / && cur == f {
+      e = substr($0, 3); i = index(e, ":"); if (i == 0) next
+      n = substr(e, i + 1)
+      if (n == p || index(n, p ":") == 1) hit = 1
+    }
+    END { exit hit ? 0 : 1 }' "$1" 2>/dev/null
+}
+idx="$projdir/$projname.rep/idata/~index.dat"
+
 proj_existed=0
 if [ -f "$projdir/$projname.gpr" ]; then
   proj_existed=1
-  if grep -aq ":$prog:" "$projdir/$projname.rep/idata/~index.dat" 2>/dev/null; then
-    die "$prog already exists in project $projdir/$projname; refusing (nothing changed)"
+  if in_folder "$idx" "$fpath" "$prog"; then
+    echo "fidimport: $prog already exists in $projdir/$projname:$fpath; refusing (nothing changed)" >&2
+    exit 3
   fi
 fi
 ledger_size=-1
@@ -91,7 +126,7 @@ if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || ! grep -q "APPLYNAMES OK"
   # roll back: the project if we created it, else verify the program was dropped
   if [ "$proj_existed" -eq 0 ]; then
     rm -rf "$projdir/$projname.rep" "$projdir/$projname.gpr" "$projdir/$projname.lock" "$projdir/$projname.lock~"
-  elif grep -aq ":$prog:" "$projdir/$projname.rep/idata/~index.dat" 2>/dev/null; then
+  elif in_folder "$idx" "$fpath" "$prog"; then
     echo "fidimport: WARNING: $prog is still in the project after rollback" >&2
   fi
   if [ "$ledger_size" -lt 0 ]; then

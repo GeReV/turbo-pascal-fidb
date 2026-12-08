@@ -25,12 +25,13 @@ def _owmap_csv(dest: Path) -> Path:
     return dest
 
 
-def _import(tmp_path, names_csv, name="proj", exe="PROBE.EXE", extra=(), ledger=None):
+def _import(tmp_path, names_csv, name="proj", exe="PROBE.EXE", extra=(), ledger=None,
+            folder="Lib/Ver/Variant"):
     proj = tmp_path / "ghproj"
     proj.mkdir(exist_ok=True)
     ledger = ledger or tmp_path / f"{name}-ledger.csv"
     r = subprocess.run(
-        [str(FIDIMPORT), "--project", f"{proj}/{name}", "--folder", "Lib/Ver/Variant",
+        [str(FIDIMPORT), "--project", f"{proj}/{name}", "--folder", folder,
          "--exe", str(FIX / exe), "--names", str(names_csv), "--ledger", str(ledger), *extra],
         capture_output=True, text=True, timeout=900,
     )
@@ -126,7 +127,8 @@ def test_failed_apply_rolls_back_new_project(tmp_path):
     r, ledger, proj = _import(tmp_path, bad, ledger=ledger)
     assert r.returncode == 1, r.stdout[-2000:] + r.stderr[-2000:]
     assert "log kept at" in r.stderr
-    assert list(proj.iterdir()) == []  # project created by this run is gone
+    # project created by this run is gone (only the lock file beside it may remain)
+    assert [p.name for p in proj.iterdir()] == [".proj.fidimport.lock"]
     assert not ledger.exists()
 
 
@@ -147,5 +149,47 @@ def test_failed_apply_rolls_back_program_in_existing_project(tmp_path):
 
     # an existing program is refused up front, exit 2, nothing touched
     r3, _, _ = _import(tmp_path, good, ledger=ledger)
-    assert r3.returncode == 2
+    assert r3.returncode == 3
+    assert "already exists" in r3.stderr
     assert ledger.read_text() == before
+
+
+def test_same_program_in_two_folders_imports(tmp_path):
+    """The existence check is folder-scoped: PROBE.EXE under a second folder is allowed,
+    and the same folder is still refused (exit 3)."""
+    names = _owmap_csv(tmp_path / "names.csv")
+    r1, ledger1, proj = _import(tmp_path, names, folder="Lib/V1/default")
+    assert r1.returncode == 0, r1.stdout[-2000:] + r1.stderr[-2000:]
+    ledger2 = tmp_path / "led2.csv"
+    r2, _, _ = _import(tmp_path, names, folder="Lib/V2/default", ledger=ledger2)
+    assert r2.returncode == 0, r2.stdout[-2000:] + r2.stderr[-2000:]
+    r3, _, _ = _import(tmp_path, names, folder="Lib/V2/default", ledger=ledger2)
+    assert r3.returncode == 3, r3.stderr[-1000:]
+    for folder in ("V1", "V2"):
+        out = tmp_path / f"funcs-{folder}.csv"
+        r = subprocess.run(
+            [str(HEADLESS), str(proj), f"proj/Lib/{folder}/default", "-process", "PROBE.EXE",
+             "-noanalysis", "-readOnly", "-scriptPath", str(SCRIPTS),
+             "-postScript", "ExportFunctions.java", str(out)],
+            capture_output=True, text=True, timeout=900,
+        )
+        assert r.returncode == 0 and out.exists(), r.stdout[-2000:]
+
+
+def test_second_row_at_same_address_is_skipped(tmp_path):
+    rows = read_names(_owmap_csv(tmp_path / "base.csv"))
+    by = {r.name: r for r in rows}
+    first = by["a_add"]
+    second = NameRow(first.address, "other_name", "lib_a", "test")
+    names = tmp_path / "dupaddr.csv"
+    write_names([first, second], names)
+    r, ledger, proj = _import(tmp_path, names)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    with open(ledger, newline="") as f:
+        led = list(csv.DictReader(f))
+    assert len(led) == 2
+    assert led[0]["new_name"] == "lib_a.a_add"
+    assert led[1]["note"] == "skipped: address already named lib_a.a_add"
+    assert led[1]["new_name"] == ""
+    funcs = {f["address"]: f for f in _export(tmp_path, proj)}
+    assert funcs[first.address]["name"] == "lib_a.a_add"
