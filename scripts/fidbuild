@@ -14,6 +14,17 @@
 # FidService.createNewLibraryFromPrograms accepts. FUN_xxx (DEFAULT-named) functions are
 # rejected by FID itself before that filter runs; thunks and bodies under 4 code units too.
 #
+# Child-call relations: FID also hashes each function's callees (parent/child
+# distinguishers). A relation to a callee that was EXCLUDED (not IMPORTED, or another unit)
+# is DROPPED: the stored function simply has no such child, so it is not distinguished by
+# that call. Only entering functions take part in the database.
+#
+# Failure on emptiness: a database with 0 functions, or one where any unit named in --units
+# contributed 0 functions, is an error (exit 1, message in the tail): it nearly always means
+# names were not stamped or a unit was misspelled.
+#
+# Ghidra steps (fidimport, fidbuild, fidmatch) share local/ghidra-home: run them SERIALLY.
+#
 # Usage:
 #   scripts/fidbuild --project DIR/NAME --root FOLDER --out FILE.fidb \
 #                    [--units lib_a,lib_b] [--common-symbols FILE]
@@ -21,7 +32,8 @@
 #   scripts/fidbuild --help
 #
 #   FOLDER is the project folder whose subtree is library/version/variant ("/" = whole
-#   project). --units limits entry to those units (default: every IMPORTED function).
+#   project). --units limits entry to those units (default: every IMPORTED function); an
+#   empty --units "" is a usage error (exit 2), never "all". Entries are trimmed.
 #   --common-symbols is a file of symbol names (one per line) too common to be used as
 #   parent/child distinguishers. The project is opened read-only.
 #
@@ -36,8 +48,9 @@
 # nothing at --out. Headless Ghidra exits 0 even when a script throws, so success is judged
 # by the "BUILDFIDDB OK" sentinel, not by the exit status.
 #
-# Exit codes: 0 built; 1 Ghidra/script failure (log path and tail on stderr, nothing at
-#             --out); 2 usage error or missing input; 3 --out already exists (checked before
+# Exit codes: 0 built; 1 Ghidra/script failure, empty database or a --units unit with no
+#             functions (log path and tail on stderr, nothing at --out); 2 usage error or
+#             missing input; 3 --out already exists (checked before
 #             Ghidra starts, so stale and new results are never merged).
 set -uo pipefail
 
@@ -46,7 +59,7 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "fidbuild: $*" >&2; exit 2; }
 
-project="" root="" out="" units="" common=""
+project="" root="" out="" units="" common="" units_given=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -54,7 +67,7 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --project) project="$2" ;; --root) root="$2" ;; --out) out="$2" ;;
-        --units) units="$2" ;; --common-symbols) common="$2" ;;
+        --units) units="$2"; units_given=1 ;; --common-symbols) common="$2" ;;
       esac
       shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -63,6 +76,9 @@ done
 for v in project root out; do
   [ -n "${!v}" ] || { usage >&2; die "missing --$v"; }
 done
+if [ "$units_given" -eq 1 ] && [ -z "${units//[ ,]/}" ]; then
+  usage >&2; die "--units lists no unit (omit the flag for every IMPORTED function)"
+fi
 projdir="$(dirname "$project")"
 projname="$(basename "$project")"
 [ -f "$projdir/$projname.gpr" ] || die "no Ghidra project at $project (.gpr not found)"

@@ -12,7 +12,8 @@
 //   WORKFILE  scratch .fidb to create (must not exist) and ingest into
 //   REPACKED  final compacted .fidb to write (must not exist); the caller renames it into place
 //   UNITS     comma list of allowed units (the part of "Unit.Name" before the first '.'),
-//             or "ALL" for every IMPORTED function
+//             (entries trimmed; a list with no unit is an error), or "ALL" for every IMPORTED
+//             function
 //   COMMON    common-symbols file (one symbol per line), or "NONE"
 //
 // Library identity comes from the folder path below ROOT, exactly three levels:
@@ -29,6 +30,11 @@
 // FID itself already drops (before the filter runs) functions whose symbol is DEFAULT
 // (FUN_xxx), thunks, and bodies shorter than 4 code units (FAILS_MINIMUM_SHORTHASH_LENGTH);
 // those are reported from the FidPopulateResult dispositions.
+//
+// Emptiness is an error: the finished file having 0 functions, or any unit in UNITS
+// contributing 0 functions to it, fails with "BUILDFIDDB FAILED: ..." (no OK line).
+// Child-call relations to callees that did not enter (excluded by the filter) are dropped
+// by FID itself (FidServiceLibraryIngest.addChildRelations: no FunctionRow, no ChildRow).
 //
 // Exit contract: headless exits 0 even when a script throws, so on success this prints the
 // last line "BUILDFIDDB OK libraries=N functions=N nonimported=N otherunit=N tooshort=N
@@ -86,7 +92,15 @@ public class BuildFidDb extends GhidraScript {
 		File work = new File(args[1]);
 		File repacked = new File(args[2]);
 		if (!args[3].equals("ALL")) {
-			units = new HashSet<>(Arrays.asList(args[3].split(",")));
+			units = new LinkedHashSet<>();
+			for (String u : args[3].split(",")) {
+				if (!u.trim().isEmpty()) {
+					units.add(u.trim());
+				}
+			}
+			if (units.isEmpty()) {
+				throw new IllegalArgumentException("UNITS lists no unit: '" + args[3] + "'");
+			}
 		}
 		List<String> commonSymbols = args[4].equals("NONE") ? null : readLines(new File(args[4]));
 		if (work.exists() || repacked.exists()) {
@@ -180,7 +194,26 @@ public class BuildFidDb extends GhidraScript {
 		}
 
 		// Re-read the compacted file: the counts we report are the file's, not our tallies.
-		int[] counts = countFile(mgr, repacked);
+		Map<String, Integer> perUnit = new TreeMap<>();
+		int[] counts = countFile(mgr, repacked, perUnit);
+		if (units != null) {
+			List<String> empty = new ArrayList<>();
+			for (String u : units) {
+				if (!perUnit.containsKey(u)) {
+					empty.add(u);
+				}
+			}
+			if (!empty.isEmpty()) {
+				throw new IllegalStateException("unit(s) listed in --units contributed 0 " +
+					"functions to the database: " + String.join(",", empty) + " (contributed: " +
+					perUnit + ")");
+			}
+		}
+		if (counts[1] == 0) {
+			throw new IllegalStateException("the finished database has 0 functions (nothing " +
+				"IMPORTED-named passed the filters; were names stamped by fidimport, and do " +
+				"--units match the 'Unit' part of 'Unit.Name'?)");
+		}
 		println("BUILDFIDDB OK libraries=" + counts[0] + " functions=" + counts[1] +
 			" nonimported=" + (totalNonImported + noSymbol) + " otherunit=" + totalOtherUnit +
 			" tooshort=" + tooShort + " duplicate=" + duplicate + " thunk=" + thunk);
@@ -306,15 +339,21 @@ public class BuildFidDb extends GhidraScript {
 	}
 
 	/** {libraries, functions} of a finished fidb. */
-	private int[] countFile(FidFileManager mgr, File file) throws Exception {
+	private int[] countFile(FidFileManager mgr, File file, Map<String, Integer> perUnit)
+			throws Exception {
 		FidFile ff = mgr.addUserFidFile(file);
 		if (ff == null) {
 			throw new IllegalStateException("repacked file is not a valid fidb: " + file);
 		}
 		try (FidDB db = ff.getFidDB(false)) {
 			int libs = db.getAllLibraries().size();
-			int funcs = db.findFunctionsByNameRegex(".*").size();
-			return new int[] { libs, funcs };
+			List<FunctionRecord> all = db.findFunctionsByNameRegex(".*");
+			for (FunctionRecord fr : all) {
+				String n = fr.getName();
+				int dot = n.indexOf('.');
+				perUnit.merge(dot < 0 ? "" : n.substring(0, dot), 1, Integer::sum);
+			}
+			return new int[] { libs, all.size() };
 		}
 		finally {
 			mgr.removeUserFile(ff);

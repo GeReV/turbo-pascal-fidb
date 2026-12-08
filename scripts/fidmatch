@@ -28,8 +28,11 @@
 # sentinels ("EXPORTFIDMATCHES OK", "EXPORTFUNCTIONS OK") appeared and exactly one FidFile
 # was active. Headless Ghidra exits 0 even when a script throws, so the log is what is judged.
 #
+# Ghidra steps (fidimport, fidbuild, fidmatch) share local/ghidra-home: run them SERIALLY.
+#
 # Exit codes: 0 matches written; 1 Ghidra/script failure or wrong active set (log path and
-#             tail on stderr, nothing written); 2 usage error or missing input.
+#             tail on stderr, nothing written); 2 usage error or missing input; 3 --out (or
+#             --functions) already exists, checked before Ghidra starts, never overwritten.
 set -uo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -61,6 +64,9 @@ done
 
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 fidb="$(abs "$fidb")"; exe="$(abs "$exe")"; out="$(abs "$out")"; funcs="$(abs "$funcs")"
+for f in "$out" "$funcs"; do
+  [ ! -e "$f" ] || { echo "fidmatch: $f already exists; refusing to overwrite (remove it first)" >&2; exit 3; }
+done
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/fidmatch.XXXXXX")"
 log="$scratch/log.txt"
@@ -87,6 +93,6 @@ if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR\|EXPORTFIDMATCHES FAILED" "$log" \
   exit 1
 fi
 grep -o "FIDFILE .*\|FID thresholds.*\|EXPORTFIDMATCHES OK.*" "$log" >&2
-mv -f "$tmp_out" "$out" && mv -f "$tmp_funcs" "$funcs" || { echo "fidmatch: could not move results into place" >&2; exit 1; }
+mv -n "$tmp_out" "$out" && mv -n "$tmp_funcs" "$funcs" || { echo "fidmatch: could not move results into place" >&2; exit 1; }
 echo "MATCHES $out: $(grep -o 'EXPORTFIDMATCHES OK.*' "$log" | tail -1 | sed 's/EXPORTFIDMATCHES OK //')"
 exit 0

@@ -160,3 +160,31 @@ def test_failed_build_leaves_nothing(built):
     assert "log kept at" in r.stderr
     assert not out.exists()
     assert not list(built["tmp"].glob("bad.fidb*"))
+
+
+def test_empty_units_is_usage_error(built):
+    assert built["run"].returncode == 0
+    for bad in ("", " , "):
+        r = subprocess.run(
+            [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/",
+             "--out", str(built["tmp"] / "e.fidb"), "--units", bad],
+            capture_output=True, text=True, timeout=60,
+        )
+        assert r.returncode == 2, r.stdout + r.stderr
+        assert "building from" not in r.stderr
+    assert not (built["tmp"] / "e.fidb").exists()
+
+
+@pytest.mark.parametrize("units,missing", [("nope", "nope"), ("lib_a,nope", "nope")])
+def test_unit_with_no_functions_fails(built, units, missing):
+    assert built["run"].returncode == 0
+    out = built["tmp"] / f"z-{units.replace(',', '_')}.fidb"
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/", "--out", str(out),
+         "--units", units],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 1, r.stdout[-2000:] + r.stderr[-2000:]
+    assert "BUILDFIDDB FAILED" in r.stderr
+    assert missing in r.stderr.split("BUILDFIDDB FAILED")[1].splitlines()[0]
+    assert not out.exists()

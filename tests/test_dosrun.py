@@ -101,3 +101,14 @@ def test_exception_kills_group(tmp_path, monkeypatch):
 def test_batch_aborted_before_marker_is_rc1(tmp_path):
     r = run_dos(tmp_path, ["EXIT"])
     assert r.returncode == 1
+
+
+def test_cli_rejects_newline_in_command(tmp_path):
+    import subprocess
+    r = subprocess.run(
+        [str(Path(__file__).resolve().parent.parent / "scripts" / "dosrun"), "--dir", str(tmp_path),
+         "--", "ECHO a\nECHO b"],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and "newline" in r.stderr
+    assert list(tmp_path.iterdir()) == []
