@@ -19,6 +19,7 @@
 //                    (the body was cut at that entry, i.e. the flow merged into it).
 //   next_entry_gap: bytes between body_max+1 and the next function entry (negative = overlap).
 //   bytes_hex: body bytes in address order (all ranges concatenated).
+//   A body that is not wholly in initialized memory gets empty hash columns and bytes_hex.
 // Prints "EXPORTRANGEFIDHASHES OK n=N" on success; throws on bad usage.
 //@category TpFidb
 
@@ -46,6 +47,7 @@ public class ExportRangeFidHashes extends GhidraScript {
 		FunctionManager fm = currentProgram.getFunctionManager();
 		Listing listing = currentProgram.getListing();
 		Memory mem = currentProgram.getMemory();
+		AddressSetView initialized = mem.getAllInitializedAddressSet();
 		int n = 0;
 		try (PrintWriter w = new PrintWriter(new FileWriter(args[0]))) {
 			w.println("entry,entry_linear,body_bytes,body_min_linear,body_max_linear,ranges," +
@@ -88,14 +90,18 @@ public class ExportRangeFidHashes extends GhidraScript {
 					gap = after.next().getEntryPoint().getOffset() - (maxl + 1);
 				}
 				StringBuilder hex = new StringBuilder();
-				for (AddressRange r : body) {
+				// A body reaching uninitialized memory (Ghidra's MZ loader can leave an EXE's
+				// last 512-byte page uninitialized) has no bytes to read or hash: its row keeps
+				// the entry and flags, with empty hashes and bytes.
+				boolean readable = initialized.contains(body);
+				for (AddressRange r : readable ? body : new AddressSet()) {
 					byte[] b = new byte[(int) r.getLength()];
 					mem.getBytes(r.getMinAddress(), b);
 					for (byte x : b) {
 						hex.append(String.format("%02x", x & 0xff));
 					}
 				}
-				FidHashQuad q = service.hashFunction(f);
+				FidHashQuad q = readable ? service.hashFunction(f) : null;
 				w.println(f.getEntryPoint() + "," + Long.toHexString(el) + "," +
 					body.getNumAddresses() + "," +
 					Long.toHexString(body.getMinAddress().getOffset()) + "," +
