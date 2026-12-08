@@ -1,0 +1,76 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpcoverage — report which System unit entries the probe set reaches, for one TP version.
+#
+# Why it exists: an entry gets a FID record only if some probe links its code block. This
+# takes the union of every probe's ENTRIES.csv (from scripts/tpprobes) against the System
+# TPU's entry table and writes reports/coverage-<slug>.md: the reached count, a per-probe
+# table, and every unreached entry with its block, its SYSTEM.PAS name (7.x) and a
+# hand-written best guess why (WHY.csv rows `slug,index,why`; index `*` = a general note).
+#
+# Usage:
+#   scripts/tpcoverage --tp local/tp/60-1990 --builds local/build/60-1990 \
+#       --why reports/coverage-why.csv --out reports/coverage-60-1990.md
+#   scripts/tpcoverage --tp local/tp/70 --builds local/build/70 \
+#       --syspas local/round1/rtl00/SYSTEM.PAS --why reports/coverage-why.csv \
+#       --out reports/coverage-70.md
+#
+# The slug is the --tp directory's name. Prints: COVERAGE <slug>: <reached> of <total>
+#
+# Exit codes: 0 written; 1 bad input (no ENTRIES.csv, wrong header, index outside the
+#             table, unreadable TPL); 2 usage error.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb.coverage import Why, entry_coverage, read_why, render_report  # noqa: E402
+from tpfidb.syspas import parse_externals  # noqa: E402
+from tpfidb.tpu import read_system_unit  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpcoverage: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="tpcoverage", description="Report System entry coverage of the probes.")
+    ap.add_argument("--tp", required=True, type=Path, help="TP install (its TURBO.TPL)")
+    ap.add_argument("--builds", required=True, type=Path, help="local/build/<slug>")
+    ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name entries")
+    ap.add_argument("--why", type=Path, help="CSV slug,index,why of best guesses and notes")
+    ap.add_argument("--out", required=True, type=Path, help="markdown report to write")
+    args = ap.parse_args(argv)
+    slug = args.tp.resolve().name
+    try:
+        unit = read_system_unit((args.tp / "TURBO.TPL").read_bytes())
+        probes = {d.name: d / "ENTRIES.csv" for d in sorted(args.builds.iterdir())
+                  if (d / "ENTRIES.csv").is_file()}
+        if not probes:
+            raise ValueError(f"no */ENTRIES.csv under {args.builds}")
+        names = {}
+        if args.syspas:
+            text = args.syspas.read_text("latin-1")
+            names = {e.index: e.name for e in parse_externals(text, {"MSDOS"})}
+        why = read_why(args.why, slug) if args.why else Why({}, [])
+        md = render_report(slug, probes, unit, names, why)
+        cov = entry_coverage(list(probes.values()), unit)
+    except (OSError, ValueError) as e:  # TpuError is a ValueError
+        print(f"tpcoverage: {e}", file=sys.stderr)
+        return 1
+    tmp = args.out.with_suffix(args.out.suffix + ".tmp")
+    tmp.write_text(md)
+    tmp.replace(args.out)
+    print(f"COVERAGE {slug}: {len(cov.reached)} of {cov.total}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
