@@ -17,7 +17,8 @@
 #   scripts/dosrun --dir work --timeout 60 -- 'TPC MAIN.PAS > LOG.TXT'
 # DOSBox-X: local/toolchain/dosbox-x/dosbox-x, or $TPFIDB_DOSBOX.
 #
-# Exit codes: 0 ran to completion; 1 DOSBox-X failed or the batch did not finish;
+# Exit codes: 0 ran to completion; 1 DOSBox-X failed (nonzero/signal status) or exited
+#             without the batch reaching its end (e.g. a command `EXIT`);
 #             124 timed out (killed); 2 usage error.
 import argparse
 import sys

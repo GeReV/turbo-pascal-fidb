@@ -23,7 +23,10 @@ DEFAULT_DOSBOX = Path(os.environ.get("TPFIDB_DOSBOX") or REPO / "local/toolchain
 
 @dataclass
 class DosResult:
-    returncode: int  # 0 ok, 124 timeout, otherwise DOSBox-X's own status
+    # 0: batch ran to its end. 124: timed out and killed. 1: anything else wrong, i.e. DOSBox-X
+    # exited nonzero (or by signal), or exited 0 without the batch reaching its done-marker
+    # (e.g. a command line `EXIT` aborted the batch early).
+    returncode: int
     log: str  # DOSBox-X stdout/stderr
     pids: list[int] = field(default_factory=list)  # process-group members killed on timeout
 
@@ -41,6 +44,14 @@ def _group_members(pgid: int) -> list[int]:
         except (OSError, IndexError, ValueError):
             pass
     return out
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait()
 
 
 def run_dos(
@@ -64,17 +75,27 @@ def run_dos(
             stderr=subprocess.STDOUT, start_new_session=True,
         )  # fmt: skip
         pids: list[int] = []
+        finished = False  # True once the child was reaped on a path that needs no kill
         try:
-            out, _ = proc.communicate(timeout=timeout_s)
-            rc = proc.returncode
-        except subprocess.TimeoutExpired:
-            pids = _group_members(proc.pid) or [proc.pid]
-            os.killpg(proc.pid, signal.SIGKILL)
-            out, _ = proc.communicate()
-            proc.wait()
-            rc = 124
-        if rc == 0 and not (scratch / "DONE.TXT").exists():
-            rc = 1  # DOSBox-X exited but the batch never reached its end
+            try:
+                out, _ = proc.communicate(timeout=timeout_s)
+                finished = True
+                rc = proc.returncode
+                if rc != 0 or not (scratch / "DONE.TXT").exists():
+                    rc = 1  # DOSBox-X failed, or the batch aborted before its done-marker
+            except subprocess.TimeoutExpired:
+                pids = _group_members(proc.pid) or [proc.pid]
+                _kill_group(proc)
+                finished = True
+                try:
+                    out, _ = proc.communicate(timeout=5)  # bounded: an escaped child may hold the pipe
+                except subprocess.TimeoutExpired:
+                    out = b""
+                rc = 124
+        finally:
+            if not finished:
+                # Any other exit (Ctrl-C, SIGTERM-derived exception, error): never orphan DOSBox-X.
+                _kill_group(proc)
         return DosResult(rc, out.decode("utf-8", "replace"), pids)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
