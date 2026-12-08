@@ -15,10 +15,22 @@
 #
 # Output: OUTDIR/archive/ (raw), OUTDIR/files/<image-stem>/ (image contents),
 #         OUTDIR/listing.json.
+#   <image-stem> is the image's full path in the archive minus its extension, "/" -> "_"
+#   (FIX720.IMG -> FIX720, DISK1/DISK.IMG -> DISK1_DISK). Every archive member that was not
+#   extracted as a FAT image is printed on stderr as "skipped PATH: REASON" and recorded in
+#   listing.json (not a recognised disk image / nested archive (not extracted) / unsafe name /
+#   stem collision). A FAT image is recognised by its BPB; the 0x55AA signature is optional.
 #
-# Exit codes: 0 OK; 1 archive/image unreadable; 2 usage error;
+# Partial output: a failure AFTER OUTDIR/archive/ is populated (an unreadable or unsupported
+#   image, say) leaves that partial output behind, and no listing.json. extract refuses a
+#   non-empty OUTDIR, so a rerun needs a FRESH OUTDIR (remove or rename the old one).
+#
+# Exit codes: 0 OK (at least one file extracted; skipped members are listed, not fatal);
+#             1 archive/image unreadable; 2 usage error;
 #             3 OUTDIR exists and is non-empty; 4 unsupported image format
-#             (IMD/TD0, or a FAT image pyfatfs cannot open; files named on stderr).
+#             (IMD/TD0, or a FAT image pyfatfs cannot open; files named on stderr);
+#             5 nothing extracted (no file came out of any image; listing.json is written
+#             and the skipped members are printed, so "OK, 0 files" is never a success).
 import argparse
 import sys
 from pathlib import Path
@@ -64,6 +76,10 @@ def main(argv):
         return 1
     for path, reason in listing.skipped:
         print(f"skipped {path}: {reason}", file=sys.stderr)
+    if not listing.files:
+        print(f"extract: nothing extracted ({len(listing.skipped)} member(s) skipped)",
+              file=sys.stderr)
+        return 5
     print(f"OK: {len(listing.files)} file(s), {len(listing.skipped)} skipped")
     return 0
 

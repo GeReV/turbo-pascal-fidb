@@ -106,3 +106,84 @@ def test_unsafe_member_names(name):
 @pytest.mark.parametrize("name", ["a", "a/b.txt", "SUB/DATA.BIN", "a..b/c"])
 def test_safe_member_names(name):
     assert extract.unsafe_reason(name) is None
+
+
+def _img(strip_signature=False):
+    img = bytearray((FIX / "FIX720.IMG").read_bytes())
+    assert img[510:512] == b"\x55\xaa"
+    if strip_signature:
+        img[510:512] = b"\0\0"
+    return bytes(img)
+
+
+def test_fat_image_without_signature_is_accepted(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"NOSIG.IMG": _img(strip_signature=True)})
+    listing = extract.extract_archive(arc, tmp_path / "out")
+    assert any(k.startswith("NOSIG/") and k.endswith("README.TXT") for k in listing.files)
+    assert listing.skipped == []
+
+
+def test_garbage_without_signature_is_not_an_image(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"JUNK.BIN": b"\x01" * 2048, "FIX720.IMG": _img()})
+    listing = extract.extract_archive(arc, tmp_path / "out")
+    assert ("JUNK.BIN", "not a recognised disk image") in listing.skipped
+
+
+def test_every_non_image_member_is_listed_as_skipped(tmp_path):
+    inner = tmp_path / "inner.7z"
+    _build_7z(inner, {"x.txt": b"x"})
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {
+        "FIX720.IMG": _img(),
+        "docs/NOTES.TXT": b"hello",
+        "tiny": b"",
+        "inner.7z": inner.read_bytes(),
+        "bundle.zip": b"PK\x03\x04" + b"\0" * 600,
+    })
+    out = tmp_path / "out"
+    listing = extract.extract_archive(arc, out)
+    skipped = dict(listing.skipped)
+    assert skipped["docs/NOTES.TXT"] == "not a recognised disk image"
+    assert skipped["tiny"] == "not a recognised disk image"
+    assert skipped["inner.7z"] == "nested archive (not extracted)"
+    assert skipped["bundle.zip"] == "nested archive (not extracted)"
+    assert "FIX720.IMG" not in skipped
+    on_disk = json.loads((out / "listing.json").read_text())
+    assert dict(map(tuple, on_disk["skipped"])) == skipped
+
+
+def test_same_named_images_in_different_dirs_both_extracted(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"DISK1/DISK.IMG": _img(), "DISK2/DISK.IMG": _img()})
+    out = tmp_path / "out"
+    listing = extract.extract_archive(arc, out)
+    assert listing.skipped == []
+    for stem in ("DISK1_DISK", "DISK2_DISK"):
+        assert (out / "files" / stem / "README.TXT").is_file()
+        assert any(k.startswith(stem + "/") for k in listing.files)
+
+
+def test_stem_collision_is_skipped_with_reason(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"A_B/C.IMG": _img(), "A/B_C.IMG": _img()})
+    listing = extract.extract_archive(arc, tmp_path / "out")
+    assert len(listing.skipped) == 1 and "collides" in listing.skipped[0][1]
+
+
+def test_cli_prints_skipped_members(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"FIX720.IMG": _img(), "NOTES.TXT": b"hi"})
+    r = _run(arc, tmp_path / "out")
+    assert r.returncode == 0
+    assert "skipped NOTES.TXT: not a recognised disk image" in r.stderr
+
+
+def test_cli_nothing_extracted_is_nonzero(tmp_path):
+    arc = tmp_path / "a.7z"
+    _build_7z(arc, {"NOTES.TXT": b"hi"})
+    r = _run(arc, tmp_path / "out")
+    assert r.returncode == 5
+    assert "NOTES.TXT" in r.stderr and "nothing extracted" in r.stderr
+    assert (tmp_path / "out" / "listing.json").is_file()
