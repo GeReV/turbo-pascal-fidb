@@ -24,7 +24,8 @@
 #   Ghidra program. --tpl6/--tpl7 default to local/tp/<basename of DIR>/TURBO.TPL;
 #   --syspas defaults to local/round1/rtl00/SYSTEM.PAS (7.x names, MSDOS branch).
 #   --hand is OPTIONAL: omitted, there are no hand names (Task 10 creates the file); given,
-#   the file must exist and parse (index,name,evidence,reviewer).
+#   the file must exist and parse (index,name,evidence,reviewer), and every index must be a
+#   6.0 System entry some probe places (a mistyped index is an error, exit 1).
 # Call-site evidence is the union (sum) over probes. Only callers in the probe's OWN code
 #   are aligned: the map's first CODE segment (the program) and any CODE segment named like a
 #   probes/*.PAS file (PROBOVLU); library units differ between versions. PROBE7X is excluded
@@ -35,7 +36,8 @@
 #   and the report says so for that probe.
 # Output: --out, names CSV (address,name,unit,source; source = tier; named tiers only; one
 #   row per address, lowest index wins). ADDRESSES ARE FULL-LINK, not any probe's: every
-#   System TPU block back to back in block-map order at 1000:0000 (tiers.full_link_addresses).
+#   System TPU block back to back in block-map order at 0000:0000 (tiers.full_link_addresses;
+#   segment 0000 is below every loaded program, so the CSV cannot name a real EXE by mistake).
 #   No single probe links all 164 entries, and addresses from different probe EXEs collide
 #   (measured: 107e:0730 is entry 13 in PROBE87 and 14 in PROBE87-87), so one CSV needs one
 #   address space. To name a real EXE, map index -> name through its ENTRIES.csv (the
@@ -187,6 +189,11 @@ def main(argv):
     full = tiers.full_link_addresses(unit6)
     unplaced = sorted(set(full) - set(paddr))
     entries6 = {k: full[k] for k in paddr}
+    stray = sorted(set(hand) - set(entries6))
+    if stray:
+        print(f"tptiers: {args.hand}: index {stray} is no placed 6.0 System entry",
+              file=sys.stderr)
+        return 1
     hashes6 = {k: frozenset(p6[p].hashes[k] for p in order if k in p6[p].hashes)
                for k in entries6}
     hashes7: dict[int, frozenset[str]] = {}
@@ -245,7 +252,7 @@ def _report(args, order, per_probe, conflicts, nonentry, evidence, rows, ext6, u
       f"7.x entries 1–{n_ext}. Hand names in use: {len(hand)}. 6.0 entries no probe places "
       f"(left out): {', '.join(map(str, unplaced)) or 'none'}.\n")
     w("Addresses in the names CSV are FULL-LINK addresses, not any probe's: all System TPU "
-      "blocks back to back in block-map order at 1000:0000. A names CSV is per program and "
+      "blocks back to back in block-map order at 0000:0000 (below every loaded program, so the CSV cannot name a real EXE by mistake). A names CSV is per program and "
       "probe addresses collide across EXEs, so no probe's address space can hold the union. "
       "The per-entry table below also gives each entry's address in its first placing probe.\n")
 

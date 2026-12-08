@@ -251,8 +251,8 @@ def test_real_overlap_pair(tmp_path):
 def test_full_link_addresses_lay_blocks_back_to_back():
     u = _unit([bytes(0x10), bytes(4), bytes(8)], [(0, 0), (2, 3), (0, 0), (1, 2)])
     u = SystemUnit(u.signature, u.blocks, u.entries + [Entry(5, None, 0xFFFF)])
-    assert full_link_addresses(u) == {1: "1000:0000", 2: "1000:0017", 3: "1000:0000",
-                                      4: "1000:0012"}
+    assert full_link_addresses(u) == {1: "0000:0000", 2: "0000:0017", 3: "0000:0000",
+                                      4: "0000:0012"}
 
 
 def test_unmasked_bytes_counts_compared_bytes():
@@ -269,3 +269,23 @@ def test_align_whole_program_ignores_procedure_boundaries():
     ev = align_calls(calls6, calls7, E6, E7, whole=True)
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0),
                   9: SlotEvidence(0, 1), 10: SlotEvidence(0, 1)}
+
+
+@pytest.mark.skipif(not all(p.exists() for p in REAL), reason="Borland input absent")
+def test_real_hand_rows(tmp_path):
+    hand, out, rep = tmp_path / "hand.csv", tmp_path / "names.csv", tmp_path / "tiers.md"
+    base = [str(SCRIPT), "--v6", str(B60), "--v7", str(B70), "--probes", "OVERLAP",
+            "--out", str(out), "--report", str(rep), "--hand", str(hand)]
+    hand.write_text("index,name,evidence,reviewer\n9,LongAbs,e,controller\n"
+                    "155,Foo,e,controller\n")
+    r = subprocess.run(base, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "hand=2" in r.stdout
+    rows = out.read_text().splitlines()
+    assert sum(",LongAbs,System,hand" in x for x in rows) == 1
+    assert sum(",Foo,System,hand" in x for x in rows) == 1
+    hand.write_text("index,name,evidence,reviewer\n999,Typo,e,controller\n")
+    r = subprocess.run(base, capture_output=True, text=True)
+    assert r.returncode == 1 and "999" in r.stderr
+    r = subprocess.run(base[:-1] + [str(tmp_path / "absent.csv")], capture_output=True, text=True)
+    assert r.returncode == 1

@@ -48,7 +48,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .names import NameRow
-from .tpmap import LOAD_SEG
 from .tpu import SystemUnit
 from .validate import linear
 
@@ -62,6 +61,7 @@ HAND_HEADER = ["index", "name", "evidence", "reviewer"]
 # StrIntC..ValRealC 145-150 (Str/Val on Char arrays). LongMulOvf (9, {$Q+}) is reached only by
 # PROBE7X, which is excluded whole; it is not listed because 9 is a key reused index.
 SEVEN_ONLY = frozenset(range(138, 151))
+FULL_LINK_SEG = 0x0000  # see full_link_addresses
 
 
 class AlignError(ValueError):
@@ -170,15 +170,18 @@ def unmasked_bytes(unit: SystemUnit, index: int) -> int:
 def full_link_addresses(unit: SystemUnit) -> dict[int, str]:
     """Entry index -> address in the FULL-LINK layout: every block back to back in block-map
     order (the linker's measured rule, tpnames.place_blocks, applied to all blocks) in one
-    segment at LOAD_SEG (1000:0000). No EXE has this layout; it is the one address space that
-    holds every entry, so a names CSV keyed by it has a collision only for true aliases."""
+    segment at FULL_LINK_SEG (0000:0000). No EXE has this layout; it is the one address space
+    that holds every entry, so a names CSV keyed by it has a collision only for true aliases.
+    Segment 0000 lies below every loaded program (MZ images load at 1000:0000), so a names
+    CSV in this space fed to a real program by mistake names nothing (ApplyNames skips: no
+    code there) instead of stamping System names onto the program's own code at 1000:xxxx."""
     starts, pos = [], 0
     for b in unit.blocks:
         starts.append(pos)
         pos += b.size
     if pos > 0x10000:
         raise ValueError(f"System code ({pos:#x} bytes) does not fit one segment")
-    return {e.index: f"{LOAD_SEG:04x}:{starts[e.block] + e.offset:04x}"
+    return {e.index: f"{FULL_LINK_SEG:04x}:{starts[e.block] + e.offset:04x}"
             for e in unit.entries if e.block is not None}
 
 
