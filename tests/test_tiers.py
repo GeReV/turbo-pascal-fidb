@@ -68,9 +68,9 @@ def test_same_code_needs_a_unique_7x_match():
 
 
 def test_hand_overrides():
-    t = _tiers({9: "2000:0010", 160: "2000:0100"}, exact={9}, hand={9: "LongAbs", 160: "Foo"})
-    assert t[9] == TierRow(9, "2000:0010", "LongAbs", "hand")
-    assert t[160] == TierRow(160, "2000:0100", "Foo", "hand")
+    t = _tiers({9: "2000:0010", 160: "2000:0100"}, exact={9}, hand={9: "Foo", 160: "Bar"})
+    assert t[9] == TierRow(9, "2000:0010", "Foo", "hand")
+    assert t[160] == TierRow(160, "2000:0100", "Bar", "hand")
 
 
 def test_same_code_conflict_gets_no_name():
