@@ -39,8 +39,17 @@ where every such old entry is named and all share one name, and whose canonical 
 or call targets differ. Its evidence lists each differing static item by p with both raw
 records and what each points at (`describe`), and each aligned callee pair that is not a final
 pair. Diffs are taken against every old twin; twins with identical evidence collapse to one.
+
+THUNK CLAUSE (`hand_candidates`, coordinator ruling, Task 5 fix round 1): an uncarried new
+entry with FEWER than MIN_EXACT_BYTES unmasked bytes (so `match` never pairs it) is also a
+candidate when, among the old entries with its masked signature, those with an equal static
+signature and whose aligned refs are all final pairs single out exactly one old routine (one
+extent; aliases at it count) that is named. The size gate is waived, never the rest: the
+match is by code and by callees that the fixed point already matched. Its evidence is each
+aligned call target (`call_targets`: new callee, old callee). Measured: 5.5 114/115, 4-byte
+thunks to 142/143 that are masked twins of both 6.0 114 RCmp and 115 RFloat.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .tiers import MIN_EXACT_BYTES, _span, extents
 from .tpu import Reloc, SystemUnit, entry_record_size
@@ -77,6 +86,8 @@ class HandCandidate:
     name: str
     reloc_diffs: list[RelocDiff]
     callee_diffs: list[tuple[int, int]]
+    clause: str = "twin"  # "twin" (ruling B) or "thunk" (below MIN_EXACT_BYTES, module doc)
+    call_targets: list[tuple[int, int]] = field(default_factory=list)  # thunk: (new, old)
 
 
 def _first_offsets(ext_all: dict) -> dict[int, int]:
@@ -98,6 +109,11 @@ def _holder(ext_all: dict, b: int, target: int) -> int | None:
 def _unmasked(unit: SystemUnit, ext: tuple[int, int, int]) -> int:
     code, mask = _span(unit, ext)
     return len(code) - len(mask)
+
+
+def unmasked(unit: SystemUnit, k: int) -> int:
+    """Unmasked bytes of entry k's extent (for reports)."""
+    return _unmasked(unit, extents(unit)[k])
 
 
 def _masked(unit: SystemUnit, ext: tuple[int, int, int]) -> tuple[bytes, tuple[int, ...]]:
@@ -318,6 +334,32 @@ def _evidence(unit_new, unit_old, xn, xo, a, j, final: set
     return diffs, callees
 
 
+def _singled_out(unit_new, unit_old, xn, xo, a, olds, final) -> list[int]:
+    """THUNK CLAUSE: the old twins j of a with an equal static signature whose aligned refs
+    are all final pairs; [] when a or j is unresolvable or refs disagree."""
+    try:
+        sig_a, refs_a = canonical(unit_new, xn, a)
+    except Unresolvable:
+        return []
+    out = []
+    for j in olds:
+        try:
+            sig_j, refs_j = canonical(unit_old, xo, j)
+        except Unresolvable:
+            continue
+        if (sig_j == sig_a and len(refs_j) == len(refs_a)
+                and all(x[1] == y[1] and (x[0], y[0]) in final
+                        for x, y in zip(refs_a, refs_j))):
+            out.append(j)
+    return out
+
+
+def _aligned_targets(unit_new, unit_old, xn, xo, a, j) -> list[tuple[int, int]]:
+    _, ra = canonical(unit_new, xn, a)
+    _, rj = canonical(unit_old, xo, j)
+    return [(x[0], y[0]) for x, y in zip(ra, rj)]
+
+
 def hand_candidates(unit_new: SystemUnit, unit_old: SystemUnit,
                     pairs: dict[int, frozenset[int]], named_old: dict[int, str]
                     ) -> dict[int, HandCandidate]:
@@ -331,10 +373,20 @@ def hand_candidates(unit_new: SystemUnit, unit_old: SystemUnit,
         old_by_masked.setdefault(_masked(unit_old, xo[j]), []).append(j)
     out: dict[int, HandCandidate] = {}
     for a in sorted(xn):
-        if a in carried or _unmasked(unit_new, xn[a]) < MIN_EXACT_BYTES:
+        if a in carried:
             continue
         olds = old_by_masked.get(_masked(unit_new, xn[a]))
-        if not olds or any(j not in named_old for j in olds):
+        if not olds:
+            continue
+        if _unmasked(unit_new, xn[a]) < MIN_EXACT_BYTES:
+            single = _singled_out(unit_new, unit_old, xn, xo, a, olds, final)
+            if (single and len({xo[j] for j in single}) == 1
+                    and all(j in named_old for j in single)):
+                out[a] = HandCandidate(a, single, named_old[single[0]], [], [], "thunk",
+                                       _aligned_targets(unit_new, unit_old, xn, xo, a,
+                                                        single[0]))
+            continue
+        if any(j not in named_old for j in olds):
             continue
         names = {named_old[j] for j in olds}
         if len(names) != 1:

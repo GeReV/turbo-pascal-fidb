@@ -7,6 +7,7 @@ import pytest
 from tpfidb import xmatch
 from tpfidb.names import read_names
 from tpfidb.tpu import Block, Entry, Reloc, SystemUnit
+from tpfidb.xmatch import R_NO_TWIN
 from test_tpu import _tpu
 
 ROOT = Path(__file__).parent.parent
@@ -272,6 +273,8 @@ def test_twin_of_unnamed_old_entry_is_no_hand_candidate():
 
 
 def test_hand_candidate_needs_min_exact_bytes():
+    # the twin clause needs MIN_EXACT_BYTES; the thunk clause (below it) needs equal canonical
+    # relocations, which a differing 0xD0 target is not
     code = bytes([0xE8, 0, 0, 0xCB, 0xC3])  # 3 unmasked
     old = _unit([code], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 1)]})
     new = _unit([code], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 1)]})
@@ -279,6 +282,52 @@ def test_hand_candidate_needs_min_exact_bytes():
     old4 = _unit([code + b"\x90"], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 1)]})
     new4 = _unit([code + b"\x90"], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 1)]})
     assert sorted(_cands(new4, old4, {1: "Foo"})) == [1]
+
+
+T = bytes([0x9A, 0, 0, 0xCB])  # a 4-byte thunk: its call is masked, 2 bytes unmasked
+
+
+def _thunks(new_callees, old_callees, new_y=Y):
+    """Entries: thunks 1..n (one block each) calling the given entries, then X and Y (the two
+    entries after the thunks). Old is TPU9, new TPU6."""
+    def unit(callees, y, sig):
+        n = len(callees)
+        rel = {i: [_call(c, 1, sig)] for i, c in enumerate(callees)}
+        return _unit([T] * n + [X, y], [(i, 0) for i in range(n + 2)], rel, sig)
+    return unit(new_callees, new_y, "TPU6"), unit(old_callees, Y, "TPU9")
+
+
+def test_thunk_singled_out_by_callee_is_a_candidate():
+    # 5.5's RCmp/RFloat: both old thunks are masked twins of both new ones; the callee
+    # (a final pair) singles out one old thunk for each
+    new, old = _thunks([3, 4], [3, 4])
+    c = _cands(new, old, {1: "RCmp", 2: "RFloat", 3: "RealCmp", 4: "RealFloat"})
+    assert sorted(c) == [1, 2]
+    assert (c[1].name, c[1].old, c[1].clause, c[1].call_targets) == ("RCmp", [1], "thunk",
+                                                                      [(3, 3)])
+    assert (c[2].name, c[2].old, c[2].call_targets) == ("RFloat", [2], [(4, 4)])
+    assert c[1].reloc_diffs == [] and c[1].callee_diffs == []
+
+
+def test_thunk_with_unmatched_callee_is_no_candidate():
+    # one old thunk only, so nothing but the callee check can reject it
+    new, old = _thunks([3], [3], new_y=Y[:5] + b"\x00" + Y[6:])
+    assert xmatch.match(new, old)[1][3] == R_NO_TWIN
+    assert _cands(new, old, {1: "RCmp", 3: "RealCmp"}) == {}
+
+
+def test_thunk_needs_one_named_old_routine():
+    new, old = _thunks([3, 3], [3, 3])  # both old thunks call 3: code cannot tell them apart
+    assert _cands(new, old, {1: "RCmp", 2: "RFloat", 3: "RealCmp"}) == {}
+    new, old = _thunks([3, 4], [3, 4])
+    assert sorted(_cands(new, old, {2: "RFloat", 3: "A", 4: "B"})) == [2]  # old 1 unnamed
+
+
+def test_two_0x90_records_differing_only_in_ref_do_not_match():
+    old = _unit([X], [(0, 0)], {0: [Reloc(0x90, 0x10, 6, 2), Reloc(0x90, 0x10, 6, 8)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0x90, 0x10, 6, 2), Reloc(0x90, 0x20, 6, 8)]})
+    assert xmatch.match(new, old) == ({}, {1: R_NO_TWIN})
+    assert xmatch.match(old, old)[0] == {1: frozenset({1})}
 
 
 def test_twin_section_lists_uncarried_byte_twin():
@@ -344,7 +393,8 @@ def test_cli_writes_rows_and_report(tmp_path):
     assert "data offset 0x6 (undecoded type 0xD0)" in text
     assert "data offset 0x5 (undecoded type 0xD0)" in text
     # the differing callee, by index and name
-    assert "new 2 (not carried) vs old 2 (Two)" in text
+    assert ("new 2 (not carried: no old entry with equal bytes, fixups and relocations) vs "
+            "old 2 (Two)") in text
     assert "matches only unnamed old 4" in text
 
 
@@ -356,7 +406,7 @@ def test_cli_reviewed_hand_row_is_named_hand(tmp_path):
                                                 "0000:0020,Three,System,carried"]
     assert "hand=1 pending=0" in _last(r)
     # the twin section shows the hand state of a twin named by a reviewed row
-    assert "| 2 | 0000:0008 | Two | 2 | hand | " in rep.read_text()
+    assert "| 2 | 0000:0008 | Two | 2 | hand (Two) | " in rep.read_text()
 
 
 def test_cli_pending_hand_row_names_nothing(tmp_path):
@@ -365,8 +415,8 @@ def test_cli_pending_hand_row_names_nothing(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "Two" not in out.read_text() and "One" not in out.read_text()
     assert "hand=0 pending=2" in _last(r)
-    assert "| 2 | 0000:0008 | Two | 2 | pending |" in rep.read_text()
-    assert "| 2 | 0000:0008 | Two | 2 | unmatched (pending hand row) | " in rep.read_text()
+    assert "| 2 | 0000:0008 | Two | 2 | pending | twin |" in rep.read_text()
+    assert "| 2 | 0000:0008 | Two | 2 | unmatched (pending hand row Two) | " in rep.read_text()
 
 
 def test_cli_hand_row_not_a_candidate_is_an_error(tmp_path):
@@ -424,6 +474,38 @@ def test_cli_old_name_on_two_new_addresses_is_listed(tmp_path):
     assert "- Foo: 0000:0000, 0000:0010" in rep.read_text()
 
 
+def test_cli_thunk_hand_row_and_cross_twin(tmp_path):
+    # thunks 1 and 2 call X (3) and Y (4); both are masked twins of both old thunks
+    rec = lambda e, size: [(0x10, e * size, 0, 1)]
+    old = _tpu("TPU9", blocks=[(T, rec(3, 8)), (T, rec(4, 8)), (X, []), (Y, [])],
+               entries=[(0, 0), (1, 0), (2, 0), (3, 0)])
+    new = _tpu("TPU6", blocks=[(T, rec(3, 4)), (T, rec(4, 4)), (X, []), (Y, [])],
+               entries=[(0, 0), (1, 0), (2, 0), (3, 0)])
+    (tmp_path / "O.TPL").write_bytes(old)
+    (tmp_path / "N.TPL").write_bytes(new)
+    (tmp_path / "n.csv").write_text("address,name,unit,source\n0000:0000,RCmp,System,hand\n"
+                                    "0000:0004,RFloat,System,hand\n0000:0008,A,System,exact\n")
+    out, rep = tmp_path / "o.csv", tmp_path / "r.md"
+
+    def run(body):
+        (tmp_path / "h.csv").write_text("index,name,evidence,reviewer\n" + body)
+        return _run("--tpl-new", tmp_path / "N.TPL", "--tpl-old", tmp_path / "O.TPL",
+                    "--names-old", tmp_path / "n.csv", "--hand", tmp_path / "h.csv",
+                    "--out", out, "--report", rep)
+    r = run("1,RCmp,e,controller+review\n")
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0000,RCmp,System,hand",
+                                                "0000:0008,A,System,carried"]
+    assert "candidates=2" in _last(r)
+    text = rep.read_text()
+    assert "| 1 | 0000:0000 | RCmp | 1 | hand | thunk |" in text
+    assert "- call target: new 1 -> entry 3 (A); old 1 RCmp -> entry 3 (A)" in text
+    assert "| 1 | 0000:0000 | RCmp | 1 | hand (RCmp) | " in text
+    assert "| 2 | 0000:0004 | RFloat | 1 | hand (RCmp); cross twin | " in text
+    r = run("1,RFloat,e,controller+review\n")
+    assert r.returncode == 1 and "'RCmp'" in r.stderr
+
+
 def test_cli_unwritable_report_exits_1_and_writes_nothing(tmp_path):
     args, out, rep = _fixture(tmp_path, "")
     args[args.index("--report") + 1] = tmp_path / "no-such-dir" / "rep.md"
@@ -475,10 +557,15 @@ def test_real_control_1991_agrees_with_carry(tmp_path):
     ref = {(x.address, x.name) for x in read_names(NAMES91)}
     rows = read_names(out)
     assert rows and all((x.address, x.name) in ref for x in rows)
+    assert "TPXMATCH carried=145 rows=144 " in _last(r)
+    per_entry = rep.read_text().split("## Per entry", 1)[1]
+    unmatched = {int(c[0]) for c in (line.strip("|").split("|") for line in
+                                     per_entry.splitlines() if line.startswith("| "))
+                 if c[0].strip().isdigit() and c[2].strip() == "unmatched"}
+    assert unmatched == {1, 16, 52, 114, 115, 132, 133, 134, 155, 156, 159, 160}
 
 
-@pytest.mark.skipif(not (TPL55.exists() and TPL90.exists()) or not REPORT55.exists(),
-                    reason="Borland input absent")
+@pytest.mark.skipif(not (TPL55.exists() and TPL90.exists()), reason="Borland input absent")
 def test_committed_55_names_are_fresh(tmp_path, hand=None):
     """reports/names-55.csv and reports/xmatch-55.md are what tpxmatch makes from the committed
     inputs today. `hand` overrides the hand file (the mutation check)."""
