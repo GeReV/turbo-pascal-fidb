@@ -7,7 +7,7 @@
 // compaction to a fresh file (the RepackFid.java table copy), and a sentinel so a caller can
 // tell success from a swallowed exception (headless exits 0 even when a script throws).
 //
-// Args:  BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE
+// Args:  BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE [LIBRARIES]
 //   ROOT      project folder holding the libraries, e.g. "/" or "/Borland"
 //   WORKFILE  scratch .fidb to create (must not exist) and ingest into
 //   REPACKED  final compacted .fidb to write (must not exist); the caller renames it into place
@@ -18,6 +18,9 @@
 //   EXCLUDE   collision-exclusion file, or "NONE": lines "family/version/variant<TAB>name<TAB>
 //             full hash (16 hex digits)" (scripts/fidcollisions). A function of that library
 //             with that name AND that FID full hash does not enter (counted "collision").
+//   LIBRARIES optional comma list of "family/version/variant" library folders to build; the
+//             others under ROOT are left out. A listed library with no folder is an ERROR
+//             (a typo must not silently build a smaller database). Omitted or "ALL" = every one.
 //
 // Library identity comes from the folder path below ROOT, exactly three levels:
 //   ROOT/<family>/<version>/<variant>/<programs...>   (programs may sit in deeper subfolders)
@@ -88,9 +91,24 @@ public class BuildFidDb extends GhidraScript {
 
 	private void build() throws Exception {
 		String[] args = getScriptArgs();
-		if (args.length != 6) {
+		if (args.length != 6 && args.length != 7) {
 			throw new IllegalArgumentException(
-				"usage: BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE");
+				"usage: BuildFidDb.java ROOT WORKFILE REPACKED UNITS COMMON EXCLUDE [LIBRARIES]");
+		}
+		Set<String> only = null;
+		if (args.length == 7 && !args[6].equals("ALL")) {
+			only = new LinkedHashSet<>();
+			for (String l : args[6].split(",")) {
+				if (!l.trim().isEmpty()) {
+					if (l.trim().split("/").length != DEPTH) {
+						throw new IllegalArgumentException("bad LIBRARIES entry: '" + l + "'");
+					}
+					only.add(l.trim());
+				}
+			}
+			if (only.isEmpty()) {
+				throw new IllegalArgumentException("LIBRARIES lists no library: '" + args[6] + "'");
+			}
 		}
 		if (!args[5].equals("NONE")) {
 			exclude = new HashSet<>();
@@ -140,6 +158,25 @@ public class BuildFidDb extends GhidraScript {
 			throw new IllegalStateException(
 				"programs not at depth " + DEPTH + " (family/version/variant) under " + rootPath +
 					": " + stray);
+		}
+		if (only != null) {
+			Set<String> found = new LinkedHashSet<>();
+			for (int i = libNames.size() - 1; i >= 0; i--) {
+				String key = String.join("/", libNames.get(i));
+				if (only.contains(key)) {
+					found.add(key);
+				}
+				else {
+					libNames.remove(i);
+					libFolders.remove(i);
+				}
+			}
+			Set<String> missing = new LinkedHashSet<>(only);
+			missing.removeAll(found);
+			if (!missing.isEmpty()) {
+				throw new IllegalArgumentException(
+					"LIBRARIES names no library folder under " + rootPath + ": " + missing);
+			}
 		}
 		if (libFolders.isEmpty()) {
 			throw new IllegalStateException("no library folders with programs under " + rootPath);

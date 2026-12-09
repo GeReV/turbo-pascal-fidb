@@ -37,8 +37,10 @@
 #   --common-symbols is a file of symbol names (one per line) too common to be used as
 #   parent/child distinguishers. --exclude is scripts/fidcollisions' output: lines
 #   "family/version/variant<TAB>Unit.Name<TAB>full hash"; a function of that library with
-#   that name and FID full hash is kept out (counted as "collision"). The project is opened
-#   read-only.
+#   that name and FID full hash is kept out (counted as "collision"). --libraries builds
+#   only the listed library folders under FOLDER (e.g. one Turbo Pascal version out of a
+#   three-version project); a listed library that does not exist fails the build (exit 1),
+#   and an empty list is a usage error. The project is opened read-only.
 #
 # Output (stdout, last line):
 #   FIDB <path>: <L> libraries, <F> functions (excluded: N non-imported, M other-unit,
@@ -62,16 +64,17 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "fidbuild: $*" >&2; exit 2; }
 
-project="" root="" out="" units="" common="" exclude="" units_given=0
+project="" root="" out="" units="" common="" exclude="" units_given=0 libraries="" libs_given=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --project|--root|--out|--units|--common-symbols|--exclude)
+    --project|--root|--out|--units|--common-symbols|--exclude|--libraries)
       [ "$#" -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --project) project="$2" ;; --root) root="$2" ;; --out) out="$2" ;;
         --units) units="$2"; units_given=1 ;; --common-symbols) common="$2" ;;
         --exclude) exclude="$2" ;;
+        --libraries) libraries="$2"; libs_given=1 ;;
       esac
       shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -82,6 +85,9 @@ for v in project root out; do
 done
 if [ "$units_given" -eq 1 ] && [ -z "${units//[ ,]/}" ]; then
   usage >&2; die "--units lists no unit (omit the flag for every IMPORTED function)"
+fi
+if [ "$libs_given" -eq 1 ] && [ -z "${libraries//[ ,]/}" ]; then
+  usage >&2; die "--libraries lists no library (omit the flag for every library)"
 fi
 projdir="$(dirname "$project")"
 projname="$(basename "$project")"
@@ -108,7 +114,7 @@ trap cleanup EXIT
 echo "fidbuild: building from $projdir/$projname:$root (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname" -readOnly -noanalysis \
   -scriptPath "$SELF/ghidra_scripts" \
-  -preScript BuildFidDb.java "$root" "$work" "$packed" "${units:-ALL}" "${common:-NONE}" "${exclude:-NONE}" \
+  -preScript BuildFidDb.java "$root" "$work" "$packed" "${units:-ALL}" "${common:-NONE}" "${exclude:-NONE}" "${libraries:-ALL}" \
   > "$log" 2>&1
 rc=$?
 

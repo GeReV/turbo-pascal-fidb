@@ -23,6 +23,29 @@ git-ignored `local/`; only names, addresses and hashes are committed, in `report
 | `Turbo Pascal/7.0 (1992)/real-mode` | 9 |
 | `Turbo Pascal/7.01/real-mode` | 9 |
 
+Per-version files are built from the same project with the same exclusions; together they
+hold exactly the combined file's functions:
+
+| file | libraries | functions |
+|---|---|---|
+| `dist/turbo-pascal-6.0-real-mode.fidb` | 6.0 (10-23-1990) | 434 |
+| `dist/turbo-pascal-7-real-mode.fidb` | 7.0 (1992), 7.01 | 1054 |
+
+```
+scripts/fidbuild --project local/ghidra/tpfid3 --root / --exclude local/r3/exclude.tsv \
+  --out dist/turbo-pascal-6.0-real-mode.fidb \
+  --libraries "Turbo Pascal/6.0 (10-23-1990)/real-mode" --units <the 6.0 units>
+scripts/fidbuild --project local/ghidra/tpfid3 --root / --exclude local/r3/exclude.tsv \
+  --out dist/turbo-pascal-7-real-mode.fidb \
+  --libraries "Turbo Pascal/7.0 (1992)/real-mode,Turbo Pascal/7.01/real-mode" --units <the 7.x units>
+```
+
+`--units` per file is the version's own units (from its probes' NAMES.csv), because a
+listed unit with no function fails the build: 6.0 spells `COLORSEL`/`MSGBOX` and has no
+`Strings`. The held-out scores below were measured on the combined file only. Use the
+per-version file when the target's version is known; the exclusions were computed across
+all three versions, so a name kept out of one file is also kept out of the others.
+
 Names are stored as `Unit.Name` (`System.Write`, `Crt.ClrScr`): FID keeps a bare symbol
 name, so the unit goes into it. Held-out scores per version:
 

@@ -256,3 +256,41 @@ def test_unit_emptied_only_by_exclusion_is_not_an_error(built):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     _, funcs = _dump(built["proj"], out)
     assert not any(f[1].startswith("lib_b.") for f in funcs)
+
+
+def test_libraries_selects_listed_library(built):
+    """--libraries builds only the listed family/version/variant folders."""
+    assert built["run"].returncode == 0
+    out = built["tmp"] / "only.fidb"
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/", "--out", str(out),
+         "--units", "lib_a,lib_b", "--libraries", "OWFixture/1.0/default"],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    m = SUMMARY.match(r.stdout.strip().splitlines()[-1])
+    assert m and int(m["libs"]) == 1
+    libs, _ = _dump(built["proj"], out)
+    assert libs == [("OWFixture", "1.0", "default", LANGUAGE)]
+
+
+def test_libraries_unknown_library_fails(built):
+    """A --libraries entry naming no library folder is an error, never a silent skip."""
+    assert built["run"].returncode == 0
+    out = built["tmp"] / "nolib.fidb"
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/", "--out", str(out),
+         "--libraries", "OWFixture/1.0/default,Nope/1/x"],
+        capture_output=True, text=True, timeout=900,
+    )
+    assert r.returncode == 1 and "Nope/1/x" in r.stderr, r.stdout[-2000:] + r.stderr[-2000:]
+    assert not out.exists()
+
+
+def test_libraries_empty_is_usage_error(built):
+    r = subprocess.run(
+        [str(FIDBUILD), "--project", f"{built['proj']}/p", "--root", "/",
+         "--out", str(built["tmp"] / "le.fidb"), "--libraries", " , "],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode == 2 and "building from" not in r.stderr
