@@ -8,6 +8,11 @@
 # afterwards), runs the analyzer's own code path, and this wrapper checks from the log that
 # exactly one FidFile was active. The EXE is imported (x86:LE:16:Real Mode) and auto-analysed
 # in a throwaway project, with NO names stamped on it, so FID names are the only names.
+# Like a real target, it gets no seeds, but it does get the one LOADER correction every
+# fidimport program gets: ghidra_scripts/MzLastPage.java as the first -preScript (Ghidra's
+# MzLoader drops a full last 512-byte page when e_cblp == 0; see that script). Without it a
+# library routine in the last page could never be matched. Its ledger rows go to the log
+# directory; success also needs its "MZLASTPAGE OK" sentinel, which is echoed to stderr.
 #
 # Usage:
 #   scripts/fidmatch --fidb FILE.fidb --exe EXE --out matches.csv [--functions funcs.csv]
@@ -19,7 +24,8 @@
 #                  one row per function FID had a candidate for. matched_name is empty when
 #                  FID reported several names and applied none. libraries is ';'-joined
 #                  family/version/variant; candidates is ';'-joined distinct names.
-#   funcs.csv      address,name,source,body_size of every function Ghidra found in the EXE
+#   funcs.csv      address,name,source,body_size,noreturn,body_max of every function Ghidra
+#                  found in the EXE
 #                  (default: next to --out, "<out minus .csv>.functions.csv"); body sizes feed
 #                  fidvalidate.
 #   stderr         the FIDFILE lines (active set) and the thresholds used.
@@ -77,8 +83,9 @@ mkdir -p "$scratch/proj"
 
 echo "fidmatch: matching $(basename "$exe") against $(basename "$fidb") (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$scratch/proj" scratch \
-  -import "$exe" -processor "x86:LE:16:Real Mode" -deleteProject \
+  -import "$exe" -processor "x86:LE:16:Real Mode" -deleteProject -okToDelete \
   -scriptPath "$SELF/ghidra_scripts" \
+  -preScript MzLastPage.java "$exe" "$scratch/mz-ledger.csv" \
   -postScript ExportFunctions.java "$tmp_funcs" \
   -postScript ExportFidMatches.java "$tmp_out" "$fidb" \
   > "$log" 2>&1
@@ -86,13 +93,14 @@ rc=$?
 
 nactive="$(grep -c 'FIDFILE ACTIVE ' "$log")"
 if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR\|EXPORTFIDMATCHES FAILED" "$log" \
+   || ! grep -q "MZLASTPAGE OK" "$log" \
    || ! grep -q "EXPORTFIDMATCHES OK" "$log" || ! grep -q "EXPORTFUNCTIONS OK" "$log" \
    || [ "$nactive" -ne 1 ] || [ ! -s "$tmp_out" ] || [ ! -s "$tmp_funcs" ]; then
   echo "fidmatch: FAILED (exit $rc, active FidFiles: $nactive); log kept at $log; last lines:" >&2
   tail -25 "$log" >&2
   exit 1
 fi
-grep -o "FIDFILE .*\|FID thresholds.*\|EXPORTFIDMATCHES OK.*" "$log" >&2
+grep -o "MZLASTPAGE OK.*\|FIDFILE .*\|FID thresholds.*\|EXPORTFIDMATCHES OK.*" "$log" >&2
 mv -n "$tmp_out" "$out" && mv -n "$tmp_funcs" "$funcs" || { echo "fidmatch: could not move results into place" >&2; exit 1; }
 echo "MATCHES $out: $(grep -o 'EXPORTFIDMATCHES OK.*' "$log" | tail -1 | sed 's/EXPORTFIDMATCHES OK //')"
 exit 0

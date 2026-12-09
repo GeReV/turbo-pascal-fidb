@@ -1,0 +1,81 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpheldout — list and stage a TP install's shipped demo programs; list the library units.
+#
+# Why it exists: round 1 (scripts/round1-build) scores the database on Borland's own demo
+# programs, picked by one rule (src/tpfidb/heldout.py), and needs the --units list taken
+# from the names CSVs rather than typed by hand. Bash cannot strip Pascal comments or parse
+# CSV safely, so those three jobs live here.
+#
+# Usage:
+#   scripts/tpheldout programs local/tp/70            # one program stem per line
+#   scripts/tpheldout stage local/tp/70 DIR           # copy the stageable .PAS files to DIR
+#   scripts/tpheldout units --own-dir probes CSV...   # comma-joined unit list on one line
+#   scripts/tpheldout --help
+#
+#   programs: sources whose first token is `program`, or with no `unit X;` heading.
+#   stage:    every .PAS of the install except a unit also shipped as .TPU (so TPC /B links
+#             the shipped TPU); DIR must not exist yet (exit 3 if it does).
+#   units:    every unit in the CSVs (address,name,unit,source), minus the stems of
+#             --own-dir/*.PAS (our probe programs and units), case-insensitively.
+#
+# Exit codes: 0 OK; 1 unreadable input; 2 usage error; 3 stage DIR exists.
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import heldout  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpheldout: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main() -> int:
+    ap = _Parser(prog="tpheldout")
+    sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
+    p = sub.add_parser("programs")
+    p.add_argument("install", type=Path)
+    s = sub.add_parser("stage")
+    s.add_argument("install", type=Path)
+    s.add_argument("dir", type=Path)
+    u = sub.add_parser("units")
+    u.add_argument("--own-dir", type=Path, required=True)
+    u.add_argument("csvs", type=Path, nargs="+")
+    a = ap.parse_args()
+    try:
+        if a.cmd == "programs":
+            print("\n".join(heldout.programs(a.install)))
+        elif a.cmd == "stage":
+            if a.dir.exists():
+                print(f"tpheldout: {a.dir} already exists", file=sys.stderr)
+                return 3
+            tmp = a.dir.with_name(a.dir.name + ".tmp")
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            for src in heldout.staged_sources(a.install):
+                shutil.copyfile(src, tmp / src.name.upper())
+            tmp.rename(a.dir)
+        else:
+            own = {x.stem.upper() for x in a.own_dir.glob("*.PAS")}
+            if not own:
+                print(f"tpheldout: no .PAS files in {a.own_dir}", file=sys.stderr)
+                return 1
+            print(",".join(heldout.library_units(a.csvs, own)))
+    except (OSError, ValueError) as e:
+        print(f"tpheldout: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

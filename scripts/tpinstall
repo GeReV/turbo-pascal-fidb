@@ -1,0 +1,70 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["py7zr", "pyfatfs", "libarchive-c", "setuptools<81"]
+# ///
+# tpinstall — unpack a Turbo Pascal version's distribution zips into one flat directory.
+#
+# Why it exists: a TP floppy set is many inner .ZIP files (PKWARE implode) over several
+# disks. The compiler and our probes need one flat, space-free install dir.
+#
+# Usage:
+#   scripts/tpinstall --from local/extract/70 --out local/tp/70
+#
+# --from is an `extract` output dir (files/<disk>/*). Every *.ZIP is unpacked with host
+# unzip, other files are copied; all land flat under UPPER-CASED names. Same name with
+# identical bytes is kept once. OUT/INSTALL.CSV lists name,sha256,from.
+# --skip ZIP (repeatable) leaves an inner zip out, e.g. a conflicting alternative; it is
+# reported on stderr. Without it a name with two different contents is refused (exit 1).
+# Prints: INSTALLED <out>: <n> files
+#
+# Exit codes: 0 OK; 1 install failed (unsafe member, unreadable zip, conflicting
+#             duplicate; the message names the sources); 2 usage error;
+#             3 OUT exists and is not empty.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import warnings  # noqa: E402
+
+warnings.filterwarnings("ignore", module="fs")
+warnings.filterwarnings("ignore", module="pkg_resources")
+
+from tpfidb import install  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpinstall: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="tpinstall", description="Install a TP version's zips into a flat dir.")
+    ap.add_argument("--from", dest="src", type=Path, required=True, help="extract output dir")
+    ap.add_argument("--out", type=Path, required=True, help="install dir (absent or empty)")
+    ap.add_argument("--skip", action="append", default=[], metavar="ZIP",
+                    help="inner zip base name to leave out (repeatable); reported on stderr")
+    args = ap.parse_args(argv)
+    if not args.src.is_dir():
+        print(f"tpinstall: not a directory: {args.src}", file=sys.stderr)
+        return 2
+    try:
+        res = install.install_version(args.src, args.out, set(args.skip))
+    except install.OutputNotEmpty as e:
+        print(f"tpinstall: {e}", file=sys.stderr)
+        return 3
+    except install.InstallError as e:
+        print(f"tpinstall: {e}", file=sys.stderr)
+        return 1
+    for origin in res.skipped:
+        print(f"skipped {origin.rsplit('/', 1)[-1]}: --skip ({origin})", file=sys.stderr)
+    print(f"INSTALLED {args.out}: {len(res.files)} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

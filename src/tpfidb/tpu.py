@@ -1,0 +1,203 @@
+"""tpu: read the System unit's entry-point table and code blocks from a TURBO.TPL.
+
+Why it exists: the System unit's TPU knows every RTL routine by entry index and code block,
+independently of any probe EXE. Its blocks are what a probe links, so they let the pipeline
+place and name System routines the probe never reached. Anything out of range raises
+TpuError carrying the offending (hex) offset; a partial table is never returned.
+
+A TPL is a concatenation of TPUs; System is the first. Only the first unit is read, and
+every offset below is relative to its start (offset 0 of the TPL).
+
+Format facts, pinned 2026-12-08 against `local/tp/60-1990/TURBO.TPL` (TP 6.0, `TPU9`) and
+`local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the probe pair
+`local/round1/work60|work70/OVERLAP.{EXE,MAP}` built from the same source:
+
+Header (little-endian words)
+  +0x00  4-byte signature: `TPU9` (6.0) or `TPUQ` (7.0). Anything else raises.
+  +0x08  offset of the unit's own name record: 2 bytes, 1 type byte, then a length-prefixed
+         name. Measured: `SYSTEM` (6.0), `System` (7.0); the second unit in both TPLs is
+         `OVERLAY`/`Overlay`, used as the negative control. Compared case-insensitively.
+  +0x0C  entry-point table, +0x0E block map, +0x10 end of the block map. The entry table
+         runs from +0x0C to +0x0E. Both are 8-byte records.
+  The remaining words depend on the signature (7.0 adds header fields):
+                    TPU9   TPUQ
+    header end      0x1C   0x1E   (end of the symbol/header area)
+    code size       0x1E   0x22
+    typed-const     0x20   0x24
+    reloc size      0x22   0x26
+  In both System units the header-end word equals the word before it (6.0: +0x1A == +0x1C
+  == 0x1371; 7.0: +0x1C == +0x1E == 0x176C), so which of the two is the true base is not
+  discriminated by this data.
+  Checked: block sizes sum to the code-size word (6.0: 0x5451 = 21585; 7.0: 0x58E3 =
+  22755) and block reloc sizes sum to the reloc-size word (0x10A8; 0x11F8).
+
+Areas after the header, each starting on a 16-byte boundary:
+  code    = align16(header end)        6.0: 0x1380   7.0: 0x1770
+  consts  = align16(code + code size)
+  relocs  = align16(consts + const size)
+  end     = align16(relocs + reloc size)  == the next unit's signature in both TPLs
+  Code blocks are laid out back to back in block-map order: block i starts at
+  code + sum(size of blocks 0..i-1). Found by searching the TPL for a fixup-free run of
+  InitTurbo's bytes from OVERLAP.EXE (6.0: found once, at 0x1389 = code + 9).
+
+Block-map record: (0, size, reloc bytes, 0xFFFF). Words 0 and 3 are constant in both files.
+  The block's fixups are the next `reloc bytes / 8` records of the reloc area, blocks in order.
+
+Entry record: (0, 0, block-map offset, offset in block). Words 0 and 1 are zero in every
+  record of both files. Block word 0xFFFF marks a dummy (Entry.block = None, offset kept raw).
+  Table position 0 is a reserved dummy (FFFF/FFFF) in both files and is not an entry.
+  INDEX RULE: Entry.index (1-based, as SYSTEM.PAS counts) == table position. So 6.0 has
+  165 records = 164 entries, 7.0 188 = 187. Verified by:
+    - entry 1 = block 0 offset 0 = InitTurbo, the EXE's System segment start;
+    - 7.0 entries 5-8 share one block (28), 9 is block 29, 10 another block: SYSTEM.PAS's
+      5-8 `{LONG}` (LongMul first, at offset 0), 9 `{LOVF}` LongMulOvf, 10 `{ERRC}` Overflow;
+    - 6.0 index 9 = block 18 offset 0xA5, the last 15 bytes of that block, which disassemble
+      to a LongInt negate-if-negative ending in RETF (Abs); index 10 = offset 0, a 4-byte
+      register move falling into LongMul = index 5 at offset 4 (Sqr). Position+1 would put
+      index 9 at offset 0x99, mid-routine.
+
+Fixup (reloc) record, 8 bytes: (byte unit?, byte type, word ref, word target, word patch).
+  `patch` is the byte offset within the block of the 16-bit word the linker writes.
+  Type bytes seen: 0x00, 0x10, 0x20, 0x50, 0x90, 0xA0, 0xD0; their meaning is not decoded.
+  Block.fixups lists every patched BYTE: patch and patch+1 for each record, sorted.
+  Verified: for every block the probe links (6.0: 30 blocks, 7.0: 32, placed by the overlap
+  scratch's ent60/ent70.csv), every byte that differs between the TPU block and the EXE lies
+  at a fixup's patch or patch+1 (373 and 402 differing bytes, none unexplained). The 2-byte
+  width is verified on those linked blocks only; unlinked blocks may carry wider patches.
+"""
+import struct
+from dataclasses import dataclass
+
+SIGNATURES = ("TPU9", "TPUQ")
+# signature -> (header end, code size, typed-const size, reloc size) word offsets
+_LAYOUT = {"TPU9": (0x1C, 0x1E, 0x20, 0x22), "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
+_ENT, _BLK, _BLK_END, _NAME = 0x0C, 0x0E, 0x10, 0x08
+_REC = 8
+_DUMMY = 0xFFFF
+
+
+class TpuError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Block:
+    index: int
+    size: int
+    code: bytes
+    fixups: list[int] | None  # patched byte offsets within the block; None if not found
+
+
+@dataclass(frozen=True)
+class Entry:
+    index: int          # 1-based, as SYSTEM.PAS counts; == entry-table position
+    block: int | None   # None for a dummy entry (block word 0xFFFF)
+    offset: int
+
+
+@dataclass(frozen=True)
+class SystemUnit:
+    signature: str
+    blocks: list[Block]
+    entries: list[Entry]
+
+
+def _align(n: int) -> int:
+    return (n + 15) & ~15
+
+
+class _Reader:
+    def __init__(self, data: bytes):
+        self.data = data
+
+    def need(self, ofs: int, n: int, what: str) -> None:
+        if ofs < 0 or ofs + n > len(self.data):
+            raise TpuError(f"{what} at {ofs:#x} (+{n:#x}) is past the end of the data "
+                           f"({len(self.data):#x} bytes)")
+
+    def word(self, ofs: int, what: str) -> int:
+        self.need(ofs, 2, what)
+        return struct.unpack_from("<H", self.data, ofs)[0]
+
+    def recs(self, start: int, stop: int, fmt: str, what: str) -> list[tuple[int, ...]]:
+        if stop < start or (stop - start) % _REC:
+            raise TpuError(f"{what} {start:#x}..{stop:#x} is not a whole number of "
+                           f"{_REC}-byte records")
+        self.need(start, stop - start, what)
+        return [struct.unpack_from(fmt, self.data, o) for o in range(start, stop, _REC)]
+
+
+def read_system_unit(tpl: bytes) -> SystemUnit:
+    r = _Reader(tpl)
+    r.need(0, 4, "signature")
+    sig = tpl[:4].decode("latin-1")
+    if sig not in _LAYOUT:
+        raise TpuError(f"bad TPU signature {tpl[:4]!r} at 0x0; expected one of {SIGNATURES}")
+    he_w, cs_w, cz_w, rz_w = _LAYOUT[sig]
+
+    name_ofs = r.word(_NAME, "unit-name offset")
+    r.need(name_ofs + 3, 1, "unit-name length")
+    n = tpl[name_ofs + 3]
+    r.need(name_ofs + 4, n, "unit name")
+    name = tpl[name_ofs + 4:name_ofs + 4 + n].decode("latin-1")
+    if name.upper() != "SYSTEM":
+        raise TpuError(f"first unit is {name!r} (name at {name_ofs:#x}), not System")
+
+    ent_ofs, blk_ofs, blk_end = (r.word(o, "header") for o in (_ENT, _BLK, _BLK_END))
+    ent_recs = r.recs(ent_ofs, blk_ofs, "<4H", "entry table")
+    blk_recs = r.recs(blk_ofs, blk_end, "<4H", "block map")
+    if not ent_recs or ent_recs[0][2:] != (_DUMMY, _DUMMY):
+        raise TpuError(f"entry table at {ent_ofs:#x}: position 0 is not the reserved "
+                       f"FFFF/FFFF record")
+
+    header_end = r.word(he_w, "header-end word")
+    code_size = r.word(cs_w, "code-size word")
+    const_size = r.word(cz_w, "typed-const-size word")
+    reloc_size = r.word(rz_w, "reloc-size word")
+    if sum(b[1] for b in blk_recs) != code_size:
+        raise TpuError(f"block sizes sum to {sum(b[1] for b in blk_recs):#x}, header word "
+                       f"{cs_w:#x} says code size {code_size:#x}")
+    if sum(b[2] for b in blk_recs) != reloc_size:
+        raise TpuError(f"block reloc sizes sum to {sum(b[2] for b in blk_recs):#x}, header "
+                       f"word {rz_w:#x} says reloc size {reloc_size:#x}")
+    code_ofs = _align(header_end)
+    reloc_ofs = _align(_align(code_ofs + code_size) + const_size)
+    r.need(code_ofs, code_size, "code area")
+    r.need(reloc_ofs, reloc_size, "reloc area")
+
+    blocks: list[Block] = []
+    cpos, rpos = code_ofs, reloc_ofs
+    for i, (_, size, rbytes, _) in enumerate(blk_recs):
+        rec_at = blk_ofs + i * _REC
+        if rbytes % _REC:
+            raise TpuError(f"block {i} (record at {rec_at:#x}): reloc size {rbytes:#x} is not "
+                           f"a multiple of {_REC}")
+        fixups: set[int] = set()
+        for k, (_, _, _, _, patch) in enumerate(r.recs(rpos, rpos + rbytes, "<BBHHH",
+                                                        f"block {i} fixups")):
+            if patch + 2 > size:
+                raise TpuError(f"fixup at {rpos + k * _REC:#x}: patch offset {patch:#x} + 2 "
+                               f"is past block {i}'s size {size:#x}")
+            fixups.update((patch, patch + 1))
+        blocks.append(Block(index=i, size=size, code=tpl[cpos:cpos + size],
+                            fixups=sorted(fixups)))
+        cpos += size
+        rpos += rbytes
+
+    entries: list[Entry] = []
+    for pos, (_, _, bword, off) in enumerate(ent_recs):
+        if pos == 0:
+            continue
+        rec_at = ent_ofs + pos * _REC
+        if bword == _DUMMY:
+            entries.append(Entry(index=pos, block=None, offset=off))
+            continue
+        if bword % _REC or bword // _REC >= len(blocks):
+            raise TpuError(f"entry {pos} (record at {rec_at:#x}): block word {bword:#x} is not "
+                           f"a record of the {len(blocks)}-block map")
+        bi = bword // _REC
+        if off >= blocks[bi].size:
+            raise TpuError(f"entry {pos} (record at {rec_at:#x}): offset {off:#x} is past "
+                           f"block {bi}'s size {blocks[bi].size:#x}")
+        entries.append(Entry(index=pos, block=bi, offset=off))
+    return SystemUnit(signature=sig, blocks=blocks, entries=entries)

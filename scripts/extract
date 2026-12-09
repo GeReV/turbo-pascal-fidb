@@ -1,9 +1,9 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["py7zr", "pyfatfs", "setuptools<81"]
+# dependencies = ["py7zr", "pyfatfs", "libarchive-c", "setuptools<81"]
 # ///
-# extract — unpack a .7z of floppy images into plain files.
+# extract — unpack a .7z or .zip of floppy images into plain files.
 #
 # Why it exists: the input archives are untrusted .7z files holding raw FAT
 # disk images. This unpacks them with our own path-safety checks (names that
@@ -12,6 +12,11 @@
 #
 # Usage:
 #   scripts/extract ARCHIVE OUTDIR
+#
+# ARCHIVE is a .7z (py7zr; libarchive takes over for BCJ2-filtered ones py7zr cannot
+#   decode) or a top-level .zip (listed and unpacked with host unzip, 120 s timeout, every
+#   name vetted first). A raw image is recognised by content, so DISK.IMG and DISK.IMA both work.
+#   An archive whose total uncompressed size exceeds 64 MiB is refused (exit 6).
 #
 # Output: OUTDIR/archive/ (raw), OUTDIR/files/<image-stem>/ (image contents),
 #         OUTDIR/listing.json.
@@ -29,6 +34,7 @@
 #             1 archive/image unreadable; 2 usage error;
 #             3 OUTDIR exists and is non-empty; 4 unsupported image format
 #             (IMD/TD0, or a FAT image pyfatfs cannot open; files named on stderr);
+#             6 archive too large (> 64 MiB uncompressed); nothing is trusted past the cap;
 #             5 nothing extracted (no file came out of any image; listing.json is written
 #             and the skipped members are printed, so "OK, 0 files" is never a success).
 import argparse
@@ -55,8 +61,8 @@ class _Parser(argparse.ArgumentParser):
 
 
 def main(argv):
-    ap = _Parser(prog="extract", description="Unpack a .7z of floppy images.")
-    ap.add_argument("archive", type=Path, help="the .7z archive")
+    ap = _Parser(prog="extract", description="Unpack a .7z or .zip of floppy images.")
+    ap.add_argument("archive", type=Path, help="the .7z or .zip archive")
     ap.add_argument("outdir", type=Path, help="output directory (must be absent or empty)")
     args = ap.parse_args(argv)
 
@@ -71,6 +77,9 @@ def main(argv):
     except extract.UnsupportedFormat as e:
         print(f"extract: {e}", file=sys.stderr)
         return 4
+    except extract.TooLarge as e:
+        print(f"extract: {e}", file=sys.stderr)
+        return 6
     except extract.ExtractError as e:
         print(f"extract: {e}", file=sys.stderr)
         return 1

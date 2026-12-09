@@ -1,0 +1,29 @@
+
+ Start  Stop   Length Name               Class
+
+ 00000H 00040H 00041H Demo               CODE
+ 00050H 00070H 00021H Dos                CODE
+ 00080H 00200H 00181H Crt                CODE
+ 00210H 00400H 001F1H System             CODE
+ 00410H 00500H 000F1H DATA               DATA
+ 00510H 00910H 00400H STACK              STACK
+ 00910H 00910H 00000H HEAP               HEAP
+
+  Address         Publics by Value
+
+  Address         Publics by Value
+
+ 0000:0003       @
+ 0005:0000       GetDate
+ 0008:0010       ClrScr
+ 0008:0020       GotoXY
+ 0021:0001       @
+ 0021:0040       Move
+ 0041:0002       ExitProc
+ 0041:0010       Input
+
+Line numbers for DEMO(DEMO.PAS) segment DEMO
+
+     5 0000:0003
+
+Program entry point at 0000:0003

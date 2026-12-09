@@ -110,13 +110,32 @@ def read_sizes(path) -> dict[int, int]:
         return out
 
 
-def score(
+OUTCOME_HEADER = ["address", "truth_name", "source", "size", "small", "matched_name",
+                  "libraries", "outcome"]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """One scored row: a truth row (correct / wrong / missed) or an applied match off the
+    truth rows (false_positive; truth_name and source empty)."""
+    address: str
+    truth_name: str              # Unit.Name, "" for a false positive
+    source: str                  # the truth row's source (6.0: the tier), "" for a false positive
+    size: int | None             # Ghidra body size, None when unknown (scored as >= MIN)
+    small: bool                  # size < MIN_SIZE_BYTES: kept out of the fractions
+    matched_name: str            # "" when nothing was applied
+    libraries: tuple[str, ...]
+    outcome: str                 # correct | wrong | missed | false_positive
+
+
+def outcomes(
     truth: list[NameRow],
     matches: list[MatchRow],
     sizes: dict,
     true_library: str,
-) -> Score:
-    """`sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
+) -> list[Outcome]:
+    """Per-row outcomes, truth rows in input order then false positives in match order.
+    `sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
     sizes = {(linear(k) if isinstance(k, str) else k): v for k, v in sizes.items()}
     by_addr: dict[int, MatchRow] = {}
     for m in matches:
@@ -127,20 +146,17 @@ def score(
             raise ValueError(f"two matches at {m.address} (linear {lin:#x})")
         by_addr[lin] = m
 
-    def small(addr: int) -> bool:
-        return addr in sizes and sizes[addr] < MIN_SIZE_BYTES
+    def size(addr: int) -> tuple[int | None, bool]:
+        sz = sizes.get(addr)
+        return sz, sz is not None and sz < MIN_SIZE_BYTES
 
-    c = w = ms = exact = fp = 0
-    sc = sw = sms = sfp = unknown = 0
+    out: list[Outcome] = []
     truth_addrs: set[int] = set()
     for row in truth:
         lin = linear(row.address)
         if lin in truth_addrs:
             raise ValueError(f"two truth rows at {row.address} (linear {lin:#x})")
         truth_addrs.add(lin)
-        is_small = small(lin)
-        if lin not in sizes:
-            unknown += 1
         m = by_addr.get(lin)
         if m is None:
             outcome = "missed"
@@ -148,23 +164,28 @@ def score(
             outcome = "correct"
         else:
             outcome = "wrong"
-        if is_small:
-            sc += outcome == "correct"
-            sw += outcome == "wrong"
-            sms += outcome == "missed"
-        else:
-            c += outcome == "correct"
-            w += outcome == "wrong"
-            ms += outcome == "missed"
-            exact += outcome == "correct" and len(m.libraries) == 1
-    for addr in by_addr:
-        if addr in truth_addrs:
+        sz, small = size(lin)
+        out.append(Outcome(row.address, qualified(row), row.source, sz, small,
+                           m.matched_name if m else "", m.libraries if m else (), outcome))
+    for lin, m in by_addr.items():
+        if lin in truth_addrs:
             continue
-        if small(addr):
-            sfp += 1
-        else:
-            fp += 1
+        sz, small = size(lin)
+        out.append(Outcome(m.address, "", "", sz, small, m.matched_name, m.libraries,
+                           "false_positive"))
+    return out
 
+
+def summarize(rows: list[Outcome]) -> Score:
+    """The Score of a list of outcomes; outcomes of several programs pool by concatenation."""
+    def n(outcome: str, small: bool) -> int:
+        return sum(1 for o in rows if o.outcome == outcome and o.small == small)
+
+    c, w, ms, fp = (n(x, False) for x in ("correct", "wrong", "missed", "false_positive"))
+    sc, sw, sms, sfp = (n(x, True) for x in ("correct", "wrong", "missed", "false_positive"))
+    exact = sum(1 for o in rows
+                if o.outcome == "correct" and not o.small and len(o.libraries) == 1)
+    unknown = sum(1 for o in rows if o.outcome != "false_positive" and o.size is None)
     matched = c + w + fp
     wrong_fraction = (w + fp) / matched if matched else None
     recall = c / (c + w + ms) if (c + w + ms) else None
@@ -175,6 +196,34 @@ def score(
         and recall >= MIN_RECALL
     )
     return Score(c, w, ms, exact, fp, sc, sw, sms, sfp, unknown, wrong_fraction, recall, passes)
+
+
+def score(
+    truth: list[NameRow],
+    matches: list[MatchRow],
+    sizes: dict,
+    true_library: str,
+) -> Score:
+    """`sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
+    return summarize(outcomes(truth, matches, sizes, true_library))
+
+
+def write_outcomes(rows: list[Outcome], path) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(OUTCOME_HEADER)
+        for o in rows:
+            w.writerow([o.address, o.truth_name, o.source, "" if o.size is None else o.size,
+                        int(o.small), o.matched_name, ";".join(o.libraries), o.outcome])
+
+
+def read_outcomes(path) -> list[Outcome]:
+    with open(path, newline="") as f:
+        r = csv.reader(f)
+        if next(r, None) != OUTCOME_HEADER:
+            raise ValueError(f"{path}: header is not {','.join(OUTCOME_HEADER)}")
+        return [Outcome(a, t, src, int(sz) if sz else None, sm == "1", mn, _split(libs), oc)
+                for a, t, src, sz, sm, mn, libs, oc in r]
 
 
 def format_report(s: Score, true_library: str) -> str:

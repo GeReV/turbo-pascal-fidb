@@ -8,9 +8,28 @@
 # ledger. headless Ghidra exits 0 even when a script throws, so success is judged by the
 # script's own "APPLYNAMES OK" sentinel, not by the exit status.
 #
+# Every import first runs ghidra_scripts/MzLastPage.java as a -preScript: Ghidra's MzLoader
+# drops an MZ image's last 512-byte page when e_cblp == 0 (it computes (e_cp-1)*512 +
+# e_cblp, but 0 means a full page), so that page's real bytes would be uninitialized.
+# MzLastPage writes them from the file, ledgered ("mz: initialized ..."); success also
+# needs its "MZLASTPAGE OK" sentinel.
+#
+# --seeds SEEDS.csv (address,noreturn; from `tpnames --seeds`) runs
+# ghidra_scripts/SeedFunctions.java as a headless -preScript: it creates a function at each
+# seed address and flags the noreturn=1 ones BEFORE analysis, so analysis does not run a
+# caller's body past a CALL to a terminating routine (the TP7 main program swallowing
+# InitTurbo). HeadlessAnalyzer runs pre-scripts, then reAnalyzeAll + startAnalysis, then
+# post-scripts, all in one session; so the order is import (no analysis yet), seeds,
+# auto-analysis, ghidra_scripts/CheckSeeds.java (first post-script), ApplyNames. Its ledger
+# rows go to the same --ledger (note "seed: ..."). CheckSeeds verifies AFTER analysis that
+# every created seed is still a function with an instruction at its entry, a body over one
+# byte and its no-return flag; any failure fails the import (rolled back, failing seeds
+# listed). Success then also needs "SEEDFUNCTIONS OK" and "SEEDCHECK OK". --seeds with
+# --no-analysis is a usage error (seeding exists to steer analysis).
+#
 # Usage:
 #   scripts/fidimport --project DIR/NAME --folder "Lib/Ver/Variant" --exe EXE \
-#                     --names names.csv --ledger ledger.csv [--no-analysis]
+#                     --names names.csv --ledger ledger.csv [--no-analysis | --seeds SEEDS.csv]
 #   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidimport ...     # alternative Ghidra install
 #   scripts/fidimport --help
 #
@@ -20,7 +39,8 @@
 #
 # Failure contract: a failed run leaves nothing behind. Headless Ghidra saves even when
 # a post-script throws, so on failure fidimport (a) deletes the whole project if THIS run
-# created it, otherwise relies on ApplyNames' ABORT_AND_DELETE (-okToDelete) to drop the
+# created it, otherwise relies on the scripts' ABORT_AND_DELETE (-okToDelete; SeedFunctions'
+# also stops analysis and ApplyNames) to drop the
 # imported program and verifies it is gone, and (b) truncates the ledger back to its
 # pre-run length (removing it if it did not exist). The log file is kept; its path is
 # printed. fidimport REFUSES (exit 3, nothing touched) if the program already exists in
@@ -45,16 +65,16 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "fidimport: $*" >&2; exit 2; }
 
-project="" folder="" exe="" names="" ledger="" noanalysis=""
+project="" folder="" exe="" names="" ledger="" noanalysis="" seeds=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --no-analysis) noanalysis="-noanalysis"; shift ;;
-    --project|--folder|--exe|--names|--ledger)
+    --project|--folder|--exe|--names|--ledger|--seeds)
       [ "$#" -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --project) project="$2" ;; --folder) folder="$2" ;; --exe) exe="$2" ;;
-        --names) names="$2" ;; --ledger) ledger="$2" ;;
+        --names) names="$2" ;; --ledger) ledger="$2" ;; --seeds) seeds="$2" ;;
       esac
       shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -65,6 +85,10 @@ for v in project folder exe names ledger; do
 done
 [ -f "$exe" ] || die "no such EXE: $exe"
 [ -f "$names" ] || die "no such names CSV: $names"
+if [ -n "$seeds" ]; then
+  [ -z "$noanalysis" ] || die "--seeds needs auto-analysis; it cannot be used with --no-analysis"
+  [ -f "$seeds" ] || die "no such seeds CSV: $seeds"
+fi
 projdir="$(dirname "$project")"
 projname="$(basename "$project")"
 [ -d "$projdir" ] || die "project directory does not exist: $projdir"
@@ -73,6 +97,13 @@ projname="$(basename "$project")"
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 exe="$(abs "$exe")"; names="$(abs "$names")"
 ledger="$(abs "$ledger")"
+# MzLastPage always runs first: Ghidra's MzLoader drops the last 512-byte page when
+# e_cblp == 0 (see ghidra_scripts/MzLastPage.java); this loads it from the file, ledgered.
+prescript=(-preScript MzLastPage.java "$exe" "$ledger") checkscript=()
+if [ -n "$seeds" ]; then
+  prescript+=(-preScript SeedFunctions.java "$(abs "$seeds")" "$ledger")
+  checkscript=(-postScript CheckSeeds.java)
+fi
 projdir="$(cd "$projdir" && pwd)"
 
 prog="$(basename "$exe")"
@@ -116,13 +147,20 @@ log="$(mktemp "${TMPDIR:-/tmp}/fidimport.XXXXXX")"
 echo "fidimport: importing $prog into $projdir/$projname:/${folder#/} (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname/${folder#/}" \
   -import "$exe" -processor "x86:LE:16:Real Mode" $noanalysis -okToDelete \
-  -scriptPath "$SELF/ghidra_scripts" \
+  -scriptPath "$SELF/ghidra_scripts" "${prescript[@]}" "${checkscript[@]}" \
   -postScript ApplyNames.java "$names" "$ledger" > "$log" 2>&1
 rc=$?
 
-if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || ! grep -q "APPLYNAMES OK" "$log"; then
+seeds_ok=1
+if [ -n "$seeds" ] && { ! grep -q "SEEDFUNCTIONS OK" "$log" || ! grep -q "SEEDCHECK OK" "$log"; }; then
+  seeds_ok=0
+fi
+if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || [ "$seeds_ok" -eq 0 ] \
+   || ! grep -q "MZLASTPAGE OK" "$log" || ! grep -q "APPLYNAMES OK" "$log"; then
   echo "fidimport: FAILED (exit $rc); log kept at $log; last lines:" >&2
   tail -25 "$log" >&2
+  # every failing seed, even if the list is longer than the tail
+  grep -o "SEEDCHECK BAD.*" "$log" | sed 's/ *(GhidraScript) *$//; s/^/fidimport: /' >&2
   # roll back: the project if we created it, else verify the program was dropped
   if [ "$proj_existed" -eq 0 ]; then
     rm -rf "$projdir/$projname.rep" "$projdir/$projname.gpr" "$projdir/$projname.lock" "$projdir/$projname.lock~"
@@ -136,5 +174,8 @@ if [ "$rc" -ne 0 ] || grep -q "SCRIPT ERROR" "$log" || ! grep -q "APPLYNAMES OK"
   fi
   exit 1
 fi
+grep -o "MZLASTPAGE OK.*" "$log" | tail -1 >&2
+[ -n "$seeds" ] && grep -o "SEEDFUNCTIONS OK.*" "$log" | tail -1 >&2
+[ -n "$seeds" ] && grep -o "SEEDCHECK OK.*" "$log" | tail -1 >&2
 grep -o "APPLYNAMES OK.*" "$log" | tail -1 >&2
 exit 0

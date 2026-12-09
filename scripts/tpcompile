@@ -1,0 +1,68 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpcompile — compile one Turbo Pascal program with a given TP install under DOSBox-X.
+#
+# Why it exists: every probe is built the same way under 6.0, 7.0 and 7.01, and a failed
+# build must never leave an earlier run's EXE/MAP looking like this run's output (DOSBox-X
+# does not pass TPC's errorlevel back). It copies TPC.EXE, TURBO.TPL, the install's *.TPU and
+# the *.PAS files beside the source into a fresh space-free work dir under $TMPDIR and runs
+#   TPC /GD /Q /B [/$X...] NAME.PAS > TPC.LOG
+# It requires NAME.EXE and NAME.MAP both written during this run. OUT then holds NAME.EXE,
+# NAME.MAP, NAME.OVR (overlaid programs), TPC.LOG (compiler output) and TPC.CMD (the command
+# line). OUT's previous NAME.EXE/.MAP/.OVR/TPC.LOG/TPC.CMD are deleted before the build.
+#
+# Usage:
+#   scripts/tpcompile --tp local/tp/60-1990 --src probes/PROBETXT.PAS --out local/build/60-1990/PROBETXT
+#   scripts/tpcompile --tp local/tp/70 --src probes/PROBE87.PAS --define E- --out local/build/70/PROBE87-87
+#
+# --define X+ / X- (repeatable) adds a /$X+ / /$X- compiler switch.
+# Prints: COMPILED <OUT>/<NAME>.EXE
+#
+# Exit codes: 0 compiled; 1 compile failed (TPC's `Error N:` lines, or why, on stderr);
+#             2 usage error.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import dosrun  # noqa: E402
+from tpfidb.tpcompile import CompileError, compile_probe  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpcompile: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="tpcompile", description="Compile a TP program under DOSBox-X.")
+    ap.add_argument("--tp", required=True, type=Path, help="flat TP install (TPC.EXE, TURBO.TPL, *.TPU)")
+    ap.add_argument("--src", required=True, type=Path, help="program source NAME.PAS (8.3)")
+    ap.add_argument("--define", action="append", default=[], metavar="X+|X-",
+                    help="compiler switch, e.g. E- (repeatable)")
+    ap.add_argument("--out", required=True, type=Path, help="output directory")
+    ap.add_argument("--timeout", type=int, default=300, help="seconds before kill (default 300)")
+    args = ap.parse_args(argv)
+    if not dosrun.DEFAULT_DOSBOX.exists():
+        print(f"tpcompile: DOSBox-X not found: {dosrun.DEFAULT_DOSBOX}", file=sys.stderr)
+        return 2
+    try:
+        r = compile_probe(args.tp, args.src, args.out, args.define, args.timeout)
+    except ValueError as e:
+        print(f"tpcompile: {e}", file=sys.stderr)
+        return 2
+    except CompileError as e:
+        print(f"tpcompile: {args.src.name} failed with {args.tp}:\n{e}", file=sys.stderr)
+        return 1
+    print(f"COMPILED {r.outputs[0]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

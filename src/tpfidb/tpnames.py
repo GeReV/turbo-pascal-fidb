@@ -1,0 +1,296 @@
+"""tpnames: place System's code blocks inside a Turbo Pascal EXE, and name what can be named.
+
+Why it exists: a TP map lists the publics of every unit except System's code, so System's
+routines are anonymous in a probe EXE. The System TPU knows them by entry index and code block
+(`tpu`), and SYSTEM.PAS names entry k for 7.x (`syspas`). This module finds where each TPU
+block landed in the EXE, from bytes alone, so entries get addresses. It never looks at Ghidra
+function starts: Task 7 seeds Ghidra from this output, so using them would be circular.
+
+Placement (`place_blocks`):
+  - The linker copies a subset of System's blocks, in TPU block order, back to back with no
+    padding: measured on both OVERLAP probes, the linked blocks' sizes sum exactly to the
+    map's System segment length (6.0: 30/39 blocks; 7.0: 32/47). So a placement is an
+    in-order subset of blocks whose concatenation fills the segment exactly.
+  - A block matches at a position when every non-fixup byte equals the EXE's. Fixup bytes
+    (`Block.fixups`) are masked; nothing else is tolerated. A block with `fixups is None`
+    raises (the 90%-tolerance path is not implemented; `tpu` always decodes fixups).
+  - Zero-size blocks are never taken: they carry no byte evidence and no entry can sit in
+    one (`tpu` requires entry offset < block size).
+  - TIE RULE: every matching cover is equally evidenced (all non-fixup bytes equal), so
+    there is no score to break a tie. Exactly one cover is required; two or more raise
+    PlacementError "ambiguous" naming two candidate block lists. Zero raise "no cover".
+"""
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+
+from .names import NameRow
+from .syspas import External
+from .tpmap import LOAD_SEG
+from .tpu import SystemUnit
+
+SOURCE = "syspas"
+SYSTEM = "System"
+
+
+class PlacementError(ValueError):
+    pass
+
+
+def ghidra_segment(linear_start: int) -> str:
+    """Ghidra segment of a map segment starting at `linear_start` (offset 0 within it)."""
+    if linear_start % 16:
+        raise PlacementError(f"System segment start {linear_start:#x} is not on a paragraph")
+    return f"{LOAD_SEG + linear_start // 16:04x}"
+
+
+def _matches(code: bytes, mask: frozenset[int], seg: bytes, pos: int) -> bool:
+    if pos + len(code) > len(seg):
+        return False
+    if seg[pos:pos + len(code)] == code:
+        return True
+    return all(i in mask or code[i] == seg[pos + i] for i in range(len(code)))
+
+
+def place_blocks(unit: SystemUnit, segment: bytes) -> list[tuple[int, int]]:
+    """(block index, offset in segment) for the unique in-order exact cover, in block order."""
+    blocks = unit.blocks
+    for b in blocks:
+        if b.fixups is None:
+            raise PlacementError(f"block {b.index} has no fixup list; tolerant matching is "
+                                 f"not implemented")
+    masks = [frozenset(b.fixups or ()) for b in blocks]
+    n, total = len(blocks), len(segment)
+    deepest = [0]  # furthest segment offset any partial cover reached, for the error
+
+    @lru_cache(maxsize=None)
+    def count(i: int, pos: int) -> int:
+        """Number of covers (capped at 2) of segment[pos:] using blocks i.."""
+        deepest[0] = max(deepest[0], pos)
+        if pos == total:
+            return 1
+        if i == n:
+            return 0
+        c = count(i + 1, pos)
+        b = blocks[i]
+        if c < 2 and b.size and _matches(b.code, masks[i], segment, pos):
+            c += count(i + 1, pos + b.size)
+        return min(c, 2)
+
+    def walk(i: int, pos: int, prefer_skip: bool) -> list[tuple[int, int]]:
+        out: list[tuple[int, int]] = []
+        while pos < total:
+            b = blocks[i]
+            can_take = (b.size and _matches(b.code, masks[i], segment, pos)
+                        and count(i + 1, pos + b.size) > 0)
+            can_skip = count(i + 1, pos) > 0
+            if can_take and not (prefer_skip and can_skip):
+                out.append((i, pos))
+                pos += b.size
+            i += 1
+        return out
+
+    found = count(0, 0)
+    if found == 0:
+        raise PlacementError(
+            f"no cover: no in-order subset of the {n} TPU blocks fills the {total:#x}-byte "
+            f"System segment with every non-fixup byte equal (furthest partial cover reached "
+            f"segment offset {deepest[0]:#x})")
+    first = walk(0, 0, prefer_skip=False)
+    if found > 1:
+        second = walk(0, 0, prefer_skip=True)
+        raise PlacementError(
+            f"ambiguous: more than one in-order block cover fills the {total:#x}-byte System "
+            f"segment, e.g. blocks {[b for b, _ in first]} and {[b for b, _ in second]}")
+    return first
+
+
+def _entries_in(unit: SystemUnit, placement: list[tuple[int, int]]):
+    at = dict(placement)
+    for e in unit.entries:
+        if e.block is not None and e.block in at:
+            yield e, at[e.block] + e.offset
+
+
+def entry_addresses(unit: SystemUnit, placement: list[tuple[int, int]],
+                    seg_ghidra: str) -> dict[int, str]:
+    """Entry index -> Ghidra `seg:off` for every non-dummy entry in a linked block."""
+    return {e.index: f"{seg_ghidra}:{off:04x}" for e, off in _entries_in(unit, placement)}
+
+
+def system_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: str,
+                externals: list[External] | None,
+                dropped: list[tuple[int, str, str]] | None = None) -> list[NameRow]:
+    """7.x: entry k <= len(externals) is externals[k-1]. 6.0 (no externals): no rows.
+
+    One row per address (the names CSV feeds a one-name-per-function truth): when entries
+    alias one address (7.0: WriteEnd/ReadEnd; LibEntry..InitTask 151-154, the MSDOS
+    branch's {MAIN} declarations, all on a 3-byte load of 00FFh into AX that falls into entry 3), the
+    LOWEST entry index wins. Each loser is appended to `dropped` as (index, name, winner).
+    """
+    if externals is None:
+        return []
+    for k, x in enumerate(externals, 1):
+        if x.index != k:
+            raise ValueError(f"externals out of order: position {k} has index {x.index}")
+    addrs = entry_addresses(unit, placement, seg_ghidra)
+    rows: list[NameRow] = []
+    by_addr: dict[str, str] = {}
+    for k in sorted(addrs):
+        if k > len(externals):
+            continue
+        name = externals[k - 1].name
+        if addrs[k] in by_addr:
+            if dropped is not None:
+                dropped.append((k, name, by_addr[addrs[k]]))
+            continue
+        by_addr[addrs[k]] = name
+        rows.append(NameRow(addrs[k], name, SYSTEM, SOURCE))
+    return rows
+
+
+# --- name spelling from the version's .INT interface files ---------------------------------
+
+_COMMENT = re.compile(r"\{.*?\}|\(\*.*?\*\)|'[^']*'", re.S)
+_HEADING = re.compile(r"\b(?:procedure|function|constructor|destructor)\s+([A-Za-z_]\w*)", re.I)
+_OBJECT = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*object\b", re.I)
+_SECTION = re.compile(r"\b(interface|implementation)\b", re.I)
+_UNIT = re.compile(r"\bunit\s+([A-Za-z_]\w*)\s*;", re.I)
+
+
+def unit_heading(text: str) -> str | None:
+    """The unit's own spelling from its `unit X;` heading (comments ignored), or None."""
+    m = _UNIT.search(_COMMENT.sub(" ", text))
+    return m[1] if m else None
+
+
+def interface_spellings(text: str) -> dict[str, str]:
+    """UPPER name -> spelling, for routine headings and object types in the INTERFACE part."""
+    code = _COMMENT.sub(" ", text)
+    start = end = None
+    for m in _SECTION.finditer(code):
+        if m[1].lower() == "interface" and start is None:
+            start = m.end()
+        elif m[1].lower() == "implementation" and start is not None:
+            end = m.start()
+            break
+    if start is None:
+        return {}
+    part = code[start:end]
+    out: dict[str, str] = {}
+    for rx in (_HEADING, _OBJECT):
+        for m in rx.finditer(part):
+            out.setdefault(m[1].upper(), m[1])
+    return out
+
+
+def canonical_names(rows: list[NameRow], int_texts: dict[str, str],
+                    counts: dict[str, int] | None = None) -> list[NameRow]:
+    """Respell each row's name and unit as its unit's .INT file spells them (case-insensitive).
+
+    `int_texts` maps a unit name (any case: the .INT file stem) to .INT text. The unit field
+    takes the spelling of that file's `unit X;` heading (so 6.0's `OBJECTS` and 7.0's
+    `Objects` compare equal); a heading naming a different unit raises ValueError; no file,
+    or no heading, keeps the unit as it is. The name is looked up in the INTERFACE headings;
+    dotted names (Type.Method) are respelled part by part and only if every part is found.
+    `@init` is not looked up. No match keeps the map's spelling. If `counts` is given it
+    receives respelled / unchanged / no_match / skipped (names) and units_respelled.
+    """
+    tables = {u.upper(): interface_spellings(t) for u, t in int_texts.items()}
+    units: dict[str, str] = {}
+    for u, t in int_texts.items():
+        head = unit_heading(t)
+        if head is None:
+            continue
+        if head.upper() != u.upper():
+            raise ValueError(f"{u}.INT: heading names unit {head!r}, not {u!r}")
+        units[u.upper()] = head
+    c = {"respelled": 0, "unchanged": 0, "no_match": 0, "skipped": 0, "units_respelled": 0}
+    out = []
+    for r in rows:
+        unit = units.get(r.unit.upper(), r.unit)
+        if unit != r.unit:
+            c["units_respelled"] += 1
+            r = NameRow(r.address, r.name, unit, r.source)
+        if r.name.startswith("@"):
+            c["skipped"] += 1
+            out.append(r)
+            continue
+        table = tables.get(r.unit.upper(), {})
+        parts = [table.get(p.upper()) for p in r.name.split(".")]
+        if None in parts:
+            c["no_match"] += 1
+            out.append(r)
+            continue
+        name = ".".join(parts)
+        if name == r.name:
+            c["unchanged"] += 1
+            out.append(r)
+        else:
+            c["respelled"] += 1
+            out.append(NameRow(r.address, name, r.unit, r.source))
+    if counts is not None:
+        counts.update(c)
+    return out
+
+
+@dataclass(frozen=True)
+class EntryRow:
+    index: int
+    address: str
+    block: int
+    linked_size: int  # size of the linked block the entry sits in (== TPU block size)
+
+
+def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: str) -> list[EntryRow]:
+    return [EntryRow(e.index, f"{seg_ghidra}:{off:04x}", e.block, unit.blocks[e.block].size)
+            for e, off in _entries_in(unit, placement)]
+
+
+# --- function-start seeds for Ghidra (Task 7) -----------------------------------------------
+
+# System externals that never return: each reaches DOS function 4Ch (terminate) on every path
+# and has no RET. Read from the 7.0 RTL source's real-mode (MSDOS) branch, MAIN.ASM / ERRC.ASM
+# (the names are SYSTEM.PAS's, `parse_externals(text, {"MSDOS"})`; descriptions, not source):
+#   HaltError (2)   MAIN.ASM: pops the caller's return address into BX:CX (the error address)
+#                   and JMPs to Terminate, which runs the exit procedures, closes Input/Output,
+#                   restores the saved vectors and ends with the DOS terminate call (function 4Ch). No RET.
+#   HaltTurbo (3)   MAIN.ASM: clears BX:CX and falls through into Terminate (above).
+#   Overflow (10)   ERRC.ASM: loads run-time error 215 and jumps to HaltError.
+#   RangeError (13) ERRC.ASM: loads run-time error 201 and jumps to HaltError.
+#   LibEntry, LibExit, LibExitProc, InitTask (151-154)  MAIN.ASM, real mode: dummy labels on
+#                   the Ctrl-C handler's load of exit code 255, which falls through into HaltTurbo.
+#                   They alias one address (the names CSV keeps LibEntry); all four are listed
+#                   so the set does not depend on which alias wins.
+# Rejected: InOutCheck, RangeCheck, StackCheck (RETF on the no-error path, JMP HaltError
+# only on error); NewPtr, DisposePtr, MethodCheck (same shape); InitEM87 (JMPs to HaltTurbo
+# only when no 8087 and no emulator, else returns via Init8087). `Halt` and `RunError` are the
+# Pascal-level names of HaltTurbo/HaltError: they are not SYSTEM.PAS externals, so a names CSV
+# never carries them. Internal error stubs (RRangeError, ROverflow, RDivZero in F48H) are
+# not externals and get no name, so they cannot be selected by name here. Terminate
+# (entry 157, MAIN.ASM: the common tail of HaltError/HaltTurbo, ending in the DOS exit call)
+# never returns. Since the reviewed 7.x RTL rows (inputs/hand-names-7x.csv, source rtl) it
+# HAS a name in 7.x names CSVs, but it is deliberately not in this set (round 1 left the set
+# unchanged), so its seed stays plain (noreturn=0). Nothing CALLs it (HaltError JMPs,
+# HaltTurbo falls in), so the missing flag changes no caller's flow.
+NORETURN_NAMES = frozenset({"HaltError", "HaltTurbo", "Overflow", "RangeError",
+                            "LibEntry", "LibExit", "LibExitProc", "InitTask"})
+
+
+@dataclass(frozen=True)
+class SeedRow:
+    address: str
+    noreturn: int  # 1 = flag the function no-return before analysis
+
+
+def seed_rows(entries: list[EntryRow], rows: list[NameRow]) -> list[SeedRow]:
+    """One seed per distinct placed entry address, sorted by address.
+
+    noreturn is 1 when a System row of the names CSV at that address is in NORETURN_NAMES
+    (rows of other units never flag: a program may spell a routine `Halt` too).
+    """
+    flag: dict[str, int] = {e.address: 0 for e in entries}
+    for r in rows:
+        if r.unit == SYSTEM and r.address in flag and r.name in NORETURN_NAMES:
+            flag[r.address] = 1
+    return [SeedRow(a, flag[a]) for a in sorted(flag)]

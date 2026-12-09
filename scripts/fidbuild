@@ -27,7 +27,7 @@
 #
 # Usage:
 #   scripts/fidbuild --project DIR/NAME --root FOLDER --out FILE.fidb \
-#                    [--units lib_a,lib_b] [--common-symbols FILE]
+#                    [--units lib_a,lib_b] [--common-symbols FILE] [--exclude FILE]
 #   TPFIDB_GHIDRA=/path/to/ghidra scripts/fidbuild ...      # alternative Ghidra install
 #   scripts/fidbuild --help
 #
@@ -35,11 +35,14 @@
 #   project). --units limits entry to those units (default: every IMPORTED function); an
 #   empty --units "" is a usage error (exit 2), never "all". Entries are trimmed.
 #   --common-symbols is a file of symbol names (one per line) too common to be used as
-#   parent/child distinguishers. The project is opened read-only.
+#   parent/child distinguishers. --exclude is scripts/fidcollisions' output: lines
+#   "family/version/variant<TAB>Unit.Name<TAB>full hash"; a function of that library with
+#   that name and FID full hash is kept out (counted as "collision"). The project is opened
+#   read-only.
 #
 # Output (stdout, last line):
 #   FIDB <path>: <L> libraries, <F> functions (excluded: N non-imported, M other-unit,
-#        K too-short, D duplicate, T thunk)
+#        K too-short, D duplicate, T thunk, X collision)
 # Everything up to the "(" is the stable, parseable part; L and F are re-read from the
 # finished file. Details per library go to the log, whose path is printed on failure.
 #
@@ -59,15 +62,16 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "fidbuild: $*" >&2; exit 2; }
 
-project="" root="" out="" units="" common="" units_given=0
+project="" root="" out="" units="" common="" exclude="" units_given=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --project|--root|--out|--units|--common-symbols)
+    --project|--root|--out|--units|--common-symbols|--exclude)
       [ "$#" -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --project) project="$2" ;; --root) root="$2" ;; --out) out="$2" ;;
         --units) units="$2"; units_given=1 ;; --common-symbols) common="$2" ;;
+        --exclude) exclude="$2" ;;
       esac
       shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -83,6 +87,7 @@ projdir="$(dirname "$project")"
 projname="$(basename "$project")"
 [ -f "$projdir/$projname.gpr" ] || die "no Ghidra project at $project (.gpr not found)"
 [ -z "$common" ] || [ -f "$common" ] || die "no such common-symbols file: $common"
+[ -z "$exclude" ] || [ -f "$exclude" ] || die "no such exclude file: $exclude"
 outdir="$(dirname "$out")"
 [ -d "$outdir" ] || die "output directory does not exist: $outdir"
 
@@ -91,6 +96,7 @@ out="$(abs "$out")"
 projdir="$(cd "$projdir" && pwd)"
 [ ! -e "$out" ] || { echo "fidbuild: $out already exists; refusing to merge (remove it first)" >&2; exit 3; }
 [ -z "$common" ] || common="$(abs "$common")"
+[ -z "$exclude" ] || exclude="$(abs "$exclude")"
 case "$root" in /*) ;; *) root="/$root" ;; esac
 
 work="$out.work.$$.fidb"
@@ -102,7 +108,7 @@ trap cleanup EXIT
 echo "fidbuild: building from $projdir/$projname:$root (log $log)" >&2
 timeout 900 "$SELF/scripts/ghidra-headless" "$projdir" "$projname" -readOnly -noanalysis \
   -scriptPath "$SELF/ghidra_scripts" \
-  -preScript BuildFidDb.java "$root" "$work" "$packed" "${units:-ALL}" "${common:-NONE}" \
+  -preScript BuildFidDb.java "$root" "$work" "$packed" "${units:-ALL}" "${common:-NONE}" "${exclude:-NONE}" \
   > "$log" 2>&1
 rc=$?
 
@@ -118,5 +124,5 @@ fi
 
 line="$(grep -o "BUILDFIDDB OK.*" "$log" | tail -1)"
 get() { echo "$line" | sed -n "s/.* $1=\([0-9]*\).*/\1/p"; }
-echo "FIDB $out: $(get libraries) libraries, $(get functions) functions (excluded: $(get nonimported) non-imported, $(get otherunit) other-unit, $(get tooshort) too-short, $(get duplicate) duplicate, $(get thunk) thunk)"
+echo "FIDB $out: $(get libraries) libraries, $(get functions) functions (excluded: $(get nonimported) non-imported, $(get otherunit) other-unit, $(get tooshort) too-short, $(get duplicate) duplicate, $(get thunk) thunk, $(get collision) collision)"
 exit 0

@@ -1,0 +1,204 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpnames — place System's TPU code blocks in a Turbo Pascal EXE and write its full names CSV.
+#
+# Why it exists: a TP map names every unit routine except System's code. This places the
+# System TPU's blocks in the EXE from byte evidence alone (never Ghidra function starts: the
+# output seeds Ghidra), gives every linked entry an address (ENTRIES.csv), names 7.x entries
+# from SYSTEM.PAS's externals, and respells the map's names as the version's .INT files do.
+# No exact cover, or more than one, is an error naming the candidates (exit 1).
+#
+# Usage:
+#   scripts/tpnames --exe OVERLAP.EXE --map OVERLAP.MAP --tpl local/tp/70/TURBO.TPL \
+#       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv \
+#       [--seeds seeds.csv]
+#   scripts/tpnames ... --tiers reports/names-60-1990.csv     # 6.0: System from the tiers
+#   scripts/tpnames ... --syspas SYSTEM.PAS --rtl-names inputs/hand-names-7x.csv --rtl-version 70
+#   scripts/tpnames --help
+#
+# --rtl-names CSV --rtl-version 70|701 (7.x, with --syspas): name System entries past the
+#   externals from inputs/hand-names-7x.csv, REVIEWED rows of that version only
+#   (rtlnames.reviewed: reviewer controller+review); source `rtl`. An entry on an address
+#   that already has a System name gets none (listed with the dropped aliases); a reviewed
+#   entry whose block this EXE does not link gets none and is listed on the
+#   `rtl skipped (block not linked) <n>; <index> <name>; ...` line.
+# --tiers CSV (6.0 only; exclusive with --syspas): the tier names tptiers wrote, keyed by
+#   FULL-LINK address. Each placed entry k is named by the tier row at
+#   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
+#   = the tier. So the seeds' no-return flags cover 6.0 too. Without either flag, System
+#   gets no names (seeds are then all plain).
+#
+# Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas or tier rows);
+#   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
+#   SEEDS.csv (address,noreturn), with --seeds: one row per distinct entry address, noreturn=1
+#   where its System name is in tpnames.NORETURN_NAMES; input to `fidimport --seeds`.
+#   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
+#   A map public on a System entry address is an error (exit 1). Names and units are
+#   respelled as the .INT files spell them. All CSVs are written to temps and renamed,
+#   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
+#   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
+#   with --seeds a
+#   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
+#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>][, rtl <r>]), <e> entries
+#   placed, <k>/<m> blocks linked` (tiers only with --tiers, rtl only with --rtl-names).
+#
+# Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
+import argparse
+import csv
+import os
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import names, rtlnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpnames: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _system_segment(m):
+    segs = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "SYSTEM"]
+    if len(segs) != 1:
+        raise tpmap.TpMapError(f"expected one System CODE segment, found {len(segs)}")
+    return segs[0]
+
+
+def _image(exe: bytes) -> bytes:
+    if exe[:2] not in (b"MZ", b"ZM") or len(exe) < 0x1C:
+        raise ValueError("not an MZ executable")
+    return exe[struct.unpack_from("<H", exe, 8)[0] * 16:]
+
+
+def _int_texts(int_dir: Path) -> dict:
+    out = {}
+    for p in sorted(int_dir.iterdir()):
+        if p.is_file() and p.suffix.upper() == ".INT":
+            out[p.stem] = p.read_bytes().decode("latin-1")
+    return out
+
+
+def _write_csv(path: Path, header, rows) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def _write_all(out: Path, rows, entries_path: Path, entries, seeds_path, seeds) -> None:
+    """Write every CSV to a temp file beside its target, then rename: a failure (raised)
+    leaves neither a partial file nor a temp behind."""
+    targets = [out, entries_path] + ([seeds_path] if seeds_path else [])
+    tmps = [t.with_name(f".{t.name}.{os.getpid()}.tmp") for t in targets]
+    try:
+        names.write_names(rows, tmps[0])
+        _write_csv(tmps[1], ["index", "address", "block", "linked_size"],
+                   ([e.index, e.address, e.block, e.linked_size] for e in entries))
+        if seeds_path:
+            _write_csv(tmps[2], ["address", "noreturn"], ([s.address, s.noreturn] for s in seeds))
+        for t, target in zip(tmps, targets):
+            os.replace(t, target)
+    finally:
+        for t in tmps:
+            t.unlink(missing_ok=True)
+
+
+def main(argv):
+    ap = _Parser(prog="tpnames", description="Place System in a TP EXE; write names and entries.")
+    ap.add_argument("--exe", type=Path, required=True)
+    ap.add_argument("--map", type=Path, required=True, help="the TPC /GD map of the EXE")
+    ap.add_argument("--tpl", type=Path, required=True, help="the version's TURBO.TPL")
+    ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name System entries")
+    ap.add_argument("--tiers", type=Path,
+                    help="6.0: full-link tier names CSV (tptiers --out) to name System entries")
+    ap.add_argument("--rtl-names", type=Path, help="7.x: inputs/hand-names-7x.csv")
+    ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
+    ap.add_argument("--int-dir", type=Path, required=True,
+                    help="the version's install dir holding *.INT (name spelling)")
+    ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
+    ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
+    ap.add_argument("--seeds", type=Path, help="seeds CSV to write (for fidimport --seeds)")
+    args = ap.parse_args(argv)
+    if args.tiers and args.syspas:
+        ap.error("--tiers and --syspas are exclusive (6.0 uses --tiers, 7.x --syspas)")
+    if bool(args.rtl_names) != bool(args.rtl_version) or (args.rtl_names and not args.syspas):
+        ap.error("--rtl-names needs --rtl-version and --syspas")
+    try:
+        m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
+        seg = _system_segment(m)
+        image = _image(args.exe.read_bytes())
+        length = seg.stop + 1 - seg.start
+        if seg.start + length > len(image):
+            raise ValueError(f"EXE image ({len(image):#x} bytes) ends before System's segment "
+                             f"{seg.start:#x}..{seg.stop:#x}")
+        unit = tpu.read_system_unit(args.tpl.read_bytes())
+        externals = None
+        if args.syspas:
+            externals = syspas.parse_externals(args.syspas.read_bytes().decode("latin-1"),
+                                               {"MSDOS"})
+        int_texts = _int_texts(args.int_dir)
+        seg_g = tpnames.ghidra_segment(seg.start)
+        placement = tpnames.place_blocks(unit, image[seg.start:seg.start + length])
+        counts = {}
+        map_rows = tpnames.canonical_names(m.rows, int_texts, counts)
+        dropped = []
+        sys_rows = tpnames.system_rows(unit, placement, seg_g, externals, dropped)
+        clash = {r.address for r in map_rows} & {r.address for r in sys_rows}
+        if clash:
+            raise ValueError(f"map publics and placed System entries share addresses "
+                             f"{sorted(clash)}: placement or map is wrong")
+        entries = tpnames.entry_rows(unit, placement, seg_g)
+        tier_rows = []
+        if args.tiers:
+            tier_rows = tiers.exe_rows(names.read_names(args.tiers),
+                                       tiers.full_link_addresses(unit),
+                                       {e.index: e.address for e in entries})
+            clash = {r.address for r in map_rows} & {r.address for r in tier_rows}
+            if clash:
+                raise ValueError(f"map publics and tier-named System entries share addresses "
+                                 f"{sorted(clash)}: placement or map is wrong")
+            sys_rows = sys_rows + tier_rows
+        rtl_rows = []
+        rtl_skipped: list[tuple[int, str]] = []
+        if args.rtl_names:
+            rtl_rows = rtlnames.rtl_rows(
+                rtlnames.reviewed(rtlnames.read_rows(args.rtl_names), args.rtl_version),
+                {e.index: e.address for e in entries}, {r.address for r in sys_rows}, dropped,
+                {e.index for e in unit.entries}, rtl_skipped)
+            clash = {r.address for r in map_rows} & {r.address for r in rtl_rows}
+            if clash:
+                raise ValueError(f"map publics and rtl-named System entries share addresses "
+                                 f"{sorted(clash)}: placement or map is wrong")
+            sys_rows = sys_rows + rtl_rows
+        seeds = tpnames.seed_rows(entries, map_rows + sys_rows) if args.seeds else []
+        _write_all(args.out, map_rows + sys_rows, args.entries, entries, args.seeds, seeds)
+    except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
+        print(f"tpnames: {e}", file=sys.stderr)
+        return 1
+
+    print("canonical names: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print(f"aliases dropped {len(dropped)}"
+          + "".join(f"; {k} {n} (kept {w})" for k, n, w in dropped))
+    if args.rtl_names:
+        print(f"rtl skipped (block not linked) {len(rtl_skipped)}"
+              + "".join(f"; {k} {n}" for k, n in rtl_skipped))
+    if args.seeds:
+        print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
+    tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
+    tiers_part += f", rtl {len(rtl_rows)}" if args.rtl_names else ""
+    print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
+          f"syspas {len(sys_rows) - len(tier_rows) - len(rtl_rows)}{tiers_part}), {len(entries)} entries placed, "
+          f"{len(placement)}/{len(unit.blocks)} blocks linked")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
