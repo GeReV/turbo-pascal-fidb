@@ -10,8 +10,10 @@
 #
 # Usage:
 #   scripts/tpinstall --from local/extract/70 --out local/tp/70
+#   scripts/tpinstall --from local/round2/x55a --from local/round2/x55a-arc --out local/tp/55
 #
-# --from is an `extract` output dir (files/<disk>/*). Every *.ZIP is unpacked with host
+# --from is an `extract` output dir (files/<disk>/*); repeatable (e.g. a tpunarc output dir
+# beside the extract dir), disk dir names must be distinct across them. Every *.ZIP is unpacked with host
 # unzip, other files are copied; all land flat under UPPER-CASED names. Same name with
 # identical bytes is kept once. OUT/INSTALL.CSV lists name,sha256,from.
 # --skip ZIP (repeatable) leaves an inner zip out, e.g. a conflicting alternative; it is
@@ -44,14 +46,16 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv):
     ap = _Parser(prog="tpinstall", description="Install a TP version's zips into a flat dir.")
-    ap.add_argument("--from", dest="src", type=Path, required=True, help="extract output dir")
+    ap.add_argument("--from", dest="src", type=Path, action="append", required=True,
+                    help="extract output dir (repeatable)")
     ap.add_argument("--out", type=Path, required=True, help="install dir (absent or empty)")
     ap.add_argument("--skip", action="append", default=[], metavar="ZIP",
                     help="inner zip base name to leave out (repeatable); reported on stderr")
     args = ap.parse_args(argv)
-    if not args.src.is_dir():
-        print(f"tpinstall: not a directory: {args.src}", file=sys.stderr)
-        return 2
+    for src in args.src:
+        if not src.is_dir():
+            print(f"tpinstall: not a directory: {src}", file=sys.stderr)
+            return 2
     try:
         res = install.install_version(args.src, args.out, set(args.skip))
     except install.OutputNotEmpty as e:

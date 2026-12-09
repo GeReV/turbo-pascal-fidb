@@ -4,7 +4,9 @@ Why it exists: the floppy images hold the product as many inner .ZIP files (PKWA
 which Python's zipfile cannot read) spread over several disks, plus a few loose files. The
 DOS compiler and our probes need one flat, space-free directory (`local/tp/<slug>/`).
 
-Input is an `extract` output dir: `<dir>/files/<disk>/*`. Every `*.ZIP` there is unpacked
+Input is one or more `extract` output dirs: `<dir>/files/<disk>/*` (tpunarc output has the
+same layout, one `<disk>` per archive). Disk dir names must be distinct across the dirs, so
+each file's origin `<disk>/<file>` names it unambiguously. Every `*.ZIP` there is unpacked
 (host unzip, via extract's vetted unpacker); every other file is copied. All members land
 flat in OUT under their UPPER-CASED base name. The same name arriving twice with identical
 bytes is kept once; with different bytes it is refused (InstallConflict names both sources).
@@ -69,16 +71,28 @@ def _add(res: InstallResult, out: Path, src: Path, name: str, origin: str) -> No
 
 
 def install_version(
-    extract_dir: Path, out: Path, skip: frozenset[str] | set[str] = frozenset()
+    extract_dirs: list[Path], out: Path, skip: frozenset[str] | set[str] = frozenset()
 ) -> InstallResult:
-    """`skip`: base names (case-insensitive) of inner zips to leave out; recorded in
+    """`extract_dirs`: one or more extract output dirs, read in order.
+    `skip`: base names (case-insensitive) of inner zips to leave out; recorded in
     InstallResult.skipped so a deliberate omission is never silent."""
+    if isinstance(extract_dirs, (str, Path)):
+        raise TypeError("extract_dirs must be a list of directories")
     skip_l = {n.lower() for n in skip}
-    extract_dir = Path(extract_dir)
     out = Path(out)
-    disks = sorted(p for p in (extract_dir / "files").glob("*") if p.is_dir())
-    if not disks:
-        raise InstallError(f"{extract_dir}: no files/<disk>/ directories")
+    if not extract_dirs:
+        raise InstallError("no extract dirs given")
+    disks: list[Path] = []
+    seen: dict[str, Path] = {}
+    for extract_dir in map(Path, extract_dirs):
+        these = sorted(p for p in (extract_dir / "files").glob("*") if p.is_dir())
+        if not these:
+            raise InstallError(f"{extract_dir}: no files/<disk>/ directories")
+        for d in these:
+            if d.name in seen:
+                raise InstallError(f"disk dir {d.name!r} is in both {seen[d.name]} and {extract_dir}")
+            seen[d.name] = extract_dir
+        disks += these
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise OutputNotEmpty(f"{out} exists and is not empty")
 

@@ -1,0 +1,105 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpunarc — unpack every .ARC archive of an extracted TP release with Borland's UNPACK.COM.
+#
+# Why it exists: TP 5.5's disks carry most of the product inside .ARC archives (SEA ARC
+# "Squashed"/"Crunched"), which tpinstall cannot open. The disks also carry UNPACK.COM, the
+# unpacker Borland shipped for them; this runs it under DOSBox-X (via dosrun) and checks
+# every result against the archive's own listing (/V) and CRC test (/T) before keeping it.
+#
+# Usage:
+#   scripts/tpunarc --from local/round2/x55a --out local/round2/x55a-arc
+#   scripts/tpinstall --from local/round2/x55a --from local/round2/x55a-arc --out local/tp/55
+#
+# --from is an `extract` output dir. It must hold exactly one UNPACK.COM and at least one
+# *.ARC directly under FROM/files/*/. Each archive's members go to OUT/files/<ARCSTEM>/
+# (the extract layout, so tpinstall can read OUT), and OUT/UNARC.CSV lists arc,name,length.
+# OUT is built in a temporary sibling dir and renamed into place only when every archive
+# passed, so a failure leaves no partial OUT.
+# Prints: UNARC <arc>: <n> files   (one per archive)
+#         UNARCED <out>: <a> archives, <f> files
+#
+# Exit codes: 0 OK; 1 an archive failed (DOSBox-X run, listing, test or size check);
+#             2 usage error, no or several UNPACK.COM, no .ARC, or two archives with one
+#             stem; 3 OUT exists and is not empty.
+import argparse
+import csv
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import unarc  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpunarc: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="tpunarc",
+                 description="Unpack a release's .ARC archives with its UNPACK.COM under DOSBox-X.")
+    ap.add_argument("--from", dest="src", type=Path, required=True, help="extract output dir")
+    ap.add_argument("--out", type=Path, required=True, help="output dir (absent or empty)")
+    ap.add_argument("--timeout", type=int, default=120,
+                    help="seconds per DOSBox-X run (default 120)")
+    args = ap.parse_args(argv)
+    if not args.src.is_dir():
+        print(f"tpunarc: not a directory: {args.src}", file=sys.stderr)
+        return 2
+    coms, arcs = unarc.find_inputs(args.src)
+    if len(coms) != 1:
+        print(f"tpunarc: need exactly one UNPACK.COM under {args.src}/files/*/, found "
+              f"{len(coms)}: {[str(c) for c in coms]}", file=sys.stderr)
+        return 2
+    if not arcs:
+        print(f"tpunarc: no *.ARC under {args.src}/files/*/", file=sys.stderr)
+        return 2
+    stems = [a.stem.upper() for a in arcs]
+    dup = sorted({s for s in stems if stems.count(s) > 1})
+    if dup:
+        print(f"tpunarc: several archives share a stem: {dup}", file=sys.stderr)
+        return 2
+    out = args.out
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        print(f"tpunarc: {out} exists and is not empty", file=sys.stderr)
+        return 3
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{out.name}.tmp.", dir=out.parent))
+    try:
+        rows = []
+        for arc in arcs:
+            stem = arc.stem.upper()
+            try:
+                members = unarc.unarc(arc, coms[0], tmp / "files" / stem, timeout_s=args.timeout)
+            except (unarc.UnarcError, OSError) as e:
+                print(f"tpunarc: {arc.name}: {e}", file=sys.stderr)
+                return 1
+            print(f"UNARC {arc.name}: {len(members)} files", flush=True)
+            rows += [(arc.name.upper(), name, n) for name, n in members]
+        with open(tmp / "UNARC.CSV", "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["arc", "name", "length"])
+            w.writerows(rows)
+        if out.exists():
+            out.rmdir()  # checked empty above
+        tmp.rename(out)
+        tmp = None
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print(f"UNARCED {out}: {len(arcs)} archives, {len(rows)} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
