@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# round1-build — build the TP 6.0/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
+# round1-build — build the TP 6.0 (two releases)/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
 #
 # Why it exists: round 1's verdict (spec §6, §10, §12) is one long serial pipeline over
-# three versions: name and import 27 probe programs, build one database, compile Borland's
+# the versions: name and import 9 probe programs per version (four versions since round 2:
+# 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01), build one database, compile Borland's
 # demo programs as held-out tests, match each against the WHOLE database and score it. One
 # driver keeps every switch (folders, units, truth source per version) in one place, so the
 # measurement can be rerun exactly.
@@ -20,17 +21,18 @@
 #   1 lib      per version and probe, WORK/lib/SLUG/PROBE/: the probe EXE copied as PROBE.EXE
 #              (PROBE87-87 builds PROBE87.EXE too; one folder cannot hold two programs of one
 #              name), NAMES.csv and SEEDS.csv. 7.x: the probe build's own (tpmap + syspas).
-#              6.0: tpnames rerun with --tiers reports/names-60-1990.csv, so System is named
-#              by tier and the seeds carry the no-return flags of the tier names.
+#              6.0: tpnames rerun with --tiers reports/names-SLUG.csv (60-1990: the round-1
+#              tiers; 60-1991: the names carried from 1990 plus inputs/hand-names-60-1991.csv),
+#              so System is named by tier and the seeds carry the no-return flags of the tier names.
 #              7.x with reviewed rows in inputs/hand-names-7x.csv (reviewer controller+review):
 #              tpnames rerun with --syspas --rtl-names, so entries past the externals are
 #              named (source rtl); without reviewed rows the probe build's files are copied.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
-#              names (VERSION: "6.0 (10-23-1990)", "7.0 (1992)", "7.01").
+#              names (VERSION: "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
 #              scripts/tpcompile and named with scripts/tpnames (7.x --syspas --rtl-names,
-#              6.0 --tiers):
+#              6.0 --tiers with its own release's CSV):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
 #              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
 #              `Error N:` line). Delete a SKIP to retry that program.
@@ -50,7 +52,8 @@
 #              sanity check of the pipeline itself.
 #   7 score    scripts/fidvalidate --detail per program (exit 1 = the bar failed, a result),
 #              then scripts/fidaccuracy pools each version -> reports/accuracy-SLUG.csv (with
-#              the 6.0 tier of every applied name, for all three versions: a 6.0 name can be
+#              the 6.0 tier of every applied name (from the 1990 tiers; the 1991 names are the
+#              same names), for all versions: a 6.0 name can be
 #              applied in a 7.x program) and
 #              WORK/score/accuracy-SLUG.txt. Library under test: "Turbo Pascal/<VERSION>/real-mode".
 #
@@ -58,8 +61,8 @@
 # (scores of an earlier database); --rescore exits 2 if --db is missing, and 3 if a kept
 # WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
 # by step 6, differs or is missing). Any run exits 3 when the naming inputs differ from those
-# WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of the tier names,
-# SYSTEM.PAS and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
+# WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of both 6.0 tier
+# CSVs, the 1991 hand rows, SYSTEM.PAS and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
 # Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
@@ -107,10 +110,14 @@ else
   fi
 fi
 
-SLUGS=(60-1990 70 701)
-declare -A VER=([60-1990]="6.0 (10-23-1990)" [70]="7.0 (1992)" [701]="7.01")
+SLUGS=(60-1990 60-1991 70 701)
+declare -A VER=([60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
 PROBES=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X)
+# the System names of each 6.0 release (tpnames --tiers); TIERS (1990) also gives fidaccuracy
+# the tier of every applied 6.0 name (the 1991 names are the same names, source carried/hand)
 TIERS="$root/reports/names-60-1990.csv"
+declare -A TIERCSV=([60-1990]="$TIERS" [60-1991]="$root/reports/names-60-1991.csv")
+HAND601991="$root/inputs/hand-names-60-1991.csv"
 SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
 HAND7X="$root/inputs/hand-names-7x.csv"
 for s in "${SLUGS[@]}"; do
@@ -119,7 +126,10 @@ for s in "${SLUGS[@]}"; do
     [ -f "$root/local/build/$s/$p/NAMES.csv" ] || die "no probe build at local/build/$s/$p (scripts/tpprobes $s)"
   done
 done
-[ -f "$TIERS" ] || die "no tier names at $TIERS"
+for s in "${!TIERCSV[@]}"; do
+  [ -f "${TIERCSV[$s]}" ] || die "no tier names at ${TIERCSV[$s]}"
+done
+[ -f "$HAND601991" ] || die "no 6.0 (6-11-1991) hand names at $HAND601991"
 [ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
 [ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
 
@@ -135,11 +145,13 @@ for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
         print(f"{v},{k},{n}")' "$root/src" "$HAND7X" "$@" || die "bad $HAND7X"
 }
 # inputs_fp: everything WORK/lib and the held-out truth are derived from: the reviewed 7.x
-# rows, then sha256 of TIERS, SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
+# rows, then sha256 of both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of
+# the 1991 tier rows), SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
 # (paths relative to the repo, so the fingerprint does not depend on where it is checked out).
 inputs_fp() {
   reviewed || return 1
-  local files=("reports/names-60-1990.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
+  local files=("reports/names-60-1990.csv" "reports/names-60-1991.csv"
+               "inputs/hand-names-60-1991.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
   for s in "${SLUGS[@]}"; do
     for p in "${PROBES[@]}"; do
       for f in "$root/local/build/$s/$p"/*.EXE "$root/local/build/$s/$p/NAMES.csv" \
@@ -156,7 +168,7 @@ if [ -d "$work/lib" ]; then
   fp_was=""
   [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
   if [ "$fp_now" != "$fp_was" ]; then
-    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, SYSTEM.PAS or a probe" \
+    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 1991 hand rows, SYSTEM.PAS or a probe" \
       "build's EXE/NAMES/SEEDS) differ from those $work/lib was built with; refusing" \
       "(use a new --work, --project and --db)" >&2
     diff <(echo "$fp_was") <(echo "$fp_now") | grep '^[<>]' | head -5 >&2
@@ -166,8 +178,8 @@ fi
 
 # system_args SLUG: the tpnames flags that name System for that version
 system_args() {
-  if [ "$1" = 60-1990 ]; then
-    echo "--tiers"; echo "$TIERS"
+  if [ -n "${TIERCSV[$1]:-}" ]; then
+    echo "--tiers"; echo "${TIERCSV[$1]}"
   else
     echo "--syspas"; echo "$SYSPAS"; echo "--rtl-names"; echo "$HAND7X"
     echo "--rtl-version"; echo "$1"
@@ -197,7 +209,7 @@ for s in "${SLUGS[@]}"; do
     [ "${#exe[@]}" -eq 1 ] && [ -f "${exe[0]}" ] && [ "${#map[@]}" -eq 1 ] || fail "$b: expected one EXE and one MAP"
     rm -rf "$d"; mkdir -p "$d"
     cp -f "${exe[0]}" "$d/$p.EXE" || fail "copy ${exe[0]}"
-    if [ "$s" = 60-1990 ] || [ -n "$(reviewed "$s")" ]; then
+    if [ -n "${TIERCSV[$s]:-}" ] || [ -n "$(reviewed "$s")" ]; then
       "$root/scripts/tpnames" --exe "${exe[0]}" --map "${map[0]}" --tpl "$tp/TURBO.TPL" \
         --int-dir "$tp" "${sysargs[@]}" --out "$d/NAMES.csv" --entries "$d/ENTRIES.csv" \
         --seeds "$d/SEEDS.csv" > "$d/tpnames.txt" || fail "tpnames $s $p"
@@ -298,7 +310,7 @@ if [ "$rescore" -eq 0 ]; then
   "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
     --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (see above)"
   cat "$work/fidbuild.txt"
-  grep -q "^FIDB .*: 3 libraries" "$work/fidbuild.txt" || fail "the database does not hold 3 libraries"
+  grep -q "^FIDB .*: 4 libraries" "$work/fidbuild.txt" || fail "the database does not hold 4 libraries"
 fi
 
 # --- 6 match ----------------------------------------------------------------------------------
