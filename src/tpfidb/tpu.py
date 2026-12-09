@@ -58,7 +58,10 @@ Entry record: (0, 0, block-map offset, offset in block). Words 0 and 1 are zero 
 
 Fixup (reloc) record, 8 bytes: (byte unit?, byte type, word ref, word target, word patch).
   `patch` is the byte offset within the block of the 16-bit word the linker writes.
-  Type bytes seen: 0x00, 0x10, 0x20, 0x50, 0x90, 0xA0, 0xD0; their meaning is not decoded.
+  Type bytes seen: 6.0 0x00, 0x10, 0x50, 0x60, 0x90, 0xA0, 0xD0; 7.0 has 0x20 and no 0x60.
+  Their meaning is not decoded. The first byte is 0 in every record of 6.0 (both releases)
+  and 7.0, and is not kept.
+  Block.relocs keeps each record as Reloc(type, ref, target, patch), in file order.
   Block.fixups lists every patched BYTE: patch and patch+1 for each record, sorted.
   Verified: for every block the probe links (6.0: 30 blocks, 7.0: 32, placed by the overlap
   scratch's ent60/ent70.csv), every byte that differs between the TPU block and the EXE lies
@@ -67,6 +70,7 @@ Fixup (reloc) record, 8 bytes: (byte unit?, byte type, word ref, word target, wo
 """
 import struct
 from dataclasses import dataclass
+from typing import NamedTuple
 
 SIGNATURES = ("TPU9", "TPUQ")
 # signature -> (header end, code size, typed-const size, reloc size) word offsets
@@ -80,12 +84,21 @@ class TpuError(ValueError):
     pass
 
 
+class Reloc(NamedTuple):
+    """One fixup record of a block (module doc); patch is the byte offset in the block."""
+    type: int
+    ref: int
+    target: int
+    patch: int
+
+
 @dataclass(frozen=True)
 class Block:
     index: int
     size: int
     code: bytes
     fixups: list[int] | None  # patched byte offsets within the block; None if not found
+    relocs: tuple[Reloc, ...] = ()  # the block's fixup records, in file order
 
 
 @dataclass(frozen=True)
@@ -172,15 +185,16 @@ def read_system_unit(tpl: bytes) -> SystemUnit:
         if rbytes % _REC:
             raise TpuError(f"block {i} (record at {rec_at:#x}): reloc size {rbytes:#x} is not "
                            f"a multiple of {_REC}")
-        fixups: set[int] = set()
-        for k, (_, _, _, _, patch) in enumerate(r.recs(rpos, rpos + rbytes, "<BBHHH",
-                                                        f"block {i} fixups")):
+        relocs: list[Reloc] = []
+        for k, (_, rtype, ref, target, patch) in enumerate(
+                r.recs(rpos, rpos + rbytes, "<BBHHH", f"block {i} fixups")):
             if patch + 2 > size:
                 raise TpuError(f"fixup at {rpos + k * _REC:#x}: patch offset {patch:#x} + 2 "
                                f"is past block {i}'s size {size:#x}")
-            fixups.update((patch, patch + 1))
+            relocs.append(Reloc(rtype, ref, target, patch))
+        fixups = sorted({p for rec in relocs for p in (rec.patch, rec.patch + 1)})
         blocks.append(Block(index=i, size=size, code=tpl[cpos:cpos + size],
-                            fixups=sorted(fixups)))
+                            fixups=fixups, relocs=tuple(relocs)))
         cpos += size
         rpos += rbytes
 

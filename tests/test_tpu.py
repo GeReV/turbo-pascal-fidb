@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tpfidb.tpu import Block, Entry, SystemUnit, TpuError, read_system_unit
+from tpfidb.tpu import Block, Entry, Reloc, SystemUnit, TpuError, read_system_unit
 
 ROOT = Path(__file__).parent.parent
 TPL60 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
@@ -69,11 +69,21 @@ def test_synthetic_tpu(sig):
     unit = read_system_unit(data)
     assert unit == SystemUnit(
         signature=sig,
-        blocks=[Block(index=0, size=12, code=B0, fixups=[1, 2, 7, 8]),
+        blocks=[Block(index=0, size=12, code=B0, fixups=[1, 2, 7, 8],
+                      relocs=(Reloc(0xD0, 0, 0, 1), Reloc(0xD0, 0, 0, 7))),
                 Block(index=1, size=7, code=B1, fixups=[])],
         entries=[Entry(index=1, block=0, offset=0), Entry(index=2, block=None, offset=0xFFFF),
                  Entry(index=3, block=1, offset=3)],
     )
+
+
+def test_synthetic_tpu_keeps_reloc_records():
+    # the builder writes one (0, 0xD0, 0, 0, patch) record per fixup, blocks in order
+    data = _tpu(blocks=[(B0, [7, 1]), (B1, [3])], entries=[(0, 0), (1, 0)])
+    unit = read_system_unit(data)
+    assert unit.blocks[0].relocs == (Reloc(0xD0, 0, 0, 7), Reloc(0xD0, 0, 0, 1))  # file order
+    assert unit.blocks[1].relocs == (Reloc(0xD0, 0, 0, 3),)
+    assert unit.blocks[0].fixups == [1, 2, 7, 8]
 
 
 def test_bad_signature_raises():
@@ -148,6 +158,16 @@ def test_tp60_system():
     assert unit.blocks[18].size - e9.offset == 15
     assert (e10.block, e10.offset) == (18, 0)
     assert (e5.block, e5.offset) == (18, 4)
+
+
+@needs60
+def test_tp60_reloc_records():
+    unit = read_system_unit(TPL60.read_bytes())
+    assert sum(len(b.relocs) for b in unit.blocks) == 533
+    assert {r.type for b in unit.blocks for r in b.relocs} == \
+        {0x00, 0x10, 0x50, 0x60, 0x90, 0xA0, 0xD0}
+    for b in unit.blocks:
+        assert b.fixups == sorted({p for r in b.relocs for p in (r.patch, r.patch + 1)}), b.index
 
 
 @needs70

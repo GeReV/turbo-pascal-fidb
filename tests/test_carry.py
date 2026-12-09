@@ -1,4 +1,5 @@
 """carry: TP 6.0 System names from the 10-23-1990 release to 6-11-1991 (synthetic + real)."""
+import struct
 import subprocess
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import pytest
 
 from tpfidb.carry import carry
 from tpfidb.names import read_names
-from tpfidb.tpu import Block, Entry, SystemUnit
+from tpfidb.tpu import Block, Entry, Reloc, SystemUnit
 from test_tpu import _tpu
 
 ROOT = Path(__file__).parent.parent
@@ -16,10 +17,15 @@ TPL91 = ROOT / "local" / "tp" / "60-1991" / "TURBO.TPL"
 NAMES90 = ROOT / "reports" / "names-60-1990.csv"
 
 
-def _unit(blocks, entries, fixups=None):
-    """As tests/test_tiers.py: blocks are code bytes, entries (block, offset) from index 1."""
-    fixups = fixups or {}
-    return SystemUnit("TPU9", [Block(i, len(c), c, sorted(fixups.get(i, [])))
+def _unit(blocks, entries, fixups=None, relocs=None):
+    """As tests/test_tiers.py: blocks are code bytes, entries (block, offset) from index 1.
+    relocs: block -> [Reloc]; a block given here gets its fixups from those records."""
+    fixups = dict(fixups or {})
+    relocs = relocs or {}
+    for i, rs in relocs.items():
+        fixups[i] = {p for r in rs for p in (r.patch, r.patch + 1)}
+    return SystemUnit("TPU9", [Block(i, len(c), c, sorted(fixups.get(i, [])),
+                                     tuple(relocs.get(i, ())))
                                for i, c in enumerate(blocks)],
                       [Entry(k + 1, b, o) for k, (b, o) in enumerate(entries)])
 
@@ -89,6 +95,49 @@ def test_block_sizes_may_differ():
     assert carry(u1, u2, {1: "X", 2: "Y"}) == ({2: "Y"}, [1])
 
 
+def _reloc_pair(changed):
+    """Entry 1 at 0..8 and entry 2 at 8..16 of block A; both units have the same bytes and the
+    same fixup positions (2, 10). `changed` replaces entry 1's record in the second unit."""
+    same = [Reloc(0xD0, 0, 0, 2), Reloc(0x10, 3, 4, 10)]
+    u1 = _unit([A], [(0, 0), (0, 8)], relocs={0: same})
+    u2 = _unit([A], [(0, 0), (0, 8)], relocs={0: [changed, same[1]]})
+    assert u1.blocks[0].fixups == u2.blocks[0].fixups == [2, 3, 10, 11]
+    return u1, u2
+
+
+def test_identical_reloc_records_are_carried():
+    u1, u2 = _reloc_pair(Reloc(0xD0, 0, 0, 2))
+    assert carry(u1, u2, {1: "Foo", 2: "Bar"}) == ({1: "Foo", 2: "Bar"}, [])
+
+
+def test_reloc_target_differs_is_not_carried():
+    u1, u2 = _reloc_pair(Reloc(0xD0, 0, 1, 2))
+    assert carry(u1, u2, {1: "Foo", 2: "Bar"}) == ({2: "Bar"}, [1])
+
+
+def test_reloc_type_differs_is_not_carried():
+    u1, u2 = _reloc_pair(Reloc(0x90, 0, 0, 2))
+    assert carry(u1, u2, {1: "Foo", 2: "Bar"}) == ({2: "Bar"}, [1])
+
+
+def test_reloc_ref_differs_is_not_carried():
+    u1, u2 = _reloc_pair(Reloc(0xD0, 7, 0, 2))
+    assert carry(u1, u2, {1: "Foo", 2: "Bar"}) == ({2: "Bar"}, [1])
+
+
+def test_reloc_outside_extent_is_ignored():
+    # the differing record (patch 2) lies in entry 1's extent, not entry 2's (8..16)
+    u1, u2 = _reloc_pair(Reloc(0xA0, 9, 9, 2))
+    assert carry(u1, u2, {2: "Bar"}) == ({2: "Bar"}, [])
+
+
+def test_relocs_in_is_extent_relative_and_sorted():
+    from tpfidb.carry import relocs_in
+    u = _unit([A], [(0, 0)], relocs={0: [Reloc(0x10, 3, 4, 12), Reloc(0xD0, 1, 2, 9),
+                                         Reloc(0x50, 0, 0, 2)]})
+    assert relocs_in(u, (0, 8, 16)) == [(1, 0xD0, 1, 2), (4, 0x10, 3, 4)]
+
+
 # --- CLI ------------------------------------------------------------------------------------
 
 def _run(*args):
@@ -144,6 +193,22 @@ def test_cli_writes_full_link_rows_and_report(tmp_path):
     assert "Four" not in out.read_text()
     assert r.stdout.strip().splitlines()[-1].startswith("TPCARRY ")
     assert "not-carried=2" in r.stdout
+
+
+def test_cli_reports_differing_reloc_records(tmp_path):
+    args, out, rep = _fixture(tmp_path, "")
+    p91 = Path(args[args.index("--tpl-to") + 1])
+    data = bytearray(p91.read_bytes())
+    # the builder writes records for patches 2 and 3 (block 0, entry 1); change the first
+    rec = struct.pack("<BBHHH", 0, 0xD0, 0, 0, 2)
+    at = data.index(rec)
+    struct.pack_into("<H", data, at + 4, 0x1234)  # its target word
+    p91.write_bytes(bytes(data))
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert "not-carried=1,2" in r.stdout
+    assert "| 1 | One | exact | relocation records differ (1 of 2) | unnamed |" in \
+        rep.read_text().splitlines()
 
 
 def test_cli_hand_row_for_carried_index_is_an_error(tmp_path):

@@ -7,8 +7,13 @@ TPU code proves it is the same routine, never by index alone.
 
 CARRY RULE (`carry`): entry k is carried when both units have k with an extent
 (tiers.extents), the two extents have the same length, the same fixup byte positions, equal
-bytes at every other position, at least tiers.MIN_EXACT_BYTES unmasked bytes, and k is named.
-This is the `exact` test of tiers.exact_indices, applied release to release.
+bytes at every other position, at least tiers.MIN_EXACT_BYTES unmasked bytes, equal
+relocation records (`relocs_in`: type, ref, target and extent-relative patch of every record
+patching inside the extent), and k is named. Without the reloc clause this is the `exact`
+test of tiers.exact_indices, applied release to release; the clause makes masked bytes count
+only where the linker would write the same thing (same record), so two routines that differ
+only in what a fixup points at are not the same code. On 6.0 1990 -> 1991 it changes no
+outcome (all records of the carried entries are identical).
 
 LAYOUT: the two units must have the same entry index set and the same (block, offset) per
 entry (dummies included); otherwise `carry` raises ValueError. Block SIZES may differ (that is
@@ -16,6 +21,14 @@ why full-link addresses differ between releases), so they are not compared.
 """
 from .tiers import MIN_EXACT_BYTES, _span, extents
 from .tpu import SystemUnit
+
+
+def relocs_in(unit: SystemUnit, ext: tuple[int, int, int]) -> list[tuple[int, int, int, int]]:
+    """(patch - lo, type, ref, target) for each relocation record of ext's block whose patch
+    lies in ext = (block, lo, hi), sorted."""
+    b, lo, hi = ext
+    return sorted((r.patch - lo, r.type, r.ref, r.target)
+                  for r in unit.blocks[b].relocs if lo <= r.patch < hi)
 
 
 def _layout(unit: SystemUnit) -> dict[int, tuple[int | None, int]]:
@@ -50,7 +63,9 @@ def same_code(unit_from: SystemUnit, unit_to: SystemUnit, k: int,
     cb, mb = _span(unit_to, xb[k])
     if len(ca) != len(cb) or ma != mb or len(ca) - len(ma) < MIN_EXACT_BYTES:
         return False
-    return all(i in ma or ca[i] == cb[i] for i in range(len(ca)))
+    if not all(i in ma or ca[i] == cb[i] for i in range(len(ca))):
+        return False
+    return relocs_in(unit_from, xa[k]) == relocs_in(unit_to, xb[k])
 
 
 def carry(unit_from: SystemUnit, unit_to: SystemUnit,

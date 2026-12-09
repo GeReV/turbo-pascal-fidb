@@ -43,6 +43,7 @@
 #   --report not (the pre-flight rules out the directory case that would cause it).
 import argparse
 import io
+from collections import Counter
 import os
 import sys
 from pathlib import Path
@@ -91,6 +92,12 @@ def _why_not(u_from, u_to, k, x_from, x_to) -> str:
     diff = sum(1 for i in range(len(ca)) if i not in ma and ca[i] != cb[i])
     if diff:
         return f"{diff} of {len(ca) - len(ma)} unmasked bytes differ"
+    if len(ca) - len(ma) >= tiers.MIN_EXACT_BYTES:
+        ra = carry.relocs_in(u_from, x_from[k])
+        rb = carry.relocs_in(u_to, x_to[k])
+        if ra != rb:
+            n = sum((Counter(ra) - Counter(rb)).values())
+            return f"relocation records differ ({n} of {len(ra)})"
     return (f"{len(ca) - len(ma)} unmasked bytes < MIN_EXACT_BYTES ({tiers.MIN_EXACT_BYTES}); "
             f"bytes and fixups otherwise identical")
 
