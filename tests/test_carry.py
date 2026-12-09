@@ -182,6 +182,7 @@ def test_cli_layout_mismatch_exits_1_and_writes_nothing(tmp_path):
     p91.write_bytes(_tpu(blocks=[(A, [2, 3]), (B, [])], entries=[(0, 0), (0, 8), (1, 0)]))
     r = _run(*args)
     assert r.returncode == 1 and "Traceback" not in r.stderr
+    assert "entry index sets differ" in r.stderr and "only in from [4]" in r.stderr
     assert not out.exists() and not rep.exists()
 
 
