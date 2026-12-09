@@ -43,9 +43,9 @@
 #   --report not (the pre-flight rules out the directory case that would cause it).
 import argparse
 import io
-from collections import Counter
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -96,8 +96,9 @@ def _why_not(u_from, u_to, k, x_from, x_to) -> str:
         ra = carry.relocs_in(u_from, x_from[k])
         rb = carry.relocs_in(u_to, x_to[k])
         if ra != rb:
-            n = sum((Counter(ra) - Counter(rb)).values())
-            return f"relocation records differ ({n} of {len(ra)})"
+            ca_, cb_ = Counter(ra), Counter(rb)
+            n = sum(((ca_ - cb_) + (cb_ - ca_)).values())  # symmetric multiset difference
+            return f"relocation records differ ({n} of {len(ra) + len(rb)})"
     return (f"{len(ca) - len(ma)} unmasked bytes < MIN_EXACT_BYTES ({tiers.MIN_EXACT_BYTES}); "
             f"bytes and fixups otherwise identical")
 

@@ -207,7 +207,7 @@ def test_cli_reports_differing_reloc_records(tmp_path):
     r = _run(*args)
     assert r.returncode == 0, r.stderr
     assert "not-carried=1,2" in r.stdout
-    assert "| 1 | One | exact | relocation records differ (1 of 2) | unnamed |" in \
+    assert "| 1 | One | exact | relocation records differ (2 of 4) | unnamed |" in \
         rep.read_text().splitlines()
 
 

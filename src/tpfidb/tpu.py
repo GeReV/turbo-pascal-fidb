@@ -44,7 +44,7 @@ Areas after the header, each starting on a 16-byte boundary:
   code + sum(size of blocks 0..i-1). Found by searching the TPL for a fixup-free run of
   InitTurbo's bytes from OVERLAP.EXE (6.0: found once, at 0x1389 = code + 9).
 
-Block-map record: (0, size, reloc bytes, 0xFFFF). Words 0 and 3 are constant in both files.
+Block-map record: (0, size, reloc bytes, 0xFFFF). Words 0 and 3 are constant in all three formats.
   The block's fixups are the next `reloc bytes / 8` records of the reloc area, blocks in order.
 
 Entry record: TPU9/TPUQ (0, 0, block-map offset, offset in block); words 0 and 1 are zero
@@ -93,16 +93,16 @@ _REC = 8  # block-map and fixup records, every signature
 _DUMMY = 0xFFFF
 
 
+class TpuError(ValueError):
+    pass
+
+
 def entry_record_size(signature: str) -> int:
     """Bytes per entry-table record: 4 for TPU6, 8 for TPU9/TPUQ. An entry-ref fixup's `ref`
     is a byte offset into the entry table, so ref // entry_record_size(sig) is the index."""
     if signature not in _LAYOUT:
         raise TpuError(f"bad TPU signature {signature!r}; expected one of {SIGNATURES}")
     return 4 if signature == "TPU6" else 8
-
-
-class TpuError(ValueError):
-    pass
 
 
 class Reloc(NamedTuple):

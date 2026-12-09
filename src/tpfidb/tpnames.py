@@ -210,9 +210,11 @@ def interface_spellings(text: str) -> dict[str, str]:
 
 def canonical_names(rows: list[NameRow], int_texts: dict[str, str],
                     counts: dict[str, int] | None = None) -> list[NameRow]:
-    """Respell each row's name and unit as its unit's .INT file spells them (case-insensitive).
+    """Respell each row's name and unit as its unit's interface text spells them
+    (case-insensitive).
 
-    `int_texts` maps a unit name (any case: the .INT file stem) to .INT text. The unit field
+    `int_texts` maps a unit name (any case: the interface file's stem) to its interface text
+    (interface_texts: a .INT file, or 5.5's unit .DOC). The unit field
     takes the spelling of that file's `unit X;` heading (so 6.0's `OBJECTS` and 7.0's
     `Objects` compare equal); a heading naming a different unit raises ValueError; no file,
     or no heading, keeps the unit as it is. The name is looked up in the INTERFACE headings;
@@ -227,7 +229,7 @@ def canonical_names(rows: list[NameRow], int_texts: dict[str, str],
         if head is None:
             continue
         if head.upper() != u.upper():
-            raise ValueError(f"{u}.INT: heading names unit {head!r}, not {u!r}")
+            raise ValueError(f"{u} interface text: heading names unit {head!r}, not {u!r}")
         units[u.upper()] = head
     c = {"respelled": 0, "unchanged": 0, "no_match": 0, "skipped": 0, "units_respelled": 0}
     out = []
