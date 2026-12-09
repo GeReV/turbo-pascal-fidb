@@ -7,6 +7,7 @@
 #
 # Usage:
 #   scripts/tpprobes 60-1990
+#   scripts/tpprobes 60-1991
 #   scripts/tpprobes 70
 #
 # For each probe P it runs
@@ -33,8 +34,8 @@ if [ "$#" -ne 1 ]; then
 fi
 case "$1" in
   -h|--help) usage; exit 0 ;;
-  60-1990|70|701) slug=$1 ;;
-  *) echo "tpprobes: unknown version slug: $1 (60-1990, 70 or 701)" >&2; exit 2 ;;
+  60-1990|60-1991|70|701) slug=$1 ;;
+  *) echo "tpprobes: unknown version slug: $1 (60-1990, 60-1991, 70 or 701)" >&2; exit 2 ;;
 esac
 
 tp=$root/local/tp/$slug
@@ -43,7 +44,7 @@ if [ ! -f "$tp/TPC.EXE" ]; then
   exit 2
 fi
 syspas=()
-if [ "$slug" != 60-1990 ]; then
+if [ "$slug" != 60-1990 ] && [ "$slug" != 60-1991 ]; then
   syspas=(--syspas "$root/local/round1/rtl00/SYSTEM.PAS")
 fi
 
