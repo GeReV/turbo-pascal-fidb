@@ -234,9 +234,13 @@ def test_fid_prefs_check_refuses_a_user_fidb(tmp_path):
     """Synthetic: a non-blank FID.USER.ADDED in any version's prefs refuses (rc 1, the line
     printed); blank, separator-only, commented or FID.INACTIVE-only prefs pass."""
     ok = [CLEAN, "FID.USER.ADDED=  ;  \n", "#FID.USER.ADDED=/x.fidb\nFID.USER.ADDED=\n",
+          "  # FID.USER.ADDED=/x.fidb\n", "\t!FID.USER.ADDED=/x.fidb\n",
           "FID.INACTIVE=/x.fidb\nFID.USER.ADDED=\n", "OTHER=1\n"]
     bad = ["FID.USER.ADDED=$USER_HOME/x.fidb\n", "FID.USER.ADDED = /x.fidb\n",
-           "FID.USER.ADDED:/x.fidb;/y.fidb\n", "FID.INACTIVE=\nFID.USER.ADDED=/x.fidb"]
+           "FID.USER.ADDED:/x.fidb;/y.fidb\n", "FID.INACTIVE=\nFID.USER.ADDED=/x.fidb",
+           # java.util.Properties: leading whitespace is skipped, and a # after the first
+           # character is part of the value, not a comment
+           "  FID.USER.ADDED=/x/a#b.fidb\n", "\tFID.USER.ADDED=/x.fidb\n"]
     for i, text in enumerate(ok):
         cfg = _prefs(tmp_path / f"ok{i}", ("ghidra_12.3_DEV", text))
         r = _source_fn("fid_prefs_check", f'fid_prefs_check "{cfg}"')

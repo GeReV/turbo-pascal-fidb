@@ -219,19 +219,22 @@ library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
 # fid_prefs_check CONFIGDIR: return 1, printing each offending "FILE: LINE", when a Ghidra
 # preferences file CONFIGDIR/*/preferences registers a user FidDb: a FID.USER.ADDED line whose
 # value is not blank (FidFileManager.USER_ADDED_FILES, ";"-separated paths). Strict on purpose:
-# any non-blank value refuses, even a path that does not exist (yet). Comment lines (# or !)
-# are skipped. FID.INACTIVE is not checked: it can only deactivate a database.
+# any non-blank value refuses, even a path that does not exist (yet). Comment lines (first
+# non-blank character # or !, as java.util.Properties reads them) are skipped. FID.INACTIVE is not checked: it can only deactivate a database.
 fid_prefs_check() {
-  local f line val rc=0
+  local f line trimmed val rc=0
   for f in "$1"/*/preferences; do
     [ -f "$f" ] || continue
     while IFS= read -r line || [ -n "$line" ]; do
-      case "$line" in
-        [[:space:]]*'#'*|'#'*|[[:space:]]*'!'*|'!'*) continue ;;
-        *FID.USER.ADDED*) ;;
+      # java.util.Properties: leading whitespace is skipped, then a line is a comment only
+      # when its FIRST character is # or ! (a # later in the line is part of the value)
+      trimmed="${line#"${line%%[![:space:]]*}"}"
+      case "$trimmed" in
+        '#'*|'!'*) continue ;;
+        FID.USER.ADDED*) ;;
         *) continue ;;
       esac
-      val="$(printf '%s' "$line" | sed -E 's/^[[:space:]]*FID\.USER\.ADDED[[:space:]]*[=:]?//; s/[[:space:];]+//g')"
+      val="$(printf '%s' "$trimmed" | sed -E 's/^FID\.USER\.ADDED[[:space:]]*[=:]?//; s/[[:space:];]+//g')"
       [ -z "$val" ] && continue
       echo "$f: $line"
       rc=1
