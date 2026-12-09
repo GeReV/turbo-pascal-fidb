@@ -62,7 +62,7 @@ def test_check_fresh_rejects_empty_file(tmp_path):
 
 
 def test_error_lines_picks_tpc_error():
-    log = ("Turbo Pascal  Version 6.0\r\n"
+    log = ("Turbo Pascal  Version 6.0  (banner line)\r\n"
            "BAD.PAS(3): Error 3: Unknown identifier.\r\n  Foo := 1;\r\n  ^")
     assert error_lines(log) == ["BAD.PAS(3): Error 3: Unknown identifier."]
 
