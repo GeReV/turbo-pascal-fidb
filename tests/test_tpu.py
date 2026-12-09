@@ -5,17 +5,31 @@ from pathlib import Path
 
 import pytest
 
-from tpfidb.tpu import Block, Entry, Reloc, SystemUnit, TpuError, read_system_unit
+from tpfidb.tpu import (SIGNATURES, Block, Entry, Reloc, SystemUnit, TpuError, entry_record_size,
+                        read_system_unit)
 
 ROOT = Path(__file__).parent.parent
 TPL60 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
 TPL70 = ROOT / "local" / "tp" / "70" / "TURBO.TPL"
+# 5.5: the installed copy once Task 3 has run, else the extracted 3.5" disk.
+TPL55 = next((p for p in (ROOT / "local" / "tp" / "55" / "TURBO.TPL",
+                          ROOT / "local" / "round2" / "x55a" / "files" /
+                          "Borland Turbo Pascal 5.5 (3.5)_Disk1" / "TURBO.TPL") if p.exists()),
+             ROOT / "local" / "tp" / "55" / "TURBO.TPL")
 OVL = ROOT / "local" / "round1" / "ovl"
 WORK60 = ROOT / "local" / "round1" / "work60"
 WORK70 = ROOT / "local" / "round1" / "work70"
 
 # Per-signature header words: (header end, code size, typed-const size, reloc size).
-_LAYOUT = {"TPU9": (0x1C, 0x1E, 0x20, 0x22), "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
+_LAYOUT = {"TPU6": (0x1A, 0x1C, 0x1E, 0x20), "TPU9": (0x1C, 0x1E, 0x20, 0x22),
+           "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
+
+
+def _entry_rec(sig, blockword, offset):
+    """TPU6 entry records are (block word, offset); later ones are (0, 0, block word, offset)."""
+    if sig == "TPU6":
+        return struct.pack("<2H", blockword, offset)
+    return struct.pack("<4H", 0, 0, blockword, offset)
 
 
 def _align(n):
@@ -35,10 +49,10 @@ def _tpu(sig="TPU9", name=b"SYSTEM", blocks=(), entries=(), first=(0xFFFF, 0xFFF
     name_ofs = len(hdr)
     name_rec = b"\x00\x00Y" + bytes([len(name)]) + name + b"\x00\x00"
     ent_ofs = name_ofs + len(name_rec)
-    recs = [struct.pack("<4H", 0, 0, *first)]
+    recs = [_entry_rec(sig, *first)]
     for blk, off in entries:
-        recs.append(struct.pack("<4H", 0, 0, 0xFFFF if blk is None else blk * 8,
-                                0xFFFF if blk is None else off))
+        recs.append(_entry_rec(sig, 0xFFFF if blk is None else blk * 8,
+                               0xFFFF if blk is None else off))
     ent = b"".join(recs)
     blk_ofs = ent_ofs + len(ent)
     bmap = b"".join(struct.pack("<4H", 0, len(code), 8 * len(fx), 0xFFFF) for code, fx in blocks)
@@ -62,7 +76,7 @@ B0 = bytes(range(0x10, 0x10 + 12))
 B1 = bytes(range(0x40, 0x40 + 7))
 
 
-@pytest.mark.parametrize("sig", ["TPU9", "TPUQ"])
+@pytest.mark.parametrize("sig", ["TPU6", "TPU9", "TPUQ"])
 def test_synthetic_tpu(sig):
     data = _tpu(sig, blocks=[(B0, [1, 7]), (B1, [])],
                 entries=[(0, 0), (None, 0), (1, 3)], consts=b"\x01\x02\x03")
@@ -86,10 +100,26 @@ def test_synthetic_tpu_keeps_reloc_records():
     assert unit.blocks[0].fixups == [1, 2, 7, 8]
 
 
-def test_bad_signature_raises():
+@pytest.mark.parametrize("bad", [b"TPU0", b"TPU5"])
+def test_bad_signature_raises(bad):
     data = bytearray(_tpu(blocks=[(B0, [])], entries=[(0, 0)]))
-    data[0:4] = b"TPU0"
+    data[0:4] = bad
     with pytest.raises(TpuError, match="signature"):
+        read_system_unit(bytes(data))
+
+
+def test_signatures_and_entry_record_size():
+    assert SIGNATURES == ("TPU6", "TPU9", "TPUQ")
+    assert [entry_record_size(s) for s in SIGNATURES] == [4, 8, 8]
+
+
+def test_tpu6_entry_table_not_whole_records_raises():
+    # reserved record + one entry = 8 bytes; move the block map back 2 -> a 6-byte table
+    data = bytearray(_tpu("TPU6", blocks=[(B0, [])], entries=[(0, 0)]))
+    ent_ofs, blk_ofs = struct.unpack_from("<2H", data, 0x0C)
+    assert blk_ofs - ent_ofs == 8
+    struct.pack_into("<H", data, 0x0E, blk_ofs - 2)
+    with pytest.raises(TpuError, match="entry table"):
         read_system_unit(bytes(data))
 
 
@@ -140,6 +170,51 @@ def test_reserved_record_not_dummy_raises():
 
 needs60 = pytest.mark.skipif(not TPL60.exists(), reason="Borland input absent")
 needs70 = pytest.mark.skipif(not TPL70.exists(), reason="Borland input absent")
+needs55 = pytest.mark.skipif(not TPL55.exists(), reason="Borland input absent")
+
+
+@needs55
+def test_tp55_system():
+    unit = read_system_unit(TPL55.read_bytes())
+    assert unit.signature == "TPU6"
+    assert len(unit.blocks) == 39
+    assert len(unit.entries) == 164
+    assert [e.index for e in unit.entries] == list(range(1, 165))
+    assert all(e.block is not None for e in unit.entries)
+    assert sum(b.size for b in unit.blocks) == 0x549B
+    assert sum(len(b.relocs) for b in unit.blocks) == 540
+    assert (unit.entries[0].block, unit.entries[0].offset) == (0, 0)
+
+
+@needs55
+@needs60
+def test_tp55_block0_starts_like_tp60():
+    """InitTurbo's first 16 bytes agree across 5.5 and 6.0 (both files read at run time)."""
+    u55 = read_system_unit(TPL55.read_bytes())
+    u60 = read_system_unit(TPL60.read_bytes())
+    assert u55.blocks[0].code[:16] == u60.blocks[0].code[:16]
+
+
+@pytest.mark.parametrize("tpl", [TPL55, TPL60])
+def test_reloc_ref_kinds(tpl):
+    """Types 0x00/0x10 reference an entry record; 0x50/0x60 reference their own block's record.
+    Types 0x90, 0xA0, 0xD0 (and 7.0's 0x20) are undecoded and not checked here."""
+    if not tpl.exists():
+        pytest.skip("Borland input absent")
+    unit = read_system_unit(tpl.read_bytes())
+    size = entry_record_size(unit.signature)
+    n_entry = n_self = 0
+    for b in unit.blocks:
+        for r in b.relocs:
+            if r.type in (0x00, 0x10):
+                assert r.ref % size == 0, (b.index, r)
+                assert 1 <= r.ref // size <= len(unit.entries), (b.index, r)
+                assert r.target == 0, (b.index, r)
+                n_entry += 1
+            elif r.type in (0x50, 0x60):
+                assert r.ref == 8 * b.index, (b.index, r)
+                n_self += 1
+    assert n_entry and n_self
 
 
 @needs60
@@ -183,7 +258,7 @@ def test_tp70_system():
     assert unit.entries[4].offset == 0
 
 
-@pytest.mark.parametrize("tpl", [TPL60, TPL70])
+@pytest.mark.parametrize("tpl", [TPL55, TPL60, TPL70])
 def test_second_unit_is_not_system(tpl):
     if not tpl.exists():
         pytest.skip("Borland input absent")
