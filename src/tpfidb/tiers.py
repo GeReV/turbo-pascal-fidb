@@ -139,8 +139,10 @@ def read_calls(path) -> list[Call]:
 
 
 def read_hand_rows(path) -> dict[int, HandRow]:
-    """inputs/hand-names-60.csv: index,name,evidence,reviewer -> {6.0 entry index: HandRow},
-    every row whatever its reviewer. Raises on a bad header, a short row, an empty cell, a
+    """A 6.0 hand file, index,name,evidence,reviewer -> {entry index: HandRow}, every row
+    whatever its reviewer. Read for both 6.0 releases: inputs/hand-names-60.csv (10-23-1990,
+    tptiers) and inputs/hand-names-60-1991.csv (6-11-1991, tpcarry); the index is that
+    release's System entry index. Raises on a bad header, a short row, an empty cell, a
     repeated index or a reviewer not in REVIEWERS."""
     with open(path, newline="") as f:
         r = csv.reader(f)

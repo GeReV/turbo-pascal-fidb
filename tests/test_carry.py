@@ -249,3 +249,46 @@ def test_real_60_1991_carry():
     assert missed == [16, 52, 114, 115, 156, 160]
     assert len(carried) == 151  # 59 and 66 alias one address: 150 CSV rows
     assert len({tiers.full_link_addresses(u91)[k] for k in carried}) == 150
+
+
+# --- freshness of the committed outputs ----------------------------------------------------
+
+HAND91 = ROOT / "inputs" / "hand-names-60-1991.csv"
+NAMES91 = ROOT / "reports" / "names-60-1991.csv"
+REPORT91 = ROOT / "reports" / "carry-60-1991.md"
+
+
+@pytest.mark.skipif(not (TPL90.exists() and TPL91.exists()), reason="Borland input absent")
+def test_committed_60_1991_names_are_fresh(tmp_path, hand=None):
+    """reports/names-60-1991.csv and reports/carry-60-1991.md are what tpcarry makes from the
+    committed inputs today: an input edited without a rerun (a hand row flipped to `pending`,
+    a 1990 name changed) fails here. `hand` overrides the hand file (the mutation check)."""
+    # the report lists its inputs as given: run from the repo root with repo-relative paths,
+    # as the committed report was made
+    out, rep = tmp_path / "names.csv", tmp_path / "carry.md"
+    rel = [str(x.relative_to(ROOT)) for x in (TPL90, TPL91, NAMES90, HAND91)]
+    r = subprocess.run([str(SCRIPT), "--tpl-from", rel[0], "--tpl-to", rel[1],
+                        "--names-from", rel[2], "--hand", str(hand) if hand else rel[3],
+                        "--out", str(out), "--report", str(rep)],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.read_bytes() == NAMES91.read_bytes(), "names-60-1991.csv is stale: rerun tpcarry"
+    assert rep.read_bytes() == REPORT91.read_bytes(), "carry-60-1991.md is stale: rerun tpcarry"
+
+
+@pytest.mark.skipif(not TPL90.exists(), reason="Borland input absent")
+def test_60_1990_hand_names_are_reviewed():
+    """Every `hand` row of reports/names-60-1990.csv is, by full-link address -> entry index
+    (an address may hold aliased indices), a `controller+review` row of inputs/hand-names-60.csv
+    with the same name."""
+    from tpfidb import tiers, tpu
+    full = tiers.full_link_addresses(tpu.read_system_unit(TPL90.read_bytes()))
+    hand = tiers.read_hand_rows(ROOT / "inputs" / "hand-names-60.csv")
+    rows = [r for r in read_names(NAMES90) if r.source == "hand"]
+    assert rows
+    for r in rows:
+        ks = [k for k, a in full.items() if a == r.address]
+        assert ks, f"{r.address} {r.name}: no entry at that full-link address"
+        ok = [k for k in ks if k in hand and hand[k].reviewer == tiers.REVIEWED
+              and hand[k].name == r.name]
+        assert ok, f"{r.address} {r.name} (indices {ks}): no reviewed hand row with that name"
