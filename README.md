@@ -169,7 +169,7 @@ Expected: `UNARCED …: 9 archives, 110 files` and `INSTALLED local/tp/55: 128 f
 | `same-code` | 6.0 | same FID full hash as exactly one 7.x entry, the same index |
 | `same-slot` | 6.0 | different code, same entry index, and called from the same source position in both versions' probes |
 | `hand` | 6.0, 5.5 | no 7.x counterpart; named from a Borland artifact (BP7 RTL source, EM86/EM87.OBJ PUBDEFs), reviewed, evidence in `inputs/hand-names-60.csv`. In 6.0 (6-11-1991): the 6 entries whose code differs from 1990, reviewed, evidence in `inputs/hand-names-60-1991.csv`. In 5.5: the 36 twins of named 6.0 entries whose relocations or callees differ, each reviewed (spec ruling B), evidence in `inputs/hand-names-55.csv` |
-| `carried` | 6.0 (6-11-1991), 5.5 | 6.0 (6-11-1991): the entry's masked TPU bytes equal 6.0 (10-23-1990)'s at the same index, so it takes the 1990 name (150 rows; `reports/carry-60-1991.md`). 5.5: `scripts/tpxmatch` matches the entry to a named 6.0 (10-23-1990) entry by identical code (bytes, fixups, canonical relocations, call targets), 92 rows (`reports/xmatch-55.md`) |
+| `carried` | 6.0 (6-11-1991), 5.5 | 6.0 (6-11-1991): the entry's masked TPU bytes equal 6.0 (10-23-1990)'s at the same index, so it takes the 1990 name (150 rows; `reports/carry-60-1991.md`). 5.5: `scripts/tpxmatch` matches the entry to a named 6.0 (10-23-1990) entry by identical code (bytes, fixups, canonical relocations, call targets; never across an undecoded relocation record), 92 rows (`reports/xmatch-55.md`) |
 
 ### Names kept out of the database (`scripts/fidcollisions`)
 

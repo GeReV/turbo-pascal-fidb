@@ -102,6 +102,20 @@ def test_synthetic_tpu_keeps_reloc_records():
     assert unit.blocks[0].fixups == [1, 2, 7, 8]
 
 
+@pytest.mark.parametrize("sig", ["TPU6", "TPU9", "TPUQ"])
+def test_nonzero_reloc_unit_byte_raises(sig):
+    """The record's first (unit?) byte is not kept by Reloc: a non-zero one must raise, not be
+    dropped (only 0 has been measured)."""
+    data = bytearray(_tpu(sig, blocks=[(B0, [1, 7])], entries=[(0, 0)]))
+    rec = struct.pack("<BBHHH", 0, 0xD0, 0, 0, 7)
+    at = bytes(data).index(rec)
+    data[at] = 0x01
+    with pytest.raises(TpuError, match="unit"):
+        read_system_unit(bytes(data))
+    data[at] = 0
+    assert read_system_unit(bytes(data)).blocks[0].relocs[1] == Reloc(0xD0, 0, 0, 7)
+
+
 @pytest.mark.parametrize("bad", [b"TPU0", b"TPU5"])
 def test_bad_signature_raises(bad):
     data = bytearray(_tpu(blocks=[(B0, [])], entries=[(0, 0)]))

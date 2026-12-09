@@ -216,6 +216,10 @@ def main(argv=None) -> int:
             for (cn, co), n_sites in Counter(c.callee_diffs).items():
                 L.append(f"- callee: new {new_ref(cn)} vs old {old_ref(co)}"
                          + (f" ({n_sites} sites)" if n_sites > 1 else ""))
+            for d in c.undecoded:
+                L.append(f"- undecoded record at p={d.p:#x} (equal raw, not decoded): new "
+                         f"{_raw(d.new)} -> {d.new_points_at}; old {_raw(d.old)} -> "
+                         f"{d.old_points_at}")
             if not c.reloc_diffs:
                 L.append("- relocation records: equal once normalised")
             if not c.callee_diffs:

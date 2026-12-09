@@ -254,6 +254,21 @@ guard_ghidra() {
     exit 1
   fi
 }
+# analysis_rows DIR: return 1, printing "FILE: address,name" for each, when a hash export
+# DIR/*.csv (ExportFidHashes: address,name,source,...) has a row of source ANALYSIS. A library
+# name must be IMPORTED (fidimport); ANALYSIS means an analyzer (Function ID with a registered
+# FidDb, round 2 step 2's first run) named the function first, and BuildFidDb would drop it.
+analysis_rows() {
+  python3 -I -c 'import csv, glob, os, sys
+bad = 0
+for f in sorted(glob.glob(os.path.join(sys.argv[1], "*.csv"))):
+    with open(f, newline="") as fh:
+        for row in csv.DictReader(fh):
+            if row.get("source") == "ANALYSIS":
+                print(os.path.basename(f) + ": " + row["address"] + "," + row["name"])
+                bad = 1
+sys.exit(bad)' "$1"
+}
 # log_fid_prefs WHERE: the FID lines of the headless prefs, to the run log
 log_fid_prefs() {
   local f lines=""
@@ -397,6 +412,14 @@ for s in "${SLUGS[@]}"; do
     mv -f "$out.tmp" "$out"
   done
 done
+if ! bad="$(analysis_rows "$work/hashes")"; then
+  echo "round1-build: FAILED: a hash export has functions named by analysis (source ANALYSIS)," \
+    "not by fidimport (IMPORTED); BuildFidDb would drop them. Was a user FidDb active during" \
+    "import? The project needs a fresh --work, --project and --db:" >&2
+  echo "$bad" | head -10 >&2
+  exit 1
+fi
+say "hashes: no ANALYSIS-named function in $(ls "$work/hashes"/*.csv | wc -l) exports"
 "$root/scripts/fidcollisions" --init-blocks --unnamed-twins --out "$work/exclude.tsv" --report "$work/collisions.csv" \
   "${hashargs[@]}" > "$work/collisions.txt" || fail "fidcollisions"
 say "$(tail -1 "$work/collisions.txt")"

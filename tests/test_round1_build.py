@@ -288,3 +288,33 @@ def test_every_ghidra_step_is_guarded():
         assert any(x.strip() == "guard_ghidra" for x in lines[max(0, i - 3):i]), lines[i]
     first_work = next(i for i, x in enumerate(lines) if x.startswith('mkdir -p "$work"'))
     assert "guard_ghidra" in [x.strip() for x in lines[:first_work]][-3:], lines[first_work - 3:first_work]
+
+
+HASH_HDR = "address,name,source,code_units,full_hash\n"
+
+
+def test_analysis_rows_refuses_analysis_named_functions(tmp_path):
+    """Synthetic: a hash export with a source-ANALYSIS row -> rc 1 naming the file and row;
+    IMPORTED/DEFAULT rows only -> rc 0. A name with a comma is read as CSV, not split."""
+    d = tmp_path / "hashes"
+    d.mkdir()
+    (d / "55-OVERLAP.csv").write_text(HASH_HDR + "1000:0010,FUN_1000_0010,DEFAULT,9,00aa\n"
+                                      '1000:0020,"Crt.X,Y",IMPORTED,9,00bb\n')
+    r = _source_fn("analysis_rows", f'analysis_rows "{d}"')
+    assert r.returncode == 0 and r.stdout == "", (r.stdout, r.stderr)
+    (d / "70-PROBETV.csv").write_text(HASH_HDR + "1000:0030,System.Terminate,ANALYSIS,65,00cc\n")
+    r = _source_fn("analysis_rows", f'analysis_rows "{d}"')
+    assert r.returncode == 1, (r.stdout, r.stderr)
+    assert r.stdout.strip() == "70-PROBETV.csv: 1000:0030,System.Terminate", r.stdout
+
+
+def test_analysis_gate_runs_after_the_hash_exports():
+    """Synthetic: the driver refuses (exit 1) on analysis_rows over WORK/hashes, after the
+    ExportFidHashes loop and before fidcollisions."""
+    lines = SCRIPT.read_text().splitlines()
+    gate = next(i for i, x in enumerate(lines) if 'analysis_rows "$work/hashes"' in x)
+    export = max(i for i, x in enumerate(lines) if "ExportFidHashes.java" in x
+                 and not x.lstrip().startswith("#"))
+    coll = next(i for i, x in enumerate(lines) if x.startswith('"$root/scripts/fidcollisions"'))
+    assert export < gate < coll, (export, gate, coll)
+    assert "exit 1" in [x.strip() for x in lines[gate:gate + 8]]

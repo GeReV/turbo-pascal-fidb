@@ -50,7 +50,7 @@ Block-map record: (0, size, reloc bytes, 0xFFFF). Words 0 and 3 are constant in 
 Entry record: TPU9/TPUQ (0, 0, block-map offset, offset in block); words 0 and 1 are zero
   in every record of both files. TPU6 (5.5) drops the two zero words: (block-map offset,
   offset in block), 4 bytes. Block word 0xFFFF marks a dummy (Entry.block = None, offset
-  kept raw). Table position 0 is a reserved dummy (FFFF/FFFF) in all three files and is not
+  kept raw). Table position 0 is a reserved dummy (FFFF/FFFF) in all three formats and is not
   an entry.
   INDEX RULE: Entry.index (1-based, as SYSTEM.PAS counts) == table position. So 6.0 has
   165 records = 164 entries, 7.0 188 = 187, 5.5 165 = 164 (39 blocks, no dummies).
@@ -64,6 +64,8 @@ Entry record: TPU9/TPUQ (0, 0, block-map offset, offset in block); words 0 and 1
       index 9 at offset 0x99, mid-routine.
 
 Fixup (reloc) record, 8 bytes: (byte unit?, byte type, word ref, word target, word patch).
+  The first byte is 0 in every record of the 5.5, 6.0 and 7.x System units; Reloc does not
+  keep it, so a non-zero value raises TpuError rather than being silently dropped.
   `patch` is the byte offset within the block of the 16-bit word the linker writes.
   Type bytes seen: 6.0 and 5.5 0x00, 0x10, 0x50, 0x60, 0x90, 0xA0, 0xD0; 7.0 has 0x20 and
   no 0x60. Measured on 5.5 and 6.0 (tests/test_tpu.py::test_reloc_ref_kinds):
@@ -211,8 +213,12 @@ def read_system_unit(tpl: bytes) -> SystemUnit:
             raise TpuError(f"block {i} (record at {rec_at:#x}): reloc size {rbytes:#x} is not "
                            f"a multiple of {_REC}")
         relocs: list[Reloc] = []
-        for k, (_, rtype, ref, target, patch) in enumerate(
+        for k, (unit_b, rtype, ref, target, patch) in enumerate(
                 r.recs(rpos, rpos + rbytes, "<BBHHH", f"block {i} fixups")):
+            if unit_b != 0:
+                # Reloc keeps no unit: a record about another unit would be read as System's
+                raise TpuError(f"fixup at {rpos + k * _REC:#x}: first (unit?) byte "
+                               f"{unit_b:#04x} is not 0; only 0 has been measured")
             if patch + 2 > size:
                 raise TpuError(f"fixup at {rpos + k * _REC:#x}: patch offset {patch:#x} + 2 "
                                f"is past block {i}'s size {size:#x}")

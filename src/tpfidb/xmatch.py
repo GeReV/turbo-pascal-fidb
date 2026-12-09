@@ -24,7 +24,11 @@ STATIC SIGNATURE: (extent bytes with fixup bytes zeroed, fixup positions, sorted
 refs are ordered by p. The MASKED signature is its first two parts only.
 
 MATCH (`match`): new a and old b are candidates when both have an extent, equal static
-signatures and >= tiers.MIN_EXACT_BYTES unmasked bytes. The candidate pairs are then pruned to
+signatures and >= tiers.MIN_EXACT_BYTES unmasked bytes, and the signature holds NO undecoded
+("R") record. UNDECODED GATE (final review, round 2 step 2): raw equality of a record whose
+meaning is unknown is not proof of the same object (the 5.5/6.0 0xD0 records shift by +6 only
+from data offset 0x28; below it the variables differ), so such an entry is never carried; its
+reason is R_UNDECODED and it goes to hand review (HAND CANDIDATES, clause `undecoded`). The candidate pairs are then pruned to
 the GREATEST FIXED POINT: (a, b) is removed when the ref lists differ in length or kind, or an
 aligned ref pair (a', b') is not itself a current pair. Order-independent; a cycle of calls
 survives. An unmatched entry's reason is read from the final state (lowest old candidate,
@@ -36,7 +40,9 @@ name. `named_old` is keyed by old index; aliases (indices at one named address) 
 HAND CANDIDATES (`hand_candidates`, spec ruling B): an uncarried new entry with >=
 MIN_EXACT_BYTES unmasked bytes whose MASKED signature equals that of at least one old entry,
 where every such old entry is named and all share one name, and whose canonical static list
-or call targets differ. Its evidence lists each differing static item by p with both raw
+or call targets differ, or whose comparison holds an undecoded record (clause `undecoded`
+when that is its only evidence; the raw-equal undecoded records are listed in `undecoded`,
+the differing ones in the relocation diffs). Its evidence lists each differing static item by p with both raw
 records and what each points at (`describe`), and each aligned callee pair that is not a final
 pair. Diffs are taken against every old twin; twins with identical evidence collapse to one.
 
@@ -61,6 +67,7 @@ R_NO_EXTENT = "no extent"
 R_FEW = "< MIN_EXACT_BYTES unmasked"
 R_UNRESOLVABLE = "unresolvable own-block target"
 R_NO_TWIN = "no old entry with equal bytes, fixups and relocations"
+R_UNDECODED = "undecoded relocation record (hand review)"
 
 __all__ = ["canonical", "match", "name", "describe", "hand_candidates", "masked_twins",
            "HandCandidate", "RelocDiff", "Unresolvable", "extents"]
@@ -86,8 +93,10 @@ class HandCandidate:
     name: str
     reloc_diffs: list[RelocDiff]
     callee_diffs: list[tuple[int, int]]
-    clause: str = "twin"  # "twin" (ruling B) or "thunk" (below MIN_EXACT_BYTES, module doc)
+    clause: str = "twin"  # "twin" (ruling B), "thunk" (below MIN_EXACT_BYTES) or "undecoded"
     call_targets: list[tuple[int, int]] = field(default_factory=list)  # thunk: (new, old)
+    # undecoded ("R") records equal raw on both sides (differing ones are in reloc_diffs)
+    undecoded: list[RelocDiff] = field(default_factory=list)
 
 
 def _first_offsets(ext_all: dict) -> dict[int, int]:
@@ -222,6 +231,9 @@ def match(unit_new: SystemUnit, unit_old: SystemUnit
         if sig not in index:
             reasons[a] = R_NO_TWIN
             continue
+        if any(st[0] == "R" for st in sig[2]):
+            reasons[a] = R_UNDECODED
+            continue
         cand[a] = index[sig]
         new_refs[a] = refs
 
@@ -312,13 +324,19 @@ def masked_twins(unit_new: SystemUnit, unit_old: SystemUnit, carried: set[int]
 
 
 def _evidence(unit_new, unit_old, xn, xo, a, j, final: set
-              ) -> tuple[list[RelocDiff], list[tuple[int, int]]]:
+              ) -> tuple[list[RelocDiff], list[tuple[int, int]], list[RelocDiff]]:
     na, oj = _items(unit_new, xn, a), _items(unit_old, xo, j)
     diffs = []
+    undecoded = []
     for p in sorted(set(na) | set(oj)):
         sn = na[p][0] if p in na else None
         so = oj[p][0] if p in oj else None
         if sn == so:
+            if sn[0] == "R":
+                r = na[p][2]
+                d = describe(unit_new, xn[a][0], r)
+                undecoded.append(RelocDiff(p, r, oj[p][2], d,
+                                           describe(unit_old, xo[j][0], oj[p][2])))
             continue
         rn = na[p][2] if p in na else None
         ro = oj[p][2] if p in oj else None
@@ -331,7 +349,7 @@ def _evidence(unit_new, unit_old, xn, xo, a, j, final: set
         rn, ro = na[p][1], oj[p][1]
         if rn is not None and ro is not None and rn[1] == ro[1] and (rn[0], ro[0]) not in final:
             callees.append((rn[0], ro[0]))
-    return diffs, callees
+    return diffs, callees, undecoded
 
 
 def _singled_out(unit_new, unit_old, xn, xo, a, olds, final) -> list[int]:
@@ -393,10 +411,16 @@ def hand_candidates(unit_new: SystemUnit, unit_old: SystemUnit,
             continue
         diffs: list[RelocDiff] = []
         callees: list[tuple[int, int]] = []
+        undecoded: list[RelocDiff] = []
         for j in olds:
-            d, c = _evidence(unit_new, unit_old, xn, xo, a, j, final)
+            d, c, u = _evidence(unit_new, unit_old, xn, xo, a, j, final)
             diffs += [x for x in d if x not in diffs]
             callees += [x for x in c if x not in callees]
+            undecoded += [x for x in u if x not in undecoded]
         if diffs or callees:
-            out[a] = HandCandidate(a, list(olds), names.pop(), diffs, callees)
+            out[a] = HandCandidate(a, list(olds), names.pop(), diffs, callees,
+                                   undecoded=undecoded)
+        elif undecoded:
+            out[a] = HandCandidate(a, list(olds), names.pop(), [], [], "undecoded",
+                                   undecoded=undecoded)
     return out

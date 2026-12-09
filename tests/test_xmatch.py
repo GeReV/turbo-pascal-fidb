@@ -7,7 +7,7 @@ import pytest
 from tpfidb import xmatch
 from tpfidb.names import read_names
 from tpfidb.tpu import Block, Entry, Reloc, SystemUnit
-from tpfidb.xmatch import R_NO_TWIN
+from tpfidb.xmatch import R_NO_TWIN, R_UNDECODED
 from test_tpu import _tpu
 
 ROOT = Path(__file__).parent.parent
@@ -133,7 +133,7 @@ def test_in_extent_target_is_compared_relative():
 
 def test_too_few_unmasked_bytes_is_not_matched():
     code = bytes([0xE8, 0, 0, 0xCB, 0xC3])  # 5 bytes, 2 masked: 3 compared
-    rel = {0: [Reloc(0xD0, 0, 0, 1)]}
+    rel = {0: [Reloc(0x50, 0, 0, 1)]}  # a decoded (own-block, in-extent) record
     u = _unit([code], [(0, 0)], rel)
     assert xmatch.match(u, u) == ({}, {1: "< MIN_EXACT_BYTES unmasked"})
     u4 = _unit([code + b"\x90"], [(0, 0)], rel)  # 4 compared: enough
@@ -251,8 +251,46 @@ def test_hand_candidate_lists_differing_relocs_raw_and_resolved():
     assert d.old_points_at == "data offset 0x5 (undecoded type 0xD0)"
 
 
+def test_undecoded_record_is_never_carried_but_a_hand_candidate():
+    """UNDECODED GATE: an undecoded (type 0x90/0xA0/0xD0) record equal raw on both sides is no
+    proof of the same object: not matched, and a hand candidate listing the record."""
+    rec = Reloc(0xD0, 0, 5, 2)
+    u = _unit([X], [(0, 0)], {0: [rec]})
+    assert xmatch.match(u, u) == ({}, {1: R_UNDECODED})
+    c = _cands(u, u, {1: "Foo"})
+    assert sorted(c) == [1]
+    assert (c[1].name, c[1].old, c[1].clause) == ("Foo", [1], "undecoded")
+    assert c[1].reloc_diffs == [] and c[1].callee_diffs == []
+    (d,) = c[1].undecoded
+    assert (d.p, d.new, d.old) == (2, rec, rec)
+    assert d.new_points_at == d.old_points_at == "data offset 0x5 (undecoded type 0xD0)"
+
+
+def test_caller_of_an_undecoded_entry_is_not_carried():
+    # 1 calls 2; 2 holds an undecoded record, so 2 is never paired and 1 drops by its callee
+    rel = {0: [_call(2)], 1: [Reloc(0x90, 0x10, 6, 4)]}
+    u = _unit([X, Y], [(0, 0), (1, 0)], rel)
+    pairs, why = xmatch.match(u, u)
+    assert pairs == {}
+    assert why == {1: "calls/jumps to 2 not matched to the corresponding old entry",
+                   2: R_UNDECODED}
+    c = _cands(u, u, {1: "Foo", 2: "Bar"})
+    assert c[1].clause == "twin" and c[1].callee_diffs == [(2, 2)] and c[1].undecoded == []
+    assert c[2].clause == "undecoded" and [d.p for d in c[2].undecoded] == [4]
+
+
+def test_twin_lists_equal_undecoded_records_apart_from_its_diffs():
+    eq = Reloc(0xA0, 0x8, 3, 8)
+    old = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 2), eq]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 2), eq]})
+    c = _cands(new, old, {1: "Foo"})
+    assert c[1].clause == "twin"
+    assert [d.p for d in c[1].reloc_diffs] == [2]
+    assert [(d.p, d.new, d.old) for d in c[1].undecoded] == [(8, eq, eq)]
+
+
 def test_carried_entry_is_no_hand_candidate():
-    u = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 2)]})
+    u = _unit([X], [(0, 0)], {0: [Reloc(0x50, 0, 5, 2)]})
     assert _cands(u, u, {1: "Foo"}) == {}
 
 
@@ -327,7 +365,8 @@ def test_two_0x90_records_differing_only_in_ref_do_not_match():
     old = _unit([X], [(0, 0)], {0: [Reloc(0x90, 0x10, 6, 2), Reloc(0x90, 0x10, 6, 8)]})
     new = _unit([X], [(0, 0)], {0: [Reloc(0x90, 0x10, 6, 2), Reloc(0x90, 0x20, 6, 8)]})
     assert xmatch.match(new, old) == ({}, {1: R_NO_TWIN})
-    assert xmatch.match(old, old)[0] == {1: frozenset({1})}
+    # equal raw, but undecoded: never carried (UNDECODED GATE)
+    assert xmatch.match(old, old) == ({}, {1: R_UNDECODED})
 
 
 def test_twin_section_lists_uncarried_byte_twin():
@@ -557,12 +596,19 @@ def test_real_control_1991_agrees_with_carry(tmp_path):
     ref = {(x.address, x.name) for x in read_names(NAMES91)}
     rows = read_names(out)
     assert rows and all((x.address, x.name) in ref for x in rows)
-    assert "TPXMATCH carried=145 rows=144 " in _last(r)
+    # 145 carried before the UNDECODED GATE (final review); the gate holds back every pair
+    # with an undecoded record (41 entries here) and, through the call-target clause, 13 of
+    # their callers. Step 1's own carry is tpcarry, not this; the control checks agreement.
+    assert "TPXMATCH carried=100 rows=100 " in _last(r)
     per_entry = rep.read_text().split("## Per entry", 1)[1]
     unmatched = {int(c[0]) for c in (line.strip("|").split("|") for line in
                                      per_entry.splitlines() if line.startswith("| "))
                  if c[0].strip().isdigit() and c[2].strip() == "unmatched"}
-    assert unmatched == {1, 16, 52, 114, 115, 132, 133, 134, 155, 156, 159, 160}
+    assert {1, 16, 52, 114, 115, 132, 133, 134, 155, 156, 159, 160} <= unmatched
+    assert unmatched == {1, 16, 25, 26, 27, 36, 37, 39, 48, 49, 50, 52, 53, 54, 55, 56, 57, 59,
+                         60, 61, 62, 63, 64, 66, 68, 69, 72, 74, 75, 76, 77, 78, 82, 84, 85, 88,
+                         89, 91, 94, 95, 102, 104, 105, 114, 115, 119, 120, 132, 133, 134, 135,
+                         151, 153, 154, 155, 156, 157, 158, 159, 160}
 
 
 @pytest.mark.skipif(not (TPL55.exists() and TPL90.exists()), reason="Borland input absent")
