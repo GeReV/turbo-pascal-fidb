@@ -11,7 +11,9 @@ DOSBox-X returns no DOS errorlevel, so success is judged from the files written:
   - LIST.TXT (`UNPACK /V`) gives each member's name and length, and its total line must
     agree with the member rows (count and length sum);
   - TEST.TXT (`UNPACK /T`) must say `Ok` for every listed member and contain no failure line;
-  - OUT must hold exactly the listed names (case-insensitive), each with the listed length.
+  - OUT must hold exactly the listed names (case-insensitive), each with the listed length
+    and the listed CRC (ARC CRC-16, recomputed here over the file UNPACK wrote: /T only
+    tests the archive, so this is what checks the extracted bytes).
 Only then are the files copied to `out/` under their upper-case names; on any failure
 UnarcError is raised and nothing is copied.
 """
@@ -35,7 +37,7 @@ RECIPE = [
 # Member row: NAME LENGTH METHOD SIZE RATIO% MM-DD-YY HH:MM:SS CRC
 _MEMBER = re.compile(
     r"^(?P<name>\S+)\s+(?P<len>\d+)\s+\S+\s+\d+\s+-?\d+%\s+"
-    r"\d\d-\d\d-\d\d\s+\d\d:\d\d:\d\d\s+[0-9A-Fa-f]{4}\s*$"
+    r"\d\d-\d\d-\d\d\s+\d\d:\d\d:\d\d\s+(?P<crc>[0-9A-Fa-f]{4})\s*$"
 )
 # Total row: COUNT(4 digits) LENGTH SIZE RATIO%
 _TOTAL = re.compile(r"^(?P<cnt>\d{4})\s+(?P<len>\d+)\s+\d+\s+-?\d+%\s*$")
@@ -46,20 +48,40 @@ class UnarcError(Exception):
     """The archive could not be unpacked, or the result failed a check."""
 
 
+def arc_crc16(data: bytes) -> int:
+    """The CRC-16 ARC stores per member: reflected poly 0xA001 (0x8005), init 0."""
+    crc = 0
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def parse_listing_crcs(text: str) -> dict[str, int]:
+    """NAME -> the CRC-16 column of an `UNPACK /V` listing (validated as parse_listing)."""
+    return {name: crc for name, _, crc in _parse_rows(text)}
+
+
 def parse_listing(text: str) -> list[tuple[str, int]]:
     """(NAME, length) per member of an `UNPACK /V` listing, in listing order.
 
     Raises UnarcError if there is no single total line or it disagrees with the rows."""
-    members: list[tuple[str, int]] = []
+    return [(name, n) for name, n, _ in _parse_rows(text)]
+
+
+def _parse_rows(text: str) -> list[tuple[str, int, int]]:
+    rows: list[tuple[str, int, int]] = []
     totals: list[tuple[int, int]] = []
     for raw in text.splitlines():
         line = raw.strip()
         if m := _MEMBER.match(line):
-            members.append((m["name"].upper(), int(m["len"])))
+            rows.append((m["name"].upper(), int(m["len"]), int(m["crc"], 16)))
         elif m := _TOTAL.match(line):
             totals.append((int(m["cnt"]), int(m["len"])))
     if len(totals) != 1:
         raise UnarcError(f"listing has {len(totals)} total lines, expected 1")
+    members = [(name, n) for name, n, _ in rows]
     cnt, length = totals[0]
     if cnt != len(members) or length != sum(n for _, n in members):
         raise UnarcError(
@@ -69,7 +91,7 @@ def parse_listing(text: str) -> list[tuple[str, int]]:
     names = [n for n, _ in members]
     if len(set(names)) != len(names):
         raise UnarcError("listing names a member twice")
-    return members
+    return rows
 
 
 def parse_test(text: str) -> tuple[set[str], list[str]]:
@@ -109,7 +131,9 @@ def unarc(arc: Path, unpack_com: Path, out: Path, timeout_s: int = 120) -> list[
         r = dosrun.run_dos(work, RECIPE, timeout_s=timeout_s)
         if r.returncode != 0:
             raise UnarcError(f"{arc.name}: DOSBox-X run failed (rc {r.returncode})")
-        members = parse_listing(_read(work / "LIST.TXT"))
+        listing = _read(work / "LIST.TXT")
+        members = parse_listing(listing)
+        crcs = parse_listing_crcs(listing)
         if not members:
             raise UnarcError(f"{arc.name}: listing has no members")
         ok, fails = parse_test(_read(work / "TEST.TXT"))
@@ -137,6 +161,11 @@ def unarc(arc: Path, unpack_com: Path, out: Path, timeout_s: int = 120) -> list[
             size = got[name].stat().st_size
             if size != n:
                 raise UnarcError(f"{arc.name}: {name} is {size} bytes, listing says {n}")
+            crc = arc_crc16(got[name].read_bytes())
+            if crc != crcs[name]:
+                raise UnarcError(
+                    f"{arc.name}: {name} has CRC {crc:04X}, listing says {crcs[name]:04X}"
+                )
         out.mkdir(parents=True, exist_ok=True)
         for name, _ in members:
             if (out / name).exists():

@@ -90,7 +90,9 @@ def install_version(
             raise InstallError(f"{extract_dir}: no files/<disk>/ directories")
         for d in these:
             if d.name in seen:
-                raise InstallError(f"disk dir {d.name!r} is in both {seen[d.name]} and {extract_dir}")
+                raise InstallError(
+                    f"disk dir {d.name!r} is in both {seen[d.name]} and {extract_dir}"
+                )
             seen[d.name] = extract_dir
         disks += these
     if out.exists() and (not out.is_dir() or any(out.iterdir())):

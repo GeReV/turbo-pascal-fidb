@@ -17,10 +17,13 @@ SEP = "--------\xc3\xc4\xc4\xb4------\xc3\xb4 ------    ------  -----    ----   
 
 
 def _listing(members: list[tuple[str, int]], count: int | None = None,
-             total: int | None = None) -> str:
+             total: int | None = None, crcs: dict[str, int] | None = None) -> str:
+    crcs = crcs or {}
     lines = ["", "Reading: X.ARC", "", HDR, SEP]
     for name, n in members:
-        lines.append(f"{name:<12}{n:>10}  Squashed    {n // 2:>5}   50%   05-02-89  05:50:00  1A2B")
+        crc = crcs.get(name, 0x1A2B)
+        lines.append(f"{name:<12}{n:>10}  Squashed    {n // 2:>5}   50%   05-02-89  05:50:00  "
+                     f"{crc:04X}")
     cnt = len(members) if count is None else count
     tot = sum(n for _, n in members) if total is None else total
     lines.append("-----           ------             ------  -----")
@@ -43,6 +46,17 @@ def test_parse_listing():
     assert unarc.parse_listing(text) == [("HELPME!.DOC", 123), ("A.PAS", 7), ("BIGFILE.EXE", 99999)]
 
 
+def test_arc_crc16_known_vector():
+    # CRC-16/ARC check value for "123456789" (reflected 0x8005, init 0).
+    assert unarc.arc_crc16(b"123456789") == 0xBB3D
+    assert unarc.arc_crc16(b"") == 0
+
+
+def test_parse_listing_crcs():
+    text = _listing([("A.PAS", 7), ("B.PAS", 8)], crcs={"A.PAS": 0x00FF, "B.PAS": 0xBEEF})
+    assert unarc.parse_listing_crcs(text) == {"A.PAS": 0x00FF, "B.PAS": 0xBEEF}
+
+
 def test_parse_listing_bad_total_raises():
     with pytest.raises(unarc.UnarcError):
         unarc.parse_listing(_listing([("A.PAS", 7), ("B.PAS", 8)], count=3))
@@ -62,19 +76,25 @@ def test_parse_test_reports_crc_failure():
     assert any(f.startswith("Error") for f in fails)
 
 
-def _fake_run(members: list[tuple[str, int]], written: dict[str, int], test_bad=None):
-    """A dosrun.run_dos stand-in: writes LIST/TEST and the OUT files as UNPACK would."""
+def _fake_run(members: list[tuple[str, int]], written: dict[str, int], test_bad=None,
+              corrupt: frozenset[str] = frozenset()):
+    """A dosrun.run_dos stand-in: writes LIST/TEST and the OUT files as UNPACK would.
+
+    A listed member's content is b"x" * length, and LIST carries its true CRC; a name in
+    `corrupt` is written with the right length but different bytes."""
+    crcs = {name: unarc.arc_crc16(b"x" * n) for name, n in members}
 
     def run(drive_c, commands, timeout_s=120, **_kw):
         d = Path(drive_c)
         assert " " not in str(d)
         assert (d / "X.ARC").is_file() and (d / "UNPACK.COM").is_file()
         assert commands == unarc.RECIPE
-        (d / "LIST.TXT").write_bytes(_listing(members).encode("latin-1"))
+        (d / "LIST.TXT").write_bytes(_listing(members, crcs=crcs).encode("latin-1"))
         (d / "TEST.TXT").write_bytes(_test_out([n for n, _ in members], test_bad).encode())
         (d / "OUT").mkdir()
         for name, n in written.items():
-            (d / "OUT" / name).write_bytes(b"x" * n)
+            fill = b"y" if name in corrupt else b"x"
+            (d / "OUT" / name).write_bytes(fill * n)
         (d / "LOG.TXT").write_bytes(b"")
         return dosrun.DosResult(0, "")
 
@@ -106,6 +126,17 @@ def test_unarc_rejects_size_mismatch(tmp_path, monkeypatch):
     arc, com = _inputs(tmp_path)
     out = tmp_path / "out"
     with pytest.raises(unarc.UnarcError, match="B.PAS"):
+        unarc.unarc(arc, com, out)
+    assert not out.exists()
+
+
+def test_unarc_rejects_crc_mismatch(tmp_path, monkeypatch):
+    members = [("A.PAS", 3), ("HELPME!.DOC", 4)]
+    monkeypatch.setattr(dosrun, "run_dos",
+                        _fake_run(members, dict(members), corrupt=frozenset({"HELPME!.DOC"})))
+    arc, com = _inputs(tmp_path)
+    out = tmp_path / "out"
+    with pytest.raises(unarc.UnarcError, match=r"HELPME!\.DOC has CRC"):
         unarc.unarc(arc, com, out)
     assert not out.exists()
 
