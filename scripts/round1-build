@@ -73,11 +73,20 @@
 # build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
+# Headless-prefs guard: every Ghidra step (fidimport, ExportFidHashes, fidbuild, fidmatch) runs
+# with the user settings in local/ghidra-home/.config/ghidra/*/preferences. If one of them
+# registers a user FidDb (a non-empty FID.USER.ADDED, the only FID key that adds a database;
+# FID.INACTIVE only deactivates), Ghidra's Function ID analyzer applies that database's names
+# (source ANALYSIS) during fidimport's analysis, and the library silently loses them (round 2
+# step 2's first run). The run refuses with exit 1 before any work, and again before every
+# Ghidra step, since Ghidra rewrites the preferences on exit. The FID lines are logged at the
+# start and before each Ghidra stage.
 # Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
 # Progress lines go to stderr; the last stdout lines are the per-version ACCURACY lines.
 #
-# Exit codes: 0 finished (whatever the bar says: read the ACCURACY lines); 1 a step failed;
-#             2 usage error or missing input; 3 output already exists.
+# Exit codes: 0 finished (whatever the bar says: read the ACCURACY lines); 1 a step failed, or
+#             the headless Ghidra preferences register a user FidDb; 2 usage error or missing
+#             input; 3 output already exists.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -207,6 +216,50 @@ system_args() {
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
+# fid_prefs_check CONFIGDIR: return 1, printing each offending "FILE: LINE", when a Ghidra
+# preferences file CONFIGDIR/*/preferences registers a user FidDb: a FID.USER.ADDED line whose
+# value is not blank (FidFileManager.USER_ADDED_FILES, ";"-separated paths). Strict on purpose:
+# any non-blank value refuses, even a path that does not exist (yet). Comment lines (# or !)
+# are skipped. FID.INACTIVE is not checked: it can only deactivate a database.
+fid_prefs_check() {
+  local f line val rc=0
+  for f in "$1"/*/preferences; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        [[:space:]]*'#'*|'#'*|[[:space:]]*'!'*|'!'*) continue ;;
+        *FID.USER.ADDED*) ;;
+        *) continue ;;
+      esac
+      val="$(printf '%s' "$line" | sed -E 's/^[[:space:]]*FID\.USER\.ADDED[[:space:]]*[=:]?//; s/[[:space:];]+//g')"
+      [ -z "$val" ] && continue
+      echo "$f: $line"
+      rc=1
+    done < "$f"
+  done
+  return "$rc"
+}
+GHIDRA_CONFIG="$root/local/ghidra-home/.config/ghidra"
+# guard_ghidra: exit 1 when the headless prefs register a user FidDb (run before every Ghidra step)
+guard_ghidra() {
+  local bad
+  if ! bad="$(fid_prefs_check "$GHIDRA_CONFIG")"; then
+    echo "round1-build: FAILED: the headless Ghidra preferences register a user FidDb; its" \
+      "Function ID analysis would rename library functions (source ANALYSIS) and FidDb would" \
+      "drop them. Blank the FID.USER.ADDED value (Ghidra not running) and rerun:" >&2
+    echo "$bad" >&2
+    exit 1
+  fi
+}
+# log_fid_prefs WHERE: the FID lines of the headless prefs, to the run log
+log_fid_prefs() {
+  local f lines=""
+  for f in "$GHIDRA_CONFIG"/*/preferences; do
+    [ -f "$f" ] || continue
+    lines+="$(grep -E '^[[:space:]]*FID\.' "$f" | tr '\n' ' ')"
+  done
+  say "FID prefs ($1): ${lines:-none}"
+}
 # val_units SLUG WORK UNITS: the --units list a version is scored with. 5.5: the units of
 # its own library (tpheldout units over WORK/lib/55/*/NAMES.csv), so a 5.5 demo's own
 # Objects/Drivers code counts as program code, not truth; every other version: UNITS (the
@@ -226,6 +279,8 @@ skip_reason() {
   echo "$1: $line" | sed -E 's#/[^ :]*/([^/ :]+)#\1#g'
 }
 
+log_fid_prefs start
+guard_ghidra
 mkdir -p "$work" "$(dirname "$project")" "$(dirname "$db")"
 [ -d "$work/lib" ] || printf '%s' "$fp_now" > "$work/names.fp"
 
@@ -255,6 +310,7 @@ for s in "${SLUGS[@]}"; do
 done
 
 # --- 2 import ---------------------------------------------------------------------------------
+log_fid_prefs import
 n=0 total=0
 for s in "${SLUGS[@]}"; do
   total=$((total + $(probes_of "$s" | wc -l)))
@@ -265,6 +321,7 @@ for s in "${SLUGS[@]}"; do
     d="$work/lib/$s/$p"
     [ -f "$d/IMPORTED" ] && continue
     say "import $n/$total: $s $p"
+    guard_ghidra
     "$root/scripts/fidimport" --project "$project" --folder "Turbo Pascal/${VER[$s]}/real-mode" \
       --exe "$d/$p.EXE" --names "$d/NAMES.csv" --seeds "$d/SEEDS.csv" --ledger "$d/ledger.csv" \
       2> "$d/fidimport.err"
@@ -318,6 +375,7 @@ echo "$units" > "$work/units.txt"
 say "units: $units"
 
 # --- 4b hashes ---------------------------------------------------------------------------------
+log_fid_prefs hashes
 projdir="$(dirname "$project")" projname="$(basename "$project")"
 hashargs=()
 mkdir -p "$work/hashes"
@@ -327,6 +385,7 @@ for s in "${SLUGS[@]}"; do
     hashargs+=("$(library "$s")=$out")
     [ -s "$out" ] && continue
     say "hashes $s $p"
+    guard_ghidra
     timeout 900 "$root/scripts/ghidra-headless" "$projdir" "$projname/$(library "$s")" \
       -process "$p.EXE" -noanalysis -readOnly -scriptPath "$root/ghidra_scripts" \
       -postScript ExportFidHashes.java "$out.tmp" > "$work/hashes/$s-$p.log" 2>&1
@@ -341,7 +400,9 @@ say "$(tail -1 "$work/collisions.txt")"
 
 # --- 5 build ----------------------------------------------------------------------------------
 if [ "$rescore" -eq 0 ]; then
+  log_fid_prefs build
   say "fidbuild -> $db"
+  guard_ghidra
   "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
     --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (see above)"
   cat "$work/fidbuild.txt"
@@ -353,11 +414,13 @@ match() {  # match EXE DIR
   [ -s "$2/matches.csv" ] && [ -s "$2/functions.csv" ] && return 0
   rm -f "$2/matches.csv" "$2/functions.csv"
   mkdir -p "$2"
+  guard_ghidra
   "$root/scripts/fidmatch" --fidb "$db" --exe "$1" --out "$2/matches.csv" \
     --functions "$2/functions.csv" > "$2/fidmatch.txt" 2> "$2/fidmatch.err" \
     || { tail -5 "$2/fidmatch.err" >&2; fail "fidmatch $1"; }
   sha256sum "$db" | cut -d' ' -f1 > "$2/DB.sha256"
 }
+log_fid_prefs match
 say "match sanity: 7.0 PROBETXT"
 match "$work/lib/70/PROBETXT/PROBETXT.EXE" "$work/score/sanity/70-PROBETXT"
 for s in "${SLUGS[@]}"; do

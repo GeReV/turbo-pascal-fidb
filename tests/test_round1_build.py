@@ -215,3 +215,72 @@ def test_fingerprint_covers_names_55(tmp_path):
         sub = tmp_path / f.replace("/", "_")
         sub.mkdir()
         _refuses_only(sub, f)
+
+
+def _prefs(tmp_path, *files):
+    """A synthetic Ghidra config dir: files = (version_dir, text) pairs -> CONFIG/V/preferences."""
+    cfg = tmp_path / "config"
+    for v, text in files:
+        (cfg / v).mkdir(parents=True, exist_ok=True)
+        (cfg / v / "preferences").write_text(text)
+    return cfg
+
+
+
+CLEAN = "#User Preferences\nFID.INACTIVE=\nFID.USER.ADDED=\n"
+
+
+def test_fid_prefs_check_refuses_a_user_fidb(tmp_path):
+    """Synthetic: a non-blank FID.USER.ADDED in any version's prefs refuses (rc 1, the line
+    printed); blank, separator-only, commented or FID.INACTIVE-only prefs pass."""
+    ok = [CLEAN, "FID.USER.ADDED=  ;  \n", "#FID.USER.ADDED=/x.fidb\nFID.USER.ADDED=\n",
+          "FID.INACTIVE=/x.fidb\nFID.USER.ADDED=\n", "OTHER=1\n"]
+    bad = ["FID.USER.ADDED=$USER_HOME/x.fidb\n", "FID.USER.ADDED = /x.fidb\n",
+           "FID.USER.ADDED:/x.fidb;/y.fidb\n", "FID.INACTIVE=\nFID.USER.ADDED=/x.fidb"]
+    for i, text in enumerate(ok):
+        cfg = _prefs(tmp_path / f"ok{i}", ("ghidra_12.3_DEV", text))
+        r = _source_fn("fid_prefs_check", f'fid_prefs_check "{cfg}"')
+        assert r.returncode == 0 and r.stdout == "", (text, r.stdout, r.stderr)
+    for i, text in enumerate(bad):
+        cfg = _prefs(tmp_path / f"bad{i}", ("ghidra_12.3_DEV", text))
+        r = _source_fn("fid_prefs_check", f'fid_prefs_check "{cfg}"')
+        assert r.returncode == 1, (text, r.stdout, r.stderr)
+        assert "FID.USER.ADDED" in r.stdout and "preferences" in r.stdout, r.stdout
+    # any version directory counts, and no prefs at all passes
+    cfg = _prefs(tmp_path / "two", ("ghidra_12.2_PUBLIC", CLEAN),
+                 ("ghidra_12.3_DEV", "FID.USER.ADDED=/x.fidb\n"))
+    assert _source_fn("fid_prefs_check", f'fid_prefs_check "{cfg}"').returncode == 1
+    r = _source_fn("fid_prefs_check", f'fid_prefs_check "{tmp_path / "none"}"')
+    assert r.returncode == 0, r.stderr
+
+
+def test_guard_ghidra_exits_1_with_message(tmp_path):
+    """guard_ghidra (over GHIDRA_CONFIG) exits 1 with the reason and the offending line."""
+    import os
+    cfg = _prefs(tmp_path, ("ghidra_12.3_DEV", "FID.USER.ADDED=/x/turbo.fidb\n"))
+    script = ('source <(sed -n "/^fid_prefs_check()/,/^}/p;/^guard_ghidra()/,/^}/p" "$SCRIPT"); '
+              f'GHIDRA_CONFIG="{cfg}"; guard_ghidra; echo REACHED')
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, SCRIPT=str(SCRIPT)))
+    assert r.returncode == 1 and "REACHED" not in r.stdout, (r.stdout, r.stderr)
+    assert "user FidDb" in r.stderr and "/x/turbo.fidb" in r.stderr, r.stderr
+    (cfg / "ghidra_12.3_DEV" / "preferences").write_text(CLEAN)
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, SCRIPT=str(SCRIPT)))
+    assert r.returncode == 0 and "REACHED" in r.stdout, (r.stdout, r.stderr)
+
+
+def test_every_ghidra_step_is_guarded():
+    """Synthetic: every Ghidra invocation in the driver (fidimport, ghidra-headless, fidbuild,
+    fidmatch) has guard_ghidra within the 3 lines before it, and the startup check runs before
+    any work (the first mkdir of WORK)."""
+    lines = SCRIPT.read_text().splitlines()
+    calls = [i for i, x in enumerate(lines)
+             if not x.lstrip().startswith("#") and any(
+                 k in x for k in ('scripts/fidimport" --project', 'scripts/ghidra-headless"',
+                                  'scripts/fidbuild" --project', 'scripts/fidmatch" --fidb'))]
+    assert len(calls) == 4, calls
+    for i in calls:
+        assert any(x.strip() == "guard_ghidra" for x in lines[max(0, i - 3):i]), lines[i]
+    first_work = next(i for i, x in enumerate(lines) if x.startswith('mkdir -p "$work"'))
+    assert "guard_ghidra" in [x.strip() for x in lines[:first_work]][-3:], lines[first_work - 3:first_work]
