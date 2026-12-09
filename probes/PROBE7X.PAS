@@ -1,17 +1,17 @@
 { PROBE7X.PAS -- probe for the System entries only 7.x syntax reaches.
-  Our own code (tp-fidb). Compiles under Turbo Pascal 6.0, 7.0 and 7.01: everything
-  is under IFNDEF VER60, so under 6.0 it is an empty program. Under 7.x it uses
+  Our own code (tp-fidb). Compiles under Turbo Pascal 5.5, 6.0, 7.0 and 7.01: everything
+  is under IFDEF VER70, so under 5.5 and 6.0 it is an empty program. Under 7.x it uses
   overflow checking (Q+), PChar and zero-based Char arrays with extended syntax (X+):
   LongInt multiply with overflow check, Read/Write of a PChar, and Str/Val on Char
   arrays for Integer and 6-byte Real (software Real, N-). The 8087 Str/Val on Char
-  arrays live in PROBE87, under the same IFNDEF.
+  arrays live in PROBE87, under the same IFDEF.
   It is only compiled and disassembled, never meant to be run. }
-{$IFNDEF VER60}
+{$IFDEF VER70}
 {$N-,E-,Q+,X+,R+,S+,I+}
 {$ENDIF}
 program Probe7X;
 
-{$IFNDEF VER60}
+{$IFDEF VER70}
 var
   L, L2: LongInt;
   I, Code: Integer;
@@ -22,7 +22,7 @@ var
 {$ENDIF}
 
 begin
-{$IFNDEF VER60}
+{$IFDEF VER70}
   L := 123456;
   L2 := L * I;
   L := L2 * L;

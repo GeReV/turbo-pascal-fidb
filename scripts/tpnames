@@ -37,7 +37,8 @@
 #   where its System name is in tpnames.NORETURN_NAMES; input to `fidimport --seeds`.
 #   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
 #   A map public on a System entry address is an error (exit 1). Names and units are
-#   respelled as the .INT files spell them. All CSVs are written to temps and renamed,
+#   respelled as the .INT files spell them (5.5, which has none: its unit .DOC files,
+#   tpnames.interface_texts). All CSVs are written to temps and renamed,
 #   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
 #   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
 #   with --seeds a
@@ -78,14 +79,6 @@ def _image(exe: bytes) -> bytes:
     return exe[struct.unpack_from("<H", exe, 8)[0] * 16:]
 
 
-def _int_texts(int_dir: Path) -> dict:
-    out = {}
-    for p in sorted(int_dir.iterdir()):
-        if p.is_file() and p.suffix.upper() == ".INT":
-            out[p.stem] = p.read_bytes().decode("latin-1")
-    return out
-
-
 def _write_csv(path: Path, header, rows) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -122,7 +115,7 @@ def main(argv):
     ap.add_argument("--rtl-names", type=Path, help="7.x: inputs/hand-names-7x.csv")
     ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
     ap.add_argument("--int-dir", type=Path, required=True,
-                    help="the version's install dir holding *.INT (name spelling)")
+                    help="install dir: *.INT, or 5.5's unit *.DOC (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
     ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
     ap.add_argument("--seeds", type=Path, help="seeds CSV to write (for fidimport --seeds)")
@@ -144,7 +137,7 @@ def main(argv):
         if args.syspas:
             externals = syspas.parse_externals(args.syspas.read_bytes().decode("latin-1"),
                                                {"MSDOS"})
-        int_texts = _int_texts(args.int_dir)
+        int_texts = tpnames.interface_texts(args.int_dir)
         seg_g = tpnames.ghidra_segment(seg.start)
         placement = tpnames.place_blocks(unit, image[seg.start:seg.start + length])
         counts = {}

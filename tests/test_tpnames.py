@@ -447,3 +447,39 @@ def test_real_tp70_rtl_names_only_reviewed_rows(tmp_path):
     rtl = [x for x in read_names(out) if x.source == "rtl"]
     assert [(x.address, x.name, x.unit) for x in rtl] == [(entries[157], "Terminate", "System")]
     assert ", rtl 1)" in r.stdout.splitlines()[-1]
+
+
+def test_interface_texts_reads_unit_doc(tmp_path):
+    from tpfidb.tpnames import interface_texts
+    (tmp_path / "CRT.DOC").write_bytes(b"{ Crt unit }\r\nunit Crt;\r\ninterface\r\n")
+    (tmp_path / "HELPME!.DOC").write_bytes(b"Read this first.\r\nNo unit heading here.\r\n")
+    (tmp_path / "OTHER.DOC").write_bytes(b"unit Graph;\r\ninterface\r\n")
+    (tmp_path / "DOS.INT").write_bytes(b"unit Dos; { from INT }\r\ninterface\r\n")
+    (tmp_path / "DOS.DOC").write_bytes(b"unit Dos; { from DOC }\r\ninterface\r\n")
+    (tmp_path / "README").write_bytes(b"unit Readme;\r\n")
+    got = interface_texts(tmp_path)
+    assert sorted(got) == ["CRT", "DOS"]
+    assert "unit Crt;" in got["CRT"]
+    assert "from INT" in got["DOS"]
+
+
+def test_interface_texts_int_beats_doc_case_insensitively(tmp_path):
+    from tpfidb.tpnames import interface_texts
+    (tmp_path / "Dos.int").write_bytes(b"unit Dos; { from INT }\r\n")
+    (tmp_path / "DOS.DOC").write_bytes(b"unit Dos; { from DOC }\r\n")
+    got = interface_texts(tmp_path)
+    assert list(got) == ["Dos"]
+    assert "from INT" in got["Dos"]
+
+
+@pytest.mark.parametrize("slug", [
+    pytest.param(s, marks=pytest.mark.skipif(
+        not (ROOT / "local" / "tp" / s / "TPC.EXE").is_file(), reason="Borland input absent"))
+    for s in ["60-1990", "60-1991", "70", "701"]])
+def test_interface_texts_neutral_on_existing_installs(slug):
+    """No .DOC in the 6.0/7.x installs has its own unit heading: only the .INT stems."""
+    from tpfidb.tpnames import interface_texts
+    tp = ROOT / "local" / "tp" / slug
+    ints = {p.stem for p in tp.iterdir() if p.is_file() and p.suffix.upper() == ".INT"}
+    assert ints
+    assert set(interface_texts(tp)) == ints

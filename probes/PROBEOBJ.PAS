@@ -1,9 +1,9 @@
 { PROBEOBJ.PAS -- probe for the object runtime of the System unit.
-  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 6.0, 7.0 and 7.01;
+  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 5.5, 6.0, 7.0 and 7.01;
   avoids 7.0-only syntax (Break/Continue, open arrays, const params, Assigned).
   Dynamic methods are declared `virtual <index>` in 7.x only: TPC 6.0 rejects that form
-  (`Error 85: ";" expected` at the index, measured 2026-12-08), so under VER60 the same
-  methods compile as plain virtual methods and the 6.0 build reaches no dynamic-method code.
+  (`Error 85: ";" expected` at the index, measured 2026-12-08), so under 5.5/6.0 the same
+  methods compile as plain virtual methods and those builds reach no dynamic-method code.
   Range checks on, so virtual calls go through the method check.
   It is only compiled and disassembled, never meant to be run. }
 {$R+,S+,I+,F-,O-}
@@ -22,8 +22,8 @@ type
     constructor Init(AId: Integer);
     destructor Done; virtual;
     function Area: LongInt; virtual;
-    procedure Grow(N: Integer); virtual {$IFNDEF VER60} 100 {$ENDIF};
-    procedure Shrink(N: Integer); virtual {$IFNDEF VER60} 200 {$ENDIF};
+    procedure Grow(N: Integer); virtual {$IFDEF VER70} 100 {$ENDIF};
+    procedure Shrink(N: Integer); virtual {$IFDEF VER70} 200 {$ENDIF};
     procedure Plain;
   end;
 
@@ -34,8 +34,8 @@ type
     constructor Load(AW: Integer);
     destructor Done; virtual;
     function Area: LongInt; virtual;
-    procedure Grow(N: Integer); virtual {$IFNDEF VER60} 100 {$ENDIF};
-    procedure Spin; virtual {$IFNDEF VER60} 300 {$ENDIF};
+    procedure Grow(N: Integer); virtual {$IFDEF VER70} 100 {$ENDIF};
+    procedure Spin; virtual {$IFDEF VER70} 300 {$ENDIF};
   end;
 
   PCube = ^TCube;
@@ -43,7 +43,7 @@ type
     D: Integer;
     constructor Init(AId, AW, AH, AD: Integer);
     function Area: LongInt; virtual;
-    procedure Shrink(N: Integer); virtual {$IFNDEF VER60} 200 {$ENDIF};
+    procedure Shrink(N: Integer); virtual {$IFDEF VER70} 200 {$ENDIF};
   end;
 
   TStatic = object

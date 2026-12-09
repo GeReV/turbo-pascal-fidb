@@ -9,6 +9,7 @@
 #   scripts/tpprobes 60-1990
 #   scripts/tpprobes 60-1991
 #   scripts/tpprobes 70
+#   scripts/tpprobes 55
 #
 # For each probe P it runs
 #   scripts/tpcompile --tp local/tp/SLUG --src probes/P.PAS [--define E-] --out local/build/SLUG/P
@@ -16,8 +17,9 @@
 #       --int-dir local/tp/SLUG [--syspas local/round1/rtl00/SYSTEM.PAS (7.x)]
 #       --out .../NAMES.csv --entries .../ENTRIES.csv --seeds .../SEEDS.csv
 # Probes: OVERLAP PROBE87 PROBE87-87 (PROBE87.PAS with /$E-) PROBEOVR PROBEOBJ PROBETXT
-# PROBEUNI PROBETV PROBE7X. local/build/SLUG is emptied first, so it holds exactly these
-# probes (scripts/tpcoverage counts every */ENTRIES.csv there; a renamed probe's leftover
+# PROBEUNI PROBETV PROBE7X; 55 skips PROBETV (5.5 has no Turbo Vision) and prints
+# `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` in its place. local/build/SLUG is emptied
+# first, so it holds exactly these probes (scripts/tpcoverage counts every */ENTRIES.csv there; a renamed probe's leftover
 # dir would otherwise count). Prints one `OK SLUG PROBE` line per probe; stops at the
 # first failure.
 #
@@ -34,8 +36,8 @@ if [ "$#" -ne 1 ]; then
 fi
 case "$1" in
   -h|--help) usage; exit 0 ;;
-  60-1990|60-1991|70|701) slug=$1 ;;
-  *) echo "tpprobes: unknown version slug: $1 (60-1990, 60-1991, 70 or 701)" >&2; exit 2 ;;
+  55|60-1990|60-1991|70|701) slug=$1 ;;
+  *) echo "tpprobes: unknown version slug: $1 (55, 60-1990, 60-1991, 70 or 701)" >&2; exit 2 ;;
 esac
 
 tp=$root/local/tp/$slug
@@ -44,7 +46,7 @@ if [ ! -f "$tp/TPC.EXE" ]; then
   exit 2
 fi
 syspas=()
-if [ "$slug" != 60-1990 ] && [ "$slug" != 60-1991 ]; then
+if [ "$slug" = 70 ] || [ "$slug" = 701 ]; then
   syspas=(--syspas "$root/local/round1/rtl00/SYSTEM.PAS")
 fi
 
@@ -53,6 +55,10 @@ rm -rf -- "$build"
 mkdir -p -- "$build"
 
 for p in OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X; do
+  if [ "$slug" = 55 ] && [ "$p" = PROBETV ]; then
+    echo "SKIP 55 PROBETV: no Turbo Vision in TP 5.5"
+    continue
+  fi
   src=$p
   def=()
   if [ "$p" = PROBE87-87 ]; then

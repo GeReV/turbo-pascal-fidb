@@ -1,6 +1,6 @@
 { PROBETXT.PAS -- probe for text-file I/O and typed constants.
-  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 6.0, 7.0 and 7.01;
-  avoids 7.0-only syntax (Break/Continue, open arrays, const params, Assigned).
+  Our own code (tp-fidb). Compiles under Turbo Pascal 5.5, 6.0, 7.0 and 7.01; avoids
+  7.0-only syntax. Under VER55 the `far;` directive and the procedural typed constant go.
   Every Read/ReadLn/Write/WriteLn of each type, with width and precision; Eof, Eoln,
   SeekEof, SeekEoln, Flush, SetTextBuf, Append; typed constants of every kind.
   Software Real ($N-). It is only compiled and disassembled, never meant to be run. }
@@ -18,7 +18,7 @@ type
     procedure Bump;
   end;
 
-procedure Nop; far;
+procedure Nop; {$IFNDEF VER55} far; {$ENDIF}
 begin
 end;
 
@@ -41,7 +41,7 @@ const
   CRec: TPoint = (X: 10; Y: 20);
   CRecs: array[1..2] of TPoint = ((X: 1; Y: 2), (X: 3; Y: 4));
   CPtr: Pointer = nil;
-  CProc: TProc = Nop;
+  {$IFNDEF VER55} CProc: TProc = Nop; {$ENDIF}
   CObj: TCounter = (N: 4);
 
 var
@@ -134,7 +134,7 @@ begin
   if Ch in CSet then
     Ch := CChars[2];
   Bo := CBool and (CColor = Green) and (CPtr = nil);
-  CProc;
+  {$IFNDEF VER55} CProc; {$ENDIF}
   CObj.Bump;
   S := CStr;
   S8 := S;

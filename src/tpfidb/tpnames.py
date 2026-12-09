@@ -23,6 +23,7 @@ Placement (`place_blocks`):
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from .names import NameRow
 from .syspas import External
@@ -162,6 +163,29 @@ def unit_heading(text: str) -> str | None:
     """The unit's own spelling from its `unit X;` heading (comments ignored), or None."""
     m = _UNIT.search(_COMMENT.sub(" ", text))
     return m[1] if m else None
+
+
+def interface_texts(int_dir: Path) -> dict[str, str]:
+    """File stem -> interface text, for `canonical_names`, from a version's install dir.
+
+    Reads every `*.INT`. 5.5 ships no .INT files; its interface texts are unit .DOC files
+    (CRT.DOC, DOS.DOC, ...), so a `*.DOC` is read too when its `unit X;` heading names its
+    own stem (case-insensitive) and no .INT has that stem. A .DOC without such a heading
+    (HELPME!.DOC, or one naming another unit) is ignored. Text is decoded as latin-1.
+    """
+    files = sorted(p for p in int_dir.iterdir() if p.is_file())
+    out = {p.stem: p.read_bytes().decode("latin-1")
+           for p in files if p.suffix.upper() == ".INT"}
+    have = {s.upper() for s in out}
+    for p in files:
+        if p.suffix.upper() != ".DOC" or p.stem.upper() in have:
+            continue
+        text = p.read_bytes().decode("latin-1")
+        head = unit_heading(text)
+        if head is not None and head.upper() == p.stem.upper():
+            out[p.stem] = text
+            have.add(p.stem.upper())
+    return out
 
 
 def interface_spellings(text: str) -> dict[str, str]:
