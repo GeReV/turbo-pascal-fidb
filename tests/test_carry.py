@@ -1,0 +1,201 @@
+"""carry: TP 6.0 System names from the 10-23-1990 release to 6-11-1991 (synthetic + real)."""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tpfidb.carry import carry
+from tpfidb.names import read_names
+from tpfidb.tpu import Block, Entry, SystemUnit
+from test_tpu import _tpu
+
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "tpcarry"
+TPL90 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
+TPL91 = ROOT / "local" / "tp" / "60-1991" / "TURBO.TPL"
+NAMES90 = ROOT / "reports" / "names-60-1990.csv"
+
+
+def _unit(blocks, entries, fixups=None):
+    """As tests/test_tiers.py: blocks are code bytes, entries (block, offset) from index 1."""
+    fixups = fixups or {}
+    return SystemUnit("TPU9", [Block(i, len(c), c, sorted(fixups.get(i, [])))
+                               for i, c in enumerate(blocks)],
+                      [Entry(k + 1, b, o) for k, (b, o) in enumerate(entries)])
+
+
+A = bytes(range(0x10, 0x20))  # 16 bytes
+B = bytes(range(0x30, 0x38))  # 8 bytes
+
+
+def test_identical_entry_is_carried():
+    u = _unit([A, B], [(0, 0), (1, 0)], {0: [2, 3]})
+    assert carry(u, u, {2: "Foo"}) == ({2: "Foo"}, [])
+
+
+def test_bytes_differ_only_at_fixups_is_carried():
+    u1 = _unit([A], [(0, 0)], {0: [2, 3]})
+    a2 = A[:2] + b"\xee\xff" + A[4:]
+    u2 = _unit([a2], [(0, 0)], {0: [2, 3]})
+    assert carry(u1, u2, {1: "Foo"}) == ({1: "Foo"}, [])
+
+
+def test_bytes_differ_outside_fixups_is_not_carried():
+    u1 = _unit([A], [(0, 0)], {0: [2, 3]})
+    u2 = _unit([A[:5] + b"\x00" + A[6:]], [(0, 0)], {0: [2, 3]})
+    assert carry(u1, u2, {1: "Foo"}) == ({}, [1])
+
+
+def test_moved_fixup_is_not_carried():
+    u1 = _unit([A], [(0, 0)], {0: [2, 3]})
+    u2 = _unit([A], [(0, 0)], {0: [4, 5]})
+    assert carry(u1, u2, {1: "Foo"}) == ({}, [1])
+
+
+def test_longer_extent_is_not_carried():
+    # same entry positions, but the 1991 block is longer: the extent to the block end grows.
+    u1 = _unit([A], [(0, 0)])
+    u2 = _unit([A + b"\x90\x90"], [(0, 0)])
+    assert carry(u1, u2, {1: "Foo"}) == ({}, [1])
+
+
+def test_too_few_compared_bytes_is_not_carried():
+    code = bytes([0xE8, 0, 0, 0xCB, 0xC3])  # 5 bytes, 2 masked: 3 compared
+    u = _unit([code], [(0, 0)], {0: [1, 2]})
+    assert carry(u, u, {1: "Foo"}) == ({}, [1])
+    u4 = _unit([code + b"\x90"], [(0, 0)], {0: [1, 2]})  # 4 compared: enough
+    assert carry(u4, u4, {1: "Foo"}) == ({1: "Foo"}, [])
+
+
+def test_unnamed_entry_is_not_carried_and_not_listed():
+    u = _unit([A, B], [(0, 0), (1, 0)])
+    assert carry(u, u, {1: "Foo"}) == ({1: "Foo"}, [])  # 2: in neither result
+
+
+def test_layout_mismatch_raises():
+    u = _unit([A, B], [(0, 0), (1, 0)])
+    with pytest.raises(ValueError, match="index sets"):
+        carry(u, _unit([A, B], [(0, 0), (1, 0), (1, 4)]), {1: "Foo"})
+    with pytest.raises(ValueError, match="positions"):
+        carry(u, _unit([A, B], [(0, 0), (1, 2)]), {1: "Foo"})
+    with pytest.raises(ValueError, match="positions"):
+        carry(u, _unit([A, B], [(0, 0), (0, 8)]), {1: "Foo"})
+
+
+def test_block_sizes_may_differ():
+    # block 0 grew, entry positions did not move: entry 2 (block 1) still carries.
+    u1 = _unit([A, B], [(0, 0), (1, 0)])
+    u2 = _unit([A + bytes(4), B], [(0, 0), (1, 0)])
+    assert carry(u1, u2, {1: "X", 2: "Y"}) == ({2: "Y"}, [1])
+
+
+# --- CLI ------------------------------------------------------------------------------------
+
+def _run(*args):
+    return subprocess.run([str(SCRIPT), *map(str, args)], capture_output=True, text=True)
+
+
+def _fixture(tmp_path, hand_body):
+    """1990: blocks [A(16), B(8)], entries 1..4. 1991: block 0 grew by 0x10 (so every block-1
+    full-link address moves); entry 2's extent runs to block 0's end, so it grew; 1, 3 and 4 are
+    unchanged."""
+    ents = [(0, 0), (0, 8), (1, 0), (1, 4)]
+    t90 = _tpu(blocks=[(A, [2, 3]), (B, [])], entries=ents)
+    t91 = _tpu(blocks=[(A + bytes(0x10), [2, 3]), (B, [])], entries=ents)
+    p90, p91 = tmp_path / "90.TPL", tmp_path / "91.TPL"
+    p90.write_bytes(t90)
+    p91.write_bytes(t91)
+    # 1990 full link: 1 -> 0000:0000, 2 -> 0000:0008, 3 -> 0000:0010, 4 -> 0000:0014
+    names = tmp_path / "names90.csv"
+    names.write_text("address,name,unit,source\n0000:0000,One,System,exact\n"
+                     "0000:0008,Two,System,same-slot\n0000:0010,Three,System,hand\n")
+    hand = tmp_path / "hand.csv"
+    hand.write_text("index,name,evidence,reviewer\n" + hand_body)
+    out, rep = tmp_path / "out.csv", tmp_path / "rep.md"
+    return ["--tpl-from", p90, "--tpl-to", p91, "--names-from", names, "--hand", hand,
+            "--out", out, "--report", rep], out, rep
+
+
+def _report_table(rep):
+    rows = {}
+    for line in rep.read_text().splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 6 and cells[0].isdigit():
+            rows[int(cells[0])] = cells
+    return rows
+
+
+def test_cli_writes_full_link_rows_and_report(tmp_path):
+    args, out, rep = _fixture(tmp_path, "2,Deux,e,controller+review\n4,Four,e,pending\n")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    lines = out.read_text().splitlines()
+    assert lines[0] == "address,name,unit,source"
+    # 1991 full link: block 1 starts at 0x20, so 2 -> 0000:0008, 3 -> 0000:0020
+    assert lines[1:] == ["0000:0000,One,System,carried", "0000:0008,Deux,System,hand",
+                         "0000:0020,Three,System,carried"]
+    assert all(r.source in ("carried", "hand") for r in read_names(out))
+    t = _report_table(rep)
+    assert sorted(t) == [1, 2, 3, 4]
+    assert t[1][3:5] == ["exact", "carried"]  # 1990 tier, outcome
+    assert t[2][3:5] == ["same-slot", "hand"]
+    assert t[3][3:5] == ["hand", "carried"]
+    assert t[4][4] == "pending"
+    assert "Four" not in out.read_text()
+    assert r.stdout.strip().splitlines()[-1].startswith("TPCARRY ")
+    assert "not-carried=2" in r.stdout
+
+
+def test_cli_hand_row_for_carried_index_is_an_error(tmp_path):
+    args, out, _ = _fixture(tmp_path, "1,Dup,e,pending\n")
+    r = _run(*args)
+    assert r.returncode == 1 and "index 1" in r.stderr and not out.exists()
+
+
+def test_cli_hand_row_for_unknown_index_is_an_error(tmp_path):
+    args, _, _ = _fixture(tmp_path, "9,Typo,e,controller+review\n")
+    r = _run(*args)
+    assert r.returncode == 1 and "9" in r.stderr
+
+
+def test_cli_names_row_off_any_entry_is_an_error(tmp_path):
+    args, _, _ = _fixture(tmp_path, "")
+    names = Path(args[args.index("--names-from") + 1])
+    names.write_text("address,name,unit,source\n0000:0002,Odd,System,exact\n")
+    r = _run(*args)
+    assert r.returncode == 1 and "0000:0002" in r.stderr
+
+
+def test_cli_help_and_usage():
+    r = _run("--help")
+    assert r.returncode == 0 and "tpcarry" in r.stdout
+    assert _run().returncode == 2
+
+
+# --- the sources the output uses ------------------------------------------------------------
+
+def test_names_sources_accept_carried(tmp_path):
+    p = tmp_path / "n.csv"
+    p.write_text("address,name,unit,source\n0000:0000,X,System,carried\n")
+    assert read_names(p)[0].source == "carried"
+    p.write_text("address,name,unit,source\n0000:0000,X,System,bogus\n")
+    with pytest.raises(ValueError, match="source"):
+        read_names(p)
+
+
+# --- real: 10-23-1990 -> 6-11-1991 ----------------------------------------------------------
+
+@pytest.mark.skipif(not (TPL90.exists() and TPL91.exists()), reason="Borland input absent")
+def test_real_60_1991_carry():
+    from tpfidb import tiers, tpu
+    u90 = tpu.read_system_unit(TPL90.read_bytes())
+    u91 = tpu.read_system_unit(TPL91.read_bytes())
+    full = tiers.full_link_addresses(u90)
+    by_addr = {r.address: r.name for r in read_names(NAMES90)}
+    named = {k: by_addr[a] for k, a in full.items() if a in by_addr}
+    carried, missed = carry(u90, u91, named)
+    # 114 RCmp / 115 RFloat: identical 4-byte thunks, but only 2 unmasked bytes (< MIN_EXACT_
+    # BYTES), so not carried; they go to hand review with the 4 that differ (ruling 2026-12-09).
+    assert missed == [16, 52, 114, 115, 156, 160]
+    assert len(carried) == 151  # 59 and 66 alias one address: 150 CSV rows
+    assert len({tiers.full_link_addresses(u91)[k] for k in carried}) == 150

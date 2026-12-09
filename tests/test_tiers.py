@@ -484,3 +484,11 @@ def test_real_exe_rows_probe87_names_noreturn_entries():
     assert {r.source for r in rows} <= {"exact", "same-code", "same-slot", "hand"}
     by_name = {r.name: r.address for r in rows}
     assert by_name["HaltError"] == entries[2]
+
+
+def test_exe_rows_accepts_carried():
+    tier = [NameRow("0000:0000", "InitTurbo", "System", "carried"),
+            NameRow("0000:0020", "Foo", "System", "hand")]
+    assert exe_rows(tier, FULL, {1: "107e:0000", 4: "107e:0100"}) == [
+        NameRow("107e:0000", "InitTurbo", "System", "carried"),
+        NameRow("107e:0100", "Foo", "System", "hand")]

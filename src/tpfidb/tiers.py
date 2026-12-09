@@ -72,6 +72,9 @@ from .validate import linear
 SYSTEM = "System"
 NAMED_TIERS = ("exact", "same-code", "same-slot", "hand")
 TIERS = NAMED_TIERS + ("reused", "unverified", "unnamed")
+# Sources a full-link System names CSV may carry: the named tiers, plus `carried` (tpcarry:
+# a 6.0 1990 name on byte-identical 6.0 1991 code). Not a tier: assign_tiers never makes it.
+NAME_SOURCES = NAMED_TIERS + ("carried",)
 HAND_HEADER = ["index", "name", "evidence", "reviewer"]
 REVIEWED = "controller+review"
 REVIEWERS = ("pending", REVIEWED)  # the only reviewer values a hand row may carry
@@ -427,7 +430,8 @@ def read_entries(path: Path) -> dict[int, str]:
 
 def exe_rows(tier_rows: list[NameRow], full_link: dict[int, str],
              entries: dict[int, str]) -> list[NameRow]:
-    """One EXE's System name rows from the full-link tier names (reports/names-60-1990.csv).
+    """One EXE's System name rows from the full-link tier names (reports/names-60-1990.csv,
+    or tpcarry's reports/names-60-1991.csv, whose `source` may also be `carried`).
 
     The tier CSV is keyed by FULL-LINK address (`full_link_addresses`), one row per address;
     an EXE's ENTRIES.csv (tpnames) gives index -> EXE address. So entry k is named by the
@@ -442,7 +446,7 @@ def exe_rows(tier_rows: list[NameRow], full_link: dict[int, str],
     known = set(full_link.values())
     by_full: dict[str, NameRow] = {}
     for r in tier_rows:
-        if r.unit != SYSTEM or r.source not in NAMED_TIERS:
+        if r.unit != SYSTEM or r.source not in NAME_SOURCES:
             raise ValueError(f"tier row {r.address} {r.name}: unit {r.unit!r} source "
                              f"{r.source!r} is not a System name of a named tier")
         if r.address not in known:
