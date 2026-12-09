@@ -166,6 +166,35 @@ def test_cli_names_row_off_any_entry_is_an_error(tmp_path):
     assert r.returncode == 1 and "0000:0002" in r.stderr
 
 
+def test_cli_names_from_row_must_have_a_named_tier(tmp_path):
+    # `carried` is a valid names source, but not a 1990 naming tier (tiers.NAMED_TIERS).
+    args, out, rep = _fixture(tmp_path, "")
+    names = Path(args[args.index("--names-from") + 1])
+    names.write_text("address,name,unit,source\n0000:0000,One,System,carried\n")
+    r = _run(*args)
+    assert r.returncode == 1 and "carried" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists() and not rep.exists()
+
+
+def test_cli_layout_mismatch_exits_1_and_writes_nothing(tmp_path):
+    args, out, rep = _fixture(tmp_path, "")
+    p91 = Path(args[args.index("--tpl-to") + 1])
+    p91.write_bytes(_tpu(blocks=[(A, [2, 3]), (B, [])], entries=[(0, 0), (0, 8), (1, 0)]))
+    r = _run(*args)
+    assert r.returncode == 1 and "Traceback" not in r.stderr
+    assert not out.exists() and not rep.exists()
+
+
+def test_cli_unwritable_report_exits_1_and_writes_nothing(tmp_path):
+    args, out, rep = _fixture(tmp_path, "")
+    args[args.index("--report") + 1] = tmp_path / "no-such-dir" / "rep.md"
+    r = _run(*args)
+    assert r.returncode == 1 and "Traceback" not in r.stderr
+    assert not out.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["90.TPL", "91.TPL", "hand.csv",
+                                                          "names90.csv"]
+
+
 def test_cli_help_and_usage():
     r = _run("--help")
     assert r.returncode == 0 and "tpcarry" in r.stdout
