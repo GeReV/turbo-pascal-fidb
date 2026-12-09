@@ -19,7 +19,11 @@ LAYOUT: the two units must have the same entry index set and the same (block, of
 entry (dummies included); otherwise `carry` raises ValueError. Block SIZES may differ (that is
 why full-link addresses differ between releases), so they are not compared.
 """
-from .tiers import MIN_EXACT_BYTES, _span, extents
+import os
+from pathlib import Path
+
+from .names import NameRow, read_names
+from .tiers import MIN_EXACT_BYTES, NAMED_TIERS, SYSTEM, _span, extents
 from .tpu import SystemUnit
 
 
@@ -82,3 +86,45 @@ def carry(unit_from: SystemUnit, unit_to: SystemUnit,
         else:
             missed.append(k)
     return carried, missed
+
+
+def write_all(outputs: list[tuple[Path, str]]) -> None:
+    """Write every (path, text) or none: each goes to a temp sibling first, and only when all
+    temps are written are they renamed into place. Temps are removed on failure. Shared by
+    scripts/tpcarry and scripts/tpxmatch."""
+    temps: list[Path] = []
+    try:
+        for path, text in outputs:
+            tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+            temps.append(tmp)
+            with open(tmp, "w", newline="") as f:
+                f.write(text)
+        for (path, _), tmp in zip(outputs, temps):
+            os.replace(tmp, path)
+    finally:
+        for tmp in temps:
+            tmp.unlink(missing_ok=True)
+
+
+def read_named_rows(path, full_link: dict[int, str]) -> tuple[list[NameRow], dict[str, NameRow]]:
+    """(rows, address -> row) of a full-link System names CSV naming the unit whose full-link
+    addresses are `full_link` (tiers.full_link_addresses). Every row must be unit System, at
+    some entry's full-link address, with a source in tiers.NAMED_TIERS, and each address
+    appear once; otherwise ValueError. The one check tpcarry (--names-from) and tpxmatch
+    (--names-old) share."""
+    rows = read_names(path)
+    by_addr: dict[str, NameRow] = {}
+    known = set(full_link.values())
+    for r in rows:
+        if r.unit != SYSTEM:
+            raise ValueError(f"{path}: row {r.address} {r.name}: unit {r.unit!r} is not System")
+        if r.address not in known:
+            raise ValueError(f"{path}: row {r.address} {r.name}: no entry has that full-link "
+                             f"address")
+        if r.source not in NAMED_TIERS:
+            raise ValueError(f"{path}: row {r.address} {r.name}: source {r.source!r} is not a "
+                             f"naming tier {NAMED_TIERS}")
+        if r.address in by_addr:
+            raise ValueError(f"{path}: address {r.address} listed twice")
+        by_addr[r.address] = r
+    return rows, by_addr

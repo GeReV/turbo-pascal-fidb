@@ -1,0 +1,350 @@
+"""xmatch: name one release's System entries from another's by identical code, at any index.
+
+Why it exists: TP 5.5 has no source that names its System entries, and its entry table is not
+6.0's position for position, so tpcarry's same-index rule does not apply. A reviewed 6.0
+(10-23-1990) name is carried to a 5.5 entry only where the TPU code proves it is the same
+routine: equal bytes outside fixups, equal fixup positions, equal relocation records once
+normalised (below), every intra-System call or jump landing on an entry that is itself matched
+to the corresponding 6.0 entry, and a unique name (spec Design §5). Precision is the point; an
+entry that fails any clause stays unnamed, and a name is never invented.
+
+CANONICAL RELOCATIONS (`canonical`), for entry k's extent (block b, lo, hi) (tiers.extents),
+for each record with lo <= patch < hi, at p = patch - lo:
+  0x00/0x10 (entry ref)  static ("E", type, p, target); ref (ref // entry_record_size, 0).
+                         ValueError when ref is no multiple of the record size.
+  0x50/0x60 (own block)  ValueError when ref != 8 * b. A target inside the extent is static
+                         ("S", type, p, target - lo). Else the lowest-index entry c whose
+                         extent in b holds it: ("X", type, p, target - lo_c), ref (c, 1). Else,
+                         below the block's first entry offset f: ("O", type, p, target, R), R
+                         = the block's bytes [0, f) with fixup bytes zeroed (so the pointed-at
+                         content is compared). Else Unresolvable (the entry cannot be matched).
+  any other type         ("R", type, p, ref, target): raw equality (0x90/0xA0/0xD0 undecoded).
+  Two records at one p raise ValueError.
+STATIC SIGNATURE: (extent bytes with fixup bytes zeroed, fixup positions, sorted static list);
+refs are ordered by p. The MASKED signature is its first two parts only.
+
+MATCH (`match`): new a and old b are candidates when both have an extent, equal static
+signatures and >= tiers.MIN_EXACT_BYTES unmasked bytes. The candidate pairs are then pruned to
+the GREATEST FIXED POINT: (a, b) is removed when the ref lists differ in length or kind, or an
+aligned ref pair (a', b') is not itself a current pair. Order-independent; a cycle of calls
+survives. An unmatched entry's reason is read from the final state (lowest old candidate,
+first ref by p whose pair is gone), so it does not depend on removal order.
+
+NAMING (`name`): a is carried only when every old b it matches is named and all share one
+name. `named_old` is keyed by old index; aliases (indices at one named address) all count.
+
+HAND CANDIDATES (`hand_candidates`, spec ruling B): an uncarried new entry with >=
+MIN_EXACT_BYTES unmasked bytes whose MASKED signature equals that of at least one old entry,
+where every such old entry is named and all share one name, and whose canonical static list
+or call targets differ. Its evidence lists each differing static item by p with both raw
+records and what each points at (`describe`), and each aligned callee pair that is not a final
+pair. Diffs are taken against every old twin; twins with identical evidence collapse to one.
+"""
+from dataclasses import dataclass
+
+from .tiers import MIN_EXACT_BYTES, _span, extents
+from .tpu import Reloc, SystemUnit, entry_record_size
+
+ENTRY_TYPES = (0x00, 0x10)
+BLOCK_TYPES = (0x50, 0x60)
+
+R_NO_EXTENT = "no extent"
+R_FEW = "< MIN_EXACT_BYTES unmasked"
+R_UNRESOLVABLE = "unresolvable own-block target"
+R_NO_TWIN = "no old entry with equal bytes, fixups and relocations"
+
+__all__ = ["canonical", "match", "name", "describe", "hand_candidates", "masked_twins",
+           "HandCandidate", "RelocDiff", "Unresolvable", "extents"]
+
+
+class Unresolvable(Exception):
+    """An own-block target at or past the block's first entry that no extent holds."""
+
+
+@dataclass(frozen=True)
+class RelocDiff:
+    p: int
+    new: Reloc | None
+    old: Reloc | None
+    new_points_at: str
+    old_points_at: str
+
+
+@dataclass(frozen=True)
+class HandCandidate:
+    index: int
+    old: list[int]
+    name: str
+    reloc_diffs: list[RelocDiff]
+    callee_diffs: list[tuple[int, int]]
+
+
+def _first_offsets(ext_all: dict) -> dict[int, int]:
+    first: dict[int, int] = {}
+    for b, lo, _ in ext_all.values():
+        first[b] = min(first.get(b, lo), lo)
+    return first
+
+
+def _holder(ext_all: dict, b: int, target: int) -> int | None:
+    """Lowest-index entry whose extent in block b holds target."""
+    for c in sorted(ext_all):
+        cb, lo, hi = ext_all[c]
+        if cb == b and lo <= target < hi:
+            return c
+    return None
+
+
+def _unmasked(unit: SystemUnit, ext: tuple[int, int, int]) -> int:
+    code, mask = _span(unit, ext)
+    return len(code) - len(mask)
+
+
+def _masked(unit: SystemUnit, ext: tuple[int, int, int]) -> tuple[bytes, tuple[int, ...]]:
+    code, mask = _span(unit, ext)
+    return bytes(0 if i in mask else x for i, x in enumerate(code)), tuple(sorted(mask))
+
+
+def _items(unit: SystemUnit, ext_all: dict, k: int):
+    """{p: (static item, ref or None, raw Reloc)} for entry k; an unresolvable own-block target
+    gets the static item ("U", type, p, target) (canonical raises on it)."""
+    b, lo, hi = ext_all[k]
+    size = entry_record_size(unit.signature)
+    blk = unit.blocks[b]
+    out: dict[int, tuple[tuple, tuple[int, int] | None, Reloc]] = {}
+    for r in blk.relocs:
+        if not lo <= r.patch < hi:
+            continue
+        p = r.patch - lo
+        if p in out:
+            raise ValueError(f"entry {k}: two relocation records at extent offset {p:#x}")
+        ref = None
+        if r.type in ENTRY_TYPES:
+            if r.ref % size:
+                raise ValueError(f"entry {k}: type {r.type:#04x} ref {r.ref:#x} is not an "
+                                 f"entry-table offset ({size}-byte records)")
+            st: tuple = ("E", r.type, p, r.target)
+            ref = (r.ref // size, 0)
+        elif r.type in BLOCK_TYPES:
+            if r.ref != 8 * b:
+                raise ValueError(f"entry {k}: type {r.type:#04x} ref {r.ref:#x} is not its own "
+                                 f"block {b} (expected {8 * b:#x})")
+            if lo <= r.target < hi:
+                st = ("S", r.type, p, r.target - lo)
+            else:
+                c = _holder(ext_all, b, r.target)
+                f = _first_offsets(ext_all)[b]
+                if c is not None:
+                    st = ("X", r.type, p, r.target - ext_all[c][1])
+                    ref = (c, 1)
+                elif r.target < f:
+                    fx = set(blk.fixups or ())
+                    region = bytes(0 if i in fx else x for i, x in enumerate(blk.code[:f]))
+                    st = ("O", r.type, p, r.target, region)
+                else:
+                    st = ("U", r.type, p, r.target)
+        else:
+            st = ("R", r.type, p, r.ref, r.target)
+        out[p] = (st, ref, r)
+    return out
+
+
+def canonical(unit: SystemUnit, ext_all: dict, k: int) -> tuple[tuple, list[tuple[int, int]]]:
+    """(static signature, refs ordered by p) of entry k (module doc). Raises Unresolvable for
+    an own-block target no extent holds, ValueError for a malformed record."""
+    items = _items(unit, ext_all, k)
+    if any(st[0] == "U" for st, _, _ in items.values()):
+        raise Unresolvable(f"entry {k}")
+    masked, mask = _masked(unit, ext_all[k])
+    static = tuple(sorted(st for st, _, _ in items.values()))
+    refs = [items[p][1] for p in sorted(items) if items[p][1] is not None]
+    return (masked, mask, static), refs
+
+
+def _drop_reason(ra: list, rb: list, current: set, b: int) -> str:
+    if len(ra) != len(rb) or any(x[1] != y[1] for x, y in zip(ra, rb)):
+        return f"relocation refs differ in kind from old {b}"
+    for (a2, _), (b2, _) in zip(ra, rb):
+        if (a2, b2) not in current:
+            return f"calls/jumps to {a2} not matched to the corresponding old entry {b2}"
+    return f"dropped from old {b}"  # unreachable: a consistent pair stays in the fixed point
+
+
+def match(unit_new: SystemUnit, unit_old: SystemUnit
+          ) -> tuple[dict[int, frozenset[int]], dict[int, str]]:
+    """(new index -> old indices it matches at the fixed point; new index -> reason it has
+    none). Every new entry is in exactly one of the two."""
+    xn, xo = extents(unit_new), extents(unit_old)
+    index: dict[tuple, list[int]] = {}
+    old_refs: dict[int, list] = {}
+    for j in sorted(xo):
+        # only skips work: equal signatures have equal unmasked counts, so the new-side
+        # check below already enforces MIN_EXACT_BYTES (removing this changes no result)
+        if _unmasked(unit_old, xo[j]) < MIN_EXACT_BYTES:
+            continue
+        try:
+            sig, refs = canonical(unit_old, xo, j)
+        except Unresolvable:
+            continue
+        index.setdefault(sig, []).append(j)
+        old_refs[j] = refs
+    reasons: dict[int, str] = {}
+    new_refs: dict[int, list] = {}
+    cand: dict[int, list[int]] = {}
+    for a in sorted(e.index for e in unit_new.entries):
+        if a not in xn:
+            reasons[a] = R_NO_EXTENT
+            continue
+        if _unmasked(unit_new, xn[a]) < MIN_EXACT_BYTES:
+            reasons[a] = R_FEW
+            continue
+        try:
+            sig, refs = canonical(unit_new, xn, a)
+        except Unresolvable:
+            reasons[a] = R_UNRESOLVABLE
+            continue
+        if sig not in index:
+            reasons[a] = R_NO_TWIN
+            continue
+        cand[a] = index[sig]
+        new_refs[a] = refs
+
+    def consistent(a: int, b: int) -> bool:
+        ra, rb = new_refs[a], old_refs[b]
+        return (len(ra) == len(rb) and all(x[1] == y[1] for x, y in zip(ra, rb))
+                and all((x[0], y[0]) in current for x, y in zip(ra, rb)))
+
+    current = {(a, b) for a, bs in cand.items() for b in bs}
+    changed = True
+    while changed:
+        changed = False
+        for pair in sorted(current):
+            if not consistent(*pair):
+                current.discard(pair)
+                changed = True
+    pairs: dict[int, frozenset[int]] = {}
+    for a in sorted(cand):
+        bs = frozenset(b for b in cand[a] if (a, b) in current)
+        if bs:
+            pairs[a] = bs
+        else:
+            b = min(cand[a])
+            reasons[a] = _drop_reason(new_refs[a], old_refs[b], current, b)
+    return pairs, reasons
+
+
+def name(pairs: dict[int, frozenset[int]], named_old: dict[int, str]
+         ) -> tuple[dict[int, str], dict[int, str]]:
+    """(new index -> carried name; new index -> reason not named), over the matched entries."""
+    carried: dict[int, str] = {}
+    why: dict[int, str] = {}
+    for a in sorted(pairs):
+        bs = sorted(pairs[a])
+        unnamed = [b for b in bs if b not in named_old]
+        names = sorted({named_old[b] for b in bs if b in named_old})
+        if unnamed and not names:
+            why[a] = "matches only unnamed old " + ", ".join(map(str, unnamed))
+        elif unnamed:
+            why[a] = "also matches unnamed old " + ", ".join(map(str, unnamed))
+        elif len(names) > 1:
+            why[a] = "ambiguous: " + ", ".join(names)
+        else:
+            carried[a] = names[0]
+    return carried, why
+
+
+def describe(unit: SystemUnit, block: int, reloc: Reloc) -> str:
+    """What a record points at, as far as it can be resolved (module doc, RelocDiff)."""
+    t = reloc.type
+    if t in ENTRY_TYPES:
+        size = entry_record_size(unit.signature)
+        if reloc.ref % size == 0:
+            return f"entry {reloc.ref // size}"
+        return f"ref {reloc.ref:#x} (not an entry-table offset)"
+    elif t in BLOCK_TYPES:
+        s = f"block {block} +{reloc.target:#x}"
+        if reloc.ref != 8 * block:
+            return s + f" (ref {reloc.ref:#x} is not this block)"
+        ext_all = extents(unit)
+        c = _holder(ext_all, block, reloc.target)
+        if c is not None:
+            return s + f" (entry {c} +{reloc.target - ext_all[c][1]:#x})"
+        first = _first_offsets(ext_all).get(block)
+        if first is not None and reloc.target < first:
+            return s + " (pre-entry region)"
+        return s + " (no entry's extent holds it)"
+    elif t == 0xD0:
+        return f"data offset {reloc.target:#x} (undecoded type 0xD0)"
+    return f"ref {reloc.ref:#x} target {reloc.target:#x} (undecoded type 0x{t:02X})"
+
+
+def masked_twins(unit_new: SystemUnit, unit_old: SystemUnit, carried: set[int]
+                 ) -> dict[int, list[int]]:
+    """Old index -> the uncarried new entries whose MASKED signature (extent bytes with fixup
+    bytes zeroed, fixup positions) equals its own. Old entries with no such twin are absent."""
+    xn, xo = extents(unit_new), extents(unit_old)
+    by_sig: dict[tuple, list[int]] = {}
+    for a in sorted(xn):
+        if a not in carried:
+            by_sig.setdefault(_masked(unit_new, xn[a]), []).append(a)
+    out: dict[int, list[int]] = {}
+    for j in sorted(xo):
+        twins = by_sig.get(_masked(unit_old, xo[j]))
+        if twins:
+            out[j] = list(twins)
+    return out
+
+
+def _evidence(unit_new, unit_old, xn, xo, a, j, final: set
+              ) -> tuple[list[RelocDiff], list[tuple[int, int]]]:
+    na, oj = _items(unit_new, xn, a), _items(unit_old, xo, j)
+    diffs = []
+    for p in sorted(set(na) | set(oj)):
+        sn = na[p][0] if p in na else None
+        so = oj[p][0] if p in oj else None
+        if sn == so:
+            continue
+        rn = na[p][2] if p in na else None
+        ro = oj[p][2] if p in oj else None
+        diffs.append(RelocDiff(
+            p, rn, ro,
+            describe(unit_new, xn[a][0], rn) if rn else "(no record)",
+            describe(unit_old, xo[j][0], ro) if ro else "(no record)"))
+    callees = []
+    for p in sorted(set(na) & set(oj)):
+        rn, ro = na[p][1], oj[p][1]
+        if rn is not None and ro is not None and rn[1] == ro[1] and (rn[0], ro[0]) not in final:
+            callees.append((rn[0], ro[0]))
+    return diffs, callees
+
+
+def hand_candidates(unit_new: SystemUnit, unit_old: SystemUnit,
+                    pairs: dict[int, frozenset[int]], named_old: dict[int, str]
+                    ) -> dict[int, HandCandidate]:
+    """Spec ruling B (module doc). Evidence is taken against each old twin; when the twins
+    disagree, the differing evidence of every twin is kept (each diff once)."""
+    carried, _ = name(pairs, named_old)
+    final = {(a, b) for a, bs in pairs.items() for b in bs}
+    xn, xo = extents(unit_new), extents(unit_old)
+    old_by_masked: dict[tuple, list[int]] = {}
+    for j in sorted(xo):
+        old_by_masked.setdefault(_masked(unit_old, xo[j]), []).append(j)
+    out: dict[int, HandCandidate] = {}
+    for a in sorted(xn):
+        if a in carried or _unmasked(unit_new, xn[a]) < MIN_EXACT_BYTES:
+            continue
+        olds = old_by_masked.get(_masked(unit_new, xn[a]))
+        if not olds or any(j not in named_old for j in olds):
+            continue
+        names = {named_old[j] for j in olds}
+        if len(names) != 1:
+            continue
+        diffs: list[RelocDiff] = []
+        callees: list[tuple[int, int]] = []
+        for j in olds:
+            d, c = _evidence(unit_new, unit_old, xn, xo, a, j, final)
+            diffs += [x for x in d if x not in diffs]
+            callees += [x for x in c if x not in callees]
+        if diffs or callees:
+            out[a] = HandCandidate(a, list(olds), names.pop(), diffs, callees)
+    return out

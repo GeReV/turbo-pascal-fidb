@@ -43,7 +43,6 @@
 #   --report not (the pre-flight rules out the directory case that would cause it).
 import argparse
 import io
-import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -60,23 +59,6 @@ class _Parser(argparse.ArgumentParser):
         self.print_usage(sys.stderr)
         print(f"tpcarry: {message}", file=sys.stderr)
         sys.exit(2)
-
-
-def _write_both(outputs: list[tuple[Path, str]]) -> None:
-    """Write every (path, text) or none: each goes to a temp sibling first, and only when all
-    temps are written are they renamed into place. Temps are removed on failure."""
-    temps: list[Path] = []
-    try:
-        for path, text in outputs:
-            tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-            temps.append(tmp)
-            with open(tmp, "w", newline="") as f:
-                f.write(text)
-        for (path, _), tmp in zip(outputs, temps):
-            os.replace(tmp, path)
-    finally:
-        for tmp in temps:
-            tmp.unlink(missing_ok=True)
 
 
 def _why_not(u_from, u_to, k, x_from, x_to) -> str:
@@ -123,22 +105,7 @@ def main(argv=None) -> int:
         u_to = tpu.read_system_unit(Path(a.tpl_to).read_bytes())
         full_from = tiers.full_link_addresses(u_from)
         full_to = tiers.full_link_addresses(u_to)
-        rows_from = names.read_names(a.names_from)
-        by_addr: dict[str, names.NameRow] = {}
-        known = set(full_from.values())
-        for r in rows_from:
-            if r.unit != tiers.SYSTEM:
-                raise ValueError(f"{a.names_from}: row {r.address} {r.name}: unit {r.unit!r} "
-                                 f"is not System")
-            if r.address not in known:
-                raise ValueError(f"{a.names_from}: row {r.address} {r.name}: no entry has "
-                                 f"that full-link address")
-            if r.source not in tiers.NAMED_TIERS:
-                raise ValueError(f"{a.names_from}: row {r.address} {r.name}: source "
-                                 f"{r.source!r} is not a naming tier {tiers.NAMED_TIERS}")
-            if r.address in by_addr:
-                raise ValueError(f"{a.names_from}: address {r.address} listed twice")
-            by_addr[r.address] = r
+        rows_from, by_addr = carry.read_named_rows(a.names_from, full_from)
         named = {k: by_addr[ad].name for k, ad in full_from.items() if ad in by_addr}
         tier_from = {k: by_addr[ad].source for k, ad in full_from.items() if ad in by_addr}
         carried, missed = carry.carry(u_from, u_to, named)
@@ -232,7 +199,7 @@ def main(argv=None) -> int:
             name = applied[k][0] if k in applied else ""
             L.append(f"| {k} | {ad} | {named.get(k, '')} | {tier_from.get(k, '')} | {outcome(k)} | "
                      f"{name} | {'; '.join(note)} |")
-        _write_both([(Path(a.out), csv_buf.getvalue()),
+        carry.write_all([(Path(a.out), csv_buf.getvalue()),
                      (Path(a.report), "\n".join(L) + "\n")])
     except (OSError, ValueError) as e:
         print(f"tpcarry: {e}", file=sys.stderr)

@@ -1,0 +1,239 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpxmatch — name one TP release's System entries from another's by identical code, at any
+# entry index (5.5 from 6.0 10-23-1990).
+#
+# Why it exists: TP 5.5 has no source that names its System entries, and its entry table is
+# not 6.0's index for index, so tpcarry's same-index rule cannot be used. A reviewed 6.0 name
+# (reports/names-60-1990.csv) goes to a 5.5 entry only when the TPU code proves it is the same
+# routine (src/tpfidb/xmatch.py: bytes, fixups, canonical relocations, matched call targets,
+# a unique name). The twins whose code is equal but whose relocations or callees differ are
+# listed as hand candidates (spec ruling B) and get a name only from a reviewed hand row.
+#
+# Usage:
+#   scripts/tpxmatch --tpl-new local/tp/55/TURBO.TPL --tpl-old local/tp/60-1990/TURBO.TPL \
+#       --names-old reports/names-60-1990.csv --hand inputs/hand-names-55.csv \
+#       --out reports/names-55.csv --report reports/xmatch-55.md
+#   scripts/tpxmatch --help
+#
+# Inputs: --names-old is a full-link names CSV of the --tpl-old unit, checked as tpcarry checks
+#   --names-from (carry.read_named_rows). Old entry j is NAMED when its full-link address has a
+#   row (aliases all are). --hand: index,name,evidence,reviewer (tiers.read_hand_rows) for the
+#   --tpl-new unit. Every row must be a hand candidate (xmatch.hand_candidates) and carry the
+#   candidate's old name; otherwise exit 1. Only `controller+review` rows name anything.
+# Output: --out, names CSV (address,name,unit,source) in the --tpl-new unit's FULL-LINK
+#   addresses, source `carried` or `hand`, one row per address (lowest index first; two names
+#   at one address is an error). --report: Markdown with the counts, the hand candidates with
+#   their evidence (raw records as (type, ref, target, patch) and what each points at), the
+#   old names with an unnamed new twin, any old name on two or more new addresses, and one row
+#   per entry. Neither output holds Borland bytes. Stdout ends with
+#   `TPXMATCH carried=<n indices> rows=<n> hand=<n> pending=<n> candidates=<n> ambiguous=<n>
+#   unnamed-only=<n> unmatched=<n>`.
+#
+# Exit codes: 0 written; 1 missing/malformed input or an output that cannot be written;
+#   2 usage error, including --out and --report resolving to one path or either being an
+#   existing directory (checked before anything is read or written).
+# Writing: as tpcarry (carry.write_all): both outputs are built in full, then written to temp
+#   siblings and renamed into place; a failure before the renames writes neither.
+import argparse
+import io
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from tpfidb import carry, names, tiers, tpu, xmatch  # noqa: E402
+from tpfidb.validate import linear  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpxmatch: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _raw(r) -> str:
+    if r is None:
+        return "none"
+    return f"(0x{r.type:02X}, {r.ref:#x}, {r.target:#x}, {r.patch:#x})"
+
+
+def main(argv=None) -> int:
+    p = _Parser(prog="tpxmatch", description="name System entries by identical code; see the "
+                "script header")
+    p.add_argument("--tpl-new", required=True, help="TURBO.TPL of the release to name (5.5)")
+    p.add_argument("--tpl-old", required=True, help="TURBO.TPL of the named release (6.0 1990)")
+    p.add_argument("--names-old", required=True, help="full-link names CSV of --tpl-old")
+    p.add_argument("--hand", required=True, help="hand names for --tpl-new (index,name,...)")
+    p.add_argument("--out", required=True, help="names CSV to write")
+    p.add_argument("--report", required=True, help="Markdown report to write")
+    a = p.parse_args(argv)
+    if Path(a.out).resolve() == Path(a.report).resolve():
+        p.error(f"--out and --report are the same path ({a.out}, {a.report})")
+    for opt, path in (("--out", a.out), ("--report", a.report)):
+        if Path(path).is_dir():
+            p.error(f"{opt} {path} is an existing directory")
+    try:
+        u_new = tpu.read_system_unit(Path(a.tpl_new).read_bytes())
+        u_old = tpu.read_system_unit(Path(a.tpl_old).read_bytes())
+        full_new = tiers.full_link_addresses(u_new)
+        full_old = tiers.full_link_addresses(u_old)
+        rows_old, by_addr = carry.read_named_rows(a.names_old, full_old)
+        named = {k: by_addr[ad].name for k, ad in full_old.items() if ad in by_addr}
+
+        pairs, unmatched = xmatch.match(u_new, u_old)
+        carried, unnamed = xmatch.name(pairs, named)
+        cands = xmatch.hand_candidates(u_new, u_old, pairs, named)
+
+        hand_rows = tiers.read_hand_rows(a.hand)
+        for k in sorted(hand_rows):
+            if k not in cands:
+                raise ValueError(f"{a.hand}: index {k} is not a hand candidate (an uncarried "
+                                 f"entry with one named old twin whose relocations or callees "
+                                 f"differ)")
+            if hand_rows[k].name != cands[k].name:
+                raise ValueError(f"{a.hand}: index {k} names {hand_rows[k].name!r}; its old "
+                                 f"twin is {cands[k].name!r}")
+        hand = tiers.hand_names(hand_rows)
+        pending = sorted(k for k in hand_rows if k not in hand)
+
+        applied: dict[int, tuple[str, str]] = {k: (n, "carried") for k, n in carried.items()}
+        applied.update({k: (n, "hand") for k, n in hand.items()})
+        out_rows: dict[str, names.NameRow] = {}
+        for k in sorted(applied):
+            n, src = applied[k]
+            ad = full_new[k]
+            if ad in out_rows:
+                if out_rows[ad].name != n:
+                    raise ValueError(f"new address {ad}: two names {out_rows[ad].name!r} and "
+                                     f"{n!r} (index {k})")
+                continue
+            out_rows[ad] = names.NameRow(ad, n, tiers.SYSTEM, src)
+        rows = [out_rows[ad] for ad in sorted(out_rows, key=linear)]
+        csv_buf = io.StringIO(newline="")
+        names.write_names(rows, csv_buf)
+
+        all_idx = sorted(e.index for e in u_new.entries)
+        unnamed_only = sorted(k for k, w in unnamed.items() if w.startswith("matches only"))
+        ambiguous = sorted(k for k in unnamed if k not in unnamed_only)
+
+        def match_outcome(k: int) -> str:
+            if k in carried:
+                return "carried"
+            if k in ambiguous:
+                return "ambiguous"
+            if k in unnamed_only:
+                return "unnamed-only"
+            return "unmatched"
+
+        def hand_state(k: int) -> str:
+            if k in hand:
+                return "hand"
+            if k in hand_rows:
+                return "pending"
+            return "absent"
+
+        def reason(k: int) -> str:
+            return unnamed.get(k) or unmatched.get(k, "")
+
+        def old_ref(j: int) -> str:
+            return f"{j} ({named[j]})" if j in named else f"{j} (unnamed)"
+
+        def new_ref(k: int) -> str:
+            return f"{k} ({carried[k]})" if k in carried else f"{k} (not carried)"
+
+        L = [f"# System names matched by identical code: `{a.tpl_new}` from `{a.tpl_old}`", "",
+             "Generated by `scripts/tpxmatch` (rule: `src/tpfidb/xmatch.py`). Inputs:",
+             f"`{a.tpl_new}`, `{a.tpl_old}`, `{a.names_old}`, `{a.hand}`.", "",
+             "A new entry is carried when its extent equals an old entry's in bytes outside "
+             "fixups, fixup positions and canonical relocation records, it has at least "
+             f"{tiers.MIN_EXACT_BYTES} unmasked bytes, every intra-System call or jump lands on "
+             "an entry matched to the corresponding old entry (greatest fixed point), and every "
+             "old entry it matches is named with one shared name. Addresses are the new unit's "
+             "FULL-LINK addresses (segment 0000).", "",
+             "## Counts", "",
+             f"- entries in the new unit: {len(all_idx)}; old names-CSV rows: {len(rows_old)}; "
+             f"named old indices: {len(named)}",
+             f"- by index: carried {len(carried)}, ambiguous {len(ambiguous)}, unnamed-only "
+             f"{len(unnamed_only)}, unmatched {len(unmatched)}",
+             f"- hand candidates: {len(cands)} (hand {len(hand)}, pending {len(pending)}, "
+             f"absent {len(cands) - len(hand) - len(pending)})",
+             f"- output CSV rows: {len(rows)} (carried "
+             f"{sum(1 for r in rows if r.source == 'carried')}, hand "
+             f"{sum(1 for r in rows if r.source == 'hand')}; one per address)", ""]
+
+        L += ["## Hand candidates (twins whose relocations or callees differ)", "",
+              "Each is an uncarried new entry whose bytes and fixup positions equal those of "
+              "old entries that are all named with one name (spec ruling B). Records are raw "
+              "`(type, ref, target, patch)`; `p` is the offset in the extent. Evidence is "
+              "taken against every listed old twin.", "",
+              "| index | address | old name | old indices | hand file |", "|---|---|---|---|---|"]
+        for k in sorted(cands):
+            c = cands[k]
+            L.append(f"| {k} | {full_new[k]} | {c.name} | {', '.join(map(str, c.old))} | "
+                     f"{hand_state(k)} |")
+        for k in sorted(cands):
+            c = cands[k]
+            L += ["", f"### {k} {c.name} ({full_new[k]}; old "
+                  f"{', '.join(f'{j} at {full_old[j]}' for j in c.old)})", ""]
+            for d in c.reloc_diffs:
+                L.append(f"- relocation at p={d.p:#x}: new {_raw(d.new)} -> {d.new_points_at}; "
+                         f"old {_raw(d.old)} -> {d.old_points_at}")
+            for (cn, co), n_sites in Counter(c.callee_diffs).items():
+                L.append(f"- callee: new {new_ref(cn)} vs old {old_ref(co)}"
+                         + (f" ({n_sites} sites)" if n_sites > 1 else ""))
+            if not c.reloc_diffs:
+                L.append("- relocation records: equal once normalised")
+            if not c.callee_diffs:
+                L.append("- callees: all matched")
+
+        twins = xmatch.masked_twins(u_new, u_old, set(carried))
+        named_twins = [j for j in sorted(twins) if j in named]
+        L += ["", "## Old names with an unnamed new twin", "",
+              "Named old entries whose bytes and fixup positions (relocations not compared) "
+              "equal those of an uncarried new entry: the names exclusion rule 1 may drop.", "",
+              f"{len(named_twins)} old entries, {len({named[j] for j in named_twins})} names.",
+              "", "| old index | old address | name | new twin | twin outcome | twin reason |",
+              "|---|---|---|---|---|---|"]
+        for j in named_twins:
+            for k in twins[j]:
+                L.append(f"| {j} | {full_old[j]} | {named[j]} | {k} | {match_outcome(k)} | "
+                         f"{reason(k)} |")
+
+        by_name: dict[str, set[str]] = {}
+        for r in rows:
+            by_name.setdefault(r.name, set()).add(r.address)
+        multi = sorted(n for n, ads in by_name.items() if len(ads) > 1)
+        L += ["", "## Old names on two or more new addresses", ""]
+        L += [f"- {n}: {', '.join(sorted(by_name[n], key=linear))}" for n in multi] or ["none"]
+
+        L += ["", "## Per entry", "",
+              "| index | address | match | old indices | reason | name | source | hand file |",
+              "|---|---|---|---|---|---|---|---|"]
+        for k in all_idx:
+            n, src = applied.get(k, ("", ""))
+            olds = ", ".join(map(str, sorted(pairs.get(k, ()))))
+            L.append(f"| {k} | {full_new.get(k, '')} | {match_outcome(k)} | {olds} | "
+                     f"{reason(k)} | {n} | {src} | "
+                     f"{hand_state(k) if k in cands else ''} |")
+        carry.write_all([(Path(a.out), csv_buf.getvalue()),
+                         (Path(a.report), "\n".join(L) + "\n")])
+    except (OSError, ValueError) as e:
+        print(f"tpxmatch: {e}", file=sys.stderr)
+        return 1
+
+    print(f"wrote {a.out} ({len(rows)} rows) and {a.report}")
+    print(f"TPXMATCH carried={len(carried)} rows={len(rows)} hand={len(hand)} "
+          f"pending={len(pending)} candidates={len(cands)} ambiguous={len(ambiguous)} "
+          f"unnamed-only={len(unnamed_only)} unmatched={len(unmatched)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,488 @@
+"""xmatch: 5.5 System names from 6.0 (10-23-1990) by identical code (synthetic + real)."""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tpfidb import xmatch
+from tpfidb.names import read_names
+from tpfidb.tpu import Block, Entry, Reloc, SystemUnit
+from test_tpu import _tpu
+
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "tpxmatch"
+TPL55 = ROOT / "local" / "tp" / "55" / "TURBO.TPL"
+TPL90 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
+TPL91 = ROOT / "local" / "tp" / "60-1991" / "TURBO.TPL"
+NAMES90 = ROOT / "reports" / "names-60-1990.csv"
+NAMES91 = ROOT / "reports" / "names-60-1991.csv"
+HAND55 = ROOT / "inputs" / "hand-names-55.csv"
+NAMES55 = ROOT / "reports" / "names-55.csv"
+REPORT55 = ROOT / "reports" / "xmatch-55.md"
+
+
+def _unit(blocks, entries, relocs=None, sig="TPU9"):
+    """blocks: code bytes; entries: (block, offset) from index 1; relocs: block -> [Reloc]
+    (each block's fixups are its records' patch and patch+1)."""
+    relocs = relocs or {}
+    out = []
+    for i, c in enumerate(blocks):
+        rs = tuple(relocs.get(i, ()))
+        out.append(Block(i, len(c), c, sorted({p for r in rs for p in (r.patch, r.patch + 1)}),
+                         rs))
+    return SystemUnit(sig, out, [Entry(k + 1, b, o) for k, (b, o) in enumerate(entries)])
+
+
+def _code(n, seed):
+    return bytes((seed + 7 * i) & 0xFF for i in range(n))
+
+
+X = _code(16, 0x11)
+Y = _code(16, 0x51)
+Z = _code(16, 0x91)
+
+
+def _call(entry, patch=2, sig="TPU9"):
+    """A type-0x10 entry-ref record calling `entry`."""
+    return Reloc(0x10, entry * (4 if sig == "TPU6" else 8), 0, patch)
+
+
+# --- match: the fixed point ---------------------------------------------------------------
+
+def test_identical_entry_at_another_index_is_matched():
+    old = _unit([X, Y], [(0, 0), (1, 0)])
+    new = _unit([Z, X, Y], [(0, 0), (1, 0), (2, 0)])
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {2: frozenset({1}), 3: frozenset({2})}
+    assert why == {1: "no old entry with equal bytes, fixups and relocations"}
+
+
+def test_reloc_target_differs_is_not_matched():
+    old = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 2)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 2)]})
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {} and why == {1: "no old entry with equal bytes, fixups and relocations"}
+
+
+def test_entry_ref_scaled_by_record_size_is_matched():
+    # TPU6 ref 8 (4-byte records) and TPU9 ref 16 (8-byte records) both name entry 2
+    old = _unit([X, Y], [(0, 0), (1, 0)], {0: [_call(2)]})
+    new = _unit([X, Y], [(0, 0), (1, 0)], {0: [_call(2, sig="TPU6")]}, sig="TPU6")
+    assert old.blocks[0].relocs[0].ref == 16 and new.blocks[0].relocs[0].ref == 8
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1}), 2: frozenset({2})} and why == {}
+
+
+def test_call_to_unmatched_entry_drops_the_caller():
+    # 1 calls 2, 3 calls 1; 2 changed: 1 drops, and so does 3 (the drop cascades)
+    old = _unit([X, Y, Z], [(0, 0), (1, 0), (2, 0)], {0: [_call(2)], 2: [_call(1)]})
+    new = _unit([X, Y[:5] + b"\x00" + Y[6:], Z], [(0, 0), (1, 0), (2, 0)],
+                {0: [_call(2)], 2: [_call(1)]})
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {}
+    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry 2"
+    assert why[3] == "calls/jumps to 1 not matched to the corresponding old entry 1"
+
+
+def test_mutual_calls_both_kept():
+    rel = {0: [_call(2)], 1: [_call(1)]}
+    old = _unit([X, Y], [(0, 0), (1, 0)], rel)
+    new = _unit([X, Y], [(0, 0), (1, 0)], rel)
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1}), 2: frozenset({2})} and why == {}
+
+
+def test_call_to_another_index_must_be_the_matched_one():
+    # new 1 calls new 3 (= old 2's code), old 1 calls old 2: matched, since (3, 2) is a pair
+    old = _unit([X, Y], [(0, 0), (1, 0)], {0: [_call(2)]})
+    new = _unit([X, Z, Y], [(0, 0), (1, 0), (2, 0)], {0: [_call(3)]})
+    pairs, _ = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1}), 3: frozenset({2})}
+    # ...but calling new 2 (no twin of old 2) drops it
+    new2 = _unit([X, Z, Y], [(0, 0), (1, 0), (2, 0)], {0: [_call(2)]})
+    pairs, why = xmatch.match(new2, old)
+    assert 1 not in pairs and "calls/jumps to 2" in why[1]
+
+
+def _jump_pair(entry2_bytes):
+    """Block 0 = X: entry 1 at 0, entry 2 at 8; entry 1 jumps (0x50) to offset 10 = entry 2+2."""
+    jump = {0: [Reloc(0x50, 0, 10, 2)]}
+    old = _unit([X], [(0, 0), (0, 8)], jump)
+    new = _unit([X[:8] + entry2_bytes], [(0, 0), (0, 8)], jump)
+    return new, old
+
+
+def test_out_of_extent_jump_needs_matched_target():
+    new, old = _jump_pair(X[8:])
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1}), 2: frozenset({2})}
+    new, old = _jump_pair(X[8:12] + b"\x00" + X[13:])
+    pairs, why = xmatch.match(new, old)
+    assert pairs == {}
+    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry 2"
+
+
+def test_in_extent_target_is_compared_relative():
+    # a jump inside the extent compares target - lo: equal at different block offsets
+    old = _unit([Y + X], [(0, 0), (0, 16)], {0: [Reloc(0x50, 0, 20, 18)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0x50, 0, 4, 2)]})
+    pairs, _ = xmatch.match(new, old)
+    assert pairs == {1: frozenset({2})}
+
+
+def test_too_few_unmasked_bytes_is_not_matched():
+    code = bytes([0xE8, 0, 0, 0xCB, 0xC3])  # 5 bytes, 2 masked: 3 compared
+    rel = {0: [Reloc(0xD0, 0, 0, 1)]}
+    u = _unit([code], [(0, 0)], rel)
+    assert xmatch.match(u, u) == ({}, {1: "< MIN_EXACT_BYTES unmasked"})
+    u4 = _unit([code + b"\x90"], [(0, 0)], rel)  # 4 compared: enough
+    assert xmatch.match(u4, u4) == ({1: frozenset({1})}, {})
+
+
+def test_dummy_entry_has_no_extent():
+    u = SystemUnit("TPU9", [Block(0, 16, X, [], ())], [Entry(1, 0, 0), Entry(2, None, 0)])
+    assert xmatch.match(u, u) == ({1: frozenset({1})}, {2: "no extent"})
+
+
+def test_self_ref_to_other_block_raises():
+    u = _unit([X, Y], [(0, 0), (1, 0)], {0: [Reloc(0x50, 8, 0, 2)]})
+    with pytest.raises(ValueError, match="block"):
+        xmatch.match(u, u)
+    bad = _unit([X], [(0, 0)], {0: [Reloc(0x10, 12, 0, 2)]})  # 12 % 8 != 0
+    with pytest.raises(ValueError, match="entry"):
+        xmatch.match(bad, bad)
+
+
+def test_pre_entry_target_compares_region_bytes():
+    # block 0: 4 pre-entry bytes, then entry 1 at 4, which points (0x50) at offset 2
+    rel = {0: [Reloc(0x50, 0, 2, 6)]}
+    old = _unit([b"\x01\x02\x03\x04" + X], [(0, 4)], rel)
+    same = _unit([b"\x01\x02\x03\x04" + X], [(0, 4)], rel)
+    other = _unit([b"\x01\x02\x09\x04" + X], [(0, 4)], rel)
+    assert xmatch.match(same, old)[0] == {1: frozenset({1})}
+    assert xmatch.match(other, old) == (
+        {}, {1: "no old entry with equal bytes, fixups and relocations"})
+
+
+def test_unresolvable_own_block_target_is_a_reason():
+    # entry 1 at 0..8 of a 16-byte block has a neighbour at 8; target 30 is past
+    # the block, so no extent holds it and it is not before the first entry
+    u = _unit([X + bytes(8)], [(0, 0), (0, 8)], {0: [Reloc(0x50, 0, 30, 2)]})
+    _, why = xmatch.match(u, u)
+    assert why[1] == "unresolvable own-block target"
+
+
+def test_canonical_orders_refs_by_patch():
+    u = _unit([X, Y, Z], [(0, 0), (1, 0), (2, 0)], {0: [_call(3, 8), _call(2, 2)]})
+    sig, refs = xmatch.canonical(u, xmatch.extents(u), 1)
+    assert refs == [(2, 0), (3, 0)]
+    assert sig[1] == (2, 3, 8, 9)
+
+
+# --- name ---------------------------------------------------------------------------------
+
+def test_two_names_is_ambiguous():
+    old = _unit([X, X], [(0, 0), (1, 0)])
+    new = _unit([X], [(0, 0)])
+    pairs, _ = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1, 2})}
+    assert xmatch.name(pairs, {1: "Foo", 2: "Bar"}) == ({}, {1: "ambiguous: Bar, Foo"})
+    assert xmatch.name(pairs, {1: "Foo", 2: "Foo"}) == ({1: "Foo"}, {})
+
+
+def test_named_and_unnamed_is_ambiguous():
+    pairs = {1: frozenset({1, 2})}
+    assert xmatch.name(pairs, {1: "Foo"}) == ({}, {1: "also matches unnamed old 2"})
+    assert xmatch.name(pairs, {}) == ({}, {1: "matches only unnamed old 1, 2"})
+
+
+def test_aliases_share_a_name_and_one_row():
+    # old 1 and 2 alias one offset (both named Foo by their one address)
+    old = _unit([X], [(0, 0), (0, 0)])
+    new = _unit([X], [(0, 0)])
+    pairs, _ = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1, 2})}
+    assert xmatch.name(pairs, {1: "Foo", 2: "Foo"}) == ({1: "Foo"}, {})
+
+
+# --- describe and hand candidates ---------------------------------------------------------
+
+def test_describe_resolves_entry_and_block_refs():
+    u = _unit([b"\x01\x02\x03\x04" + X], [(0, 4), (0, 12)], sig="TPU6")
+    assert xmatch.describe(u, 0, Reloc(0x10, 8, 0, 6)) == "entry 2"
+    assert xmatch.describe(u, 0, Reloc(0x00, 4, 0, 6)) == "entry 1"
+    assert xmatch.describe(u, 0, Reloc(0x50, 0, 14, 6)) == "block 0 +0xe (entry 2 +0x2)"
+    assert xmatch.describe(u, 0, Reloc(0x60, 0, 4, 6)) == "block 0 +0x4 (entry 1 +0x0)"
+    assert xmatch.describe(u, 0, Reloc(0x50, 0, 2, 6)) == "block 0 +0x2 (pre-entry region)"
+    assert xmatch.describe(u, 0, Reloc(0xD0, 0, 0x1F, 6)) == \
+        "data offset 0x1f (undecoded type 0xD0)"
+    assert xmatch.describe(u, 0, Reloc(0x90, 3, 0x44, 6)) == \
+        "ref 0x3 target 0x44 (undecoded type 0x90)"
+    assert xmatch.describe(u, 0, Reloc(0xA0, 3, 0x44, 6)) == \
+        "ref 0x3 target 0x44 (undecoded type 0xA0)"
+
+
+def _cands(new, old, named):
+    pairs, _ = xmatch.match(new, old)
+    return xmatch.hand_candidates(new, old, pairs, named)
+
+
+def test_hand_candidate_lists_differing_callees():
+    # 1 calls 2 in both; 2 changed bytes, so 1 is not matched: a candidate by its callee
+    old = _unit([X, Y], [(0, 0), (1, 0)], {0: [_call(2)]})
+    new = _unit([X, Y[:5] + b"\x00" + Y[6:]], [(0, 0), (1, 0)], {0: [_call(2, sig="TPU6")]},
+                sig="TPU6")
+    c = _cands(new, old, {1: "Foo", 2: "Bar"})
+    assert sorted(c) == [1]
+    assert c[1].name == "Foo" and c[1].old == [1]
+    assert c[1].callee_diffs == [(2, 2)] and c[1].reloc_diffs == []
+
+
+def test_hand_candidate_lists_differing_relocs_raw_and_resolved():
+    old = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 2), Reloc(0x90, 1, 2, 8)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 2), Reloc(0x90, 1, 2, 8)]})
+    c = _cands(new, old, {1: "Foo"})
+    assert sorted(c) == [1] and c[1].callee_diffs == []
+    (d,) = c[1].reloc_diffs
+    assert d.p == 2
+    assert d.new == Reloc(0xD0, 0, 6, 2) and d.old == Reloc(0xD0, 0, 5, 2)
+    assert d.new_points_at == "data offset 0x6 (undecoded type 0xD0)"
+    assert d.old_points_at == "data offset 0x5 (undecoded type 0xD0)"
+
+
+def test_carried_entry_is_no_hand_candidate():
+    u = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 2)]})
+    assert _cands(u, u, {1: "Foo"}) == {}
+
+
+def test_ambiguous_entry_is_no_hand_candidate():
+    old = _unit([X, X], [(0, 0), (1, 0)], {0: [Reloc(0xD0, 0, 5, 2)], 1: [Reloc(0xD0, 0, 5, 2)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 2)]})
+    assert _cands(new, old, {1: "Foo", 2: "Bar"}) == {}
+    # the same twins sharing one name are one candidate
+    c = _cands(new, old, {1: "Foo", 2: "Foo"})
+    assert sorted(c) == [1] and c[1].old == [1, 2]
+
+
+def test_twin_of_unnamed_old_entry_is_no_hand_candidate():
+    old = _unit([X, X], [(0, 0), (1, 0)], {0: [Reloc(0xD0, 0, 5, 2)], 1: [Reloc(0xD0, 0, 5, 2)]})
+    new = _unit([X], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 2)]})
+    assert _cands(new, old, {1: "Foo"}) == {}
+    assert _cands(new, old, {}) == {}
+
+
+def test_hand_candidate_needs_min_exact_bytes():
+    code = bytes([0xE8, 0, 0, 0xCB, 0xC3])  # 3 unmasked
+    old = _unit([code], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 1)]})
+    new = _unit([code], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 1)]})
+    assert _cands(new, old, {1: "Foo"}) == {}
+    old4 = _unit([code + b"\x90"], [(0, 0)], {0: [Reloc(0xD0, 0, 5, 1)]})
+    new4 = _unit([code + b"\x90"], [(0, 0)], {0: [Reloc(0xD0, 0, 6, 1)]})
+    assert sorted(_cands(new4, old4, {1: "Foo"})) == [1]
+
+
+def test_twin_section_lists_uncarried_byte_twin():
+    # new 1 = old 1 by bytes and fixups, but a record differs: an uncarried twin of old 1.
+    # new 2 = old 2 exactly: carried, so not listed.
+    old = _unit([X, Y], [(0, 0), (1, 0)], {0: [Reloc(0xD0, 0, 5, 2)]})
+    new = _unit([X, Y], [(0, 0), (1, 0)], {0: [Reloc(0xD0, 0, 6, 2)]})
+    pairs, _ = xmatch.match(new, old)
+    carried, _ = xmatch.name(pairs, {1: "Foo", 2: "Bar"})
+    assert carried == {2: "Bar"}
+    assert xmatch.masked_twins(new, old, set(carried)) == {1: [1]}
+
+
+# --- CLI ----------------------------------------------------------------------------------
+
+def _run(*args, cwd=None):
+    return subprocess.run([str(SCRIPT), *map(str, args)], capture_output=True, text=True,
+                          cwd=cwd)
+
+
+def _fixture(tmp_path, hand_body, names_body=None):
+    """old (TPU9): block 0 = X with entry 1 at 0 (calls entry 2, patch 2) and entry 2 at 8
+    (0xD0 target 5, patch 10); block 1 = Y (entry 3); block 2 = Z (entry 4).
+    new (TPU6): block 0 = X, entry 1 calls entry 2, entry 2's 0xD0 target is 6; block 1 = Z
+    (entry 3), block 2 = Y (entry 4).
+    Outcomes: new 4 carries old 3's name (Three); new 3 matches only unnamed old 4; new 2 is a
+    hand candidate by its record, new 1 by its callee (2 is unmatched)."""
+    old = _tpu("TPU9", blocks=[(X, [(0x10, 16, 0, 2), (0xD0, 0, 5, 10)]), (Y, []), (Z, [])],
+               entries=[(0, 0), (0, 8), (1, 0), (2, 0)])
+    new = _tpu("TPU6", blocks=[(X, [(0x10, 8, 0, 2), (0xD0, 0, 6, 10)]), (Z, []), (Y, [])],
+               entries=[(0, 0), (0, 8), (1, 0), (2, 0)])
+    p_old, p_new = tmp_path / "OLD.TPL", tmp_path / "NEW.TPL"
+    p_old.write_bytes(old)
+    p_new.write_bytes(new)
+    names = tmp_path / "names-old.csv"
+    names.write_text("address,name,unit,source\n" + (names_body if names_body is not None else
+                     "0000:0000,One,System,exact\n0000:0008,Two,System,same-slot\n"
+                     "0000:0010,Three,System,hand\n"))
+    hand = tmp_path / "hand.csv"
+    hand.write_text("index,name,evidence,reviewer\n" + hand_body)
+    out, rep = tmp_path / "out.csv", tmp_path / "rep.md"
+    return ["--tpl-new", p_new, "--tpl-old", p_old, "--names-old", names, "--hand", hand,
+            "--out", out, "--report", rep], out, rep
+
+
+def _last(r):
+    return r.stdout.strip().splitlines()[-1]
+
+
+def test_cli_writes_rows_and_report(tmp_path):
+    args, out, rep = _fixture(tmp_path, "")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines() == ["address,name,unit,source",
+                                            "0000:0020,Three,System,carried"]
+    assert _last(r) == ("TPXMATCH carried=1 rows=1 hand=0 pending=0 candidates=2 ambiguous=0 "
+                        "unnamed-only=1 unmatched=2")
+    text = rep.read_text()
+    assert "## Hand candidates (twins whose relocations or callees differ)" in text
+    assert "## Old names with an unnamed new twin" in text
+    # raw records and what they point at, both sides
+    assert "(0xD0, 0x0, 0x6, 0xa)" in text and "(0xD0, 0x0, 0x5, 0xa)" in text
+    assert "data offset 0x6 (undecoded type 0xD0)" in text
+    assert "data offset 0x5 (undecoded type 0xD0)" in text
+    # the differing callee, by index and name
+    assert "new 2 (not carried) vs old 2 (Two)" in text
+    assert "matches only unnamed old 4" in text
+
+
+def test_cli_reviewed_hand_row_is_named_hand(tmp_path):
+    args, out, rep = _fixture(tmp_path, "2,Two,e,controller+review\n")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0008,Two,System,hand",
+                                                "0000:0020,Three,System,carried"]
+    assert "hand=1 pending=0" in _last(r)
+
+
+def test_cli_pending_hand_row_names_nothing(tmp_path):
+    args, out, rep = _fixture(tmp_path, "2,Two,e,pending\n1,One,e,pending\n")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert "Two" not in out.read_text() and "One" not in out.read_text()
+    assert "hand=0 pending=2" in _last(r)
+    assert "| 2 | 0000:0008 | Two | 2 | pending |" in rep.read_text()
+
+
+def test_cli_hand_row_not_a_candidate_is_an_error(tmp_path):
+    for body in ("4,Three,e,pending\n", "3,X,e,pending\n", "9,Typo,e,pending\n"):
+        args, out, rep = _fixture(tmp_path, body)
+        r = _run(*args)
+        assert r.returncode == 1 and "not a hand candidate" in r.stderr, (body, r.stderr)
+        assert not out.exists() and not rep.exists()
+
+
+def test_cli_hand_row_with_another_name_is_an_error(tmp_path):
+    args, out, rep = _fixture(tmp_path, "2,Deux,e,controller+review\n")
+    r = _run(*args)
+    assert r.returncode == 1 and "'Two'" in r.stderr and "'Deux'" in r.stderr
+    assert not out.exists() and not rep.exists()
+
+
+def test_cli_names_old_rows_are_checked(tmp_path):
+    for body, needle in (("0000:0002,Odd,System,exact\n", "0000:0002"),
+                         ("0000:0000,One,System,carried\n", "carried"),
+                         ("0000:0000,One,Crt,exact\n", "Crt"),
+                         ("0000:0000,One,System,exact\n0000:0000,Uno,System,exact\n", "twice")):
+        args, out, rep = _fixture(tmp_path, "", body)
+        r = _run(*args)
+        assert r.returncode == 1 and needle in r.stderr and "Traceback" not in r.stderr
+        assert not out.exists() and not rep.exists()
+
+
+def test_cli_new_aliases_get_one_row(tmp_path):
+    old = _tpu("TPU9", blocks=[(X, [])], entries=[(0, 0)])
+    new = _tpu("TPU6", blocks=[(X, [])], entries=[(0, 0), (0, 0)])
+    (tmp_path / "O.TPL").write_bytes(old)
+    (tmp_path / "N.TPL").write_bytes(new)
+    (tmp_path / "n.csv").write_text("address,name,unit,source\n0000:0000,Foo,System,exact\n")
+    (tmp_path / "h.csv").write_text("index,name,evidence,reviewer\n")
+    out, rep = tmp_path / "o.csv", tmp_path / "r.md"
+    r = _run("--tpl-new", tmp_path / "N.TPL", "--tpl-old", tmp_path / "O.TPL", "--names-old",
+             tmp_path / "n.csv", "--hand", tmp_path / "h.csv", "--out", out, "--report", rep)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0000,Foo,System,carried"]
+    assert "carried=2 rows=1" in _last(r)
+
+
+def test_cli_old_name_on_two_new_addresses_is_listed(tmp_path):
+    old = _tpu("TPU9", blocks=[(X, [])], entries=[(0, 0)])
+    new = _tpu("TPU6", blocks=[(X, []), (X, [])], entries=[(0, 0), (1, 0)])
+    (tmp_path / "O.TPL").write_bytes(old)
+    (tmp_path / "N.TPL").write_bytes(new)
+    (tmp_path / "n.csv").write_text("address,name,unit,source\n0000:0000,Foo,System,exact\n")
+    (tmp_path / "h.csv").write_text("index,name,evidence,reviewer\n")
+    out, rep = tmp_path / "o.csv", tmp_path / "r.md"
+    r = _run("--tpl-new", tmp_path / "N.TPL", "--tpl-old", tmp_path / "O.TPL", "--names-old",
+             tmp_path / "n.csv", "--hand", tmp_path / "h.csv", "--out", out, "--report", rep)
+    assert r.returncode == 0, r.stderr
+    assert "- Foo: 0000:0000, 0000:0010" in rep.read_text()
+
+
+def test_cli_unwritable_report_exits_1_and_writes_nothing(tmp_path):
+    args, out, rep = _fixture(tmp_path, "")
+    args[args.index("--report") + 1] = tmp_path / "no-such-dir" / "rep.md"
+    r = _run(*args)
+    assert r.returncode == 1 and "Traceback" not in r.stderr
+    assert not out.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["NEW.TPL", "OLD.TPL", "hand.csv",
+                                                          "names-old.csv"]
+
+
+def test_cli_out_and_report_same_path_is_usage_error(tmp_path):
+    args, out, _ = _fixture(tmp_path, "")
+    args[args.index("--report") + 1] = tmp_path / "sub" / ".." / "out.csv"
+    (tmp_path / "sub").mkdir()
+    r = _run(*args)
+    assert r.returncode == 2 and "same path" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("which", ["--out", "--report"])
+def test_cli_output_that_is_a_directory_is_usage_error(tmp_path, which):
+    args, out, rep = _fixture(tmp_path, "")
+    d = tmp_path / "adir"
+    d.mkdir()
+    args[args.index(which) + 1] = d
+    r = _run(*args)
+    assert r.returncode == 2 and "directory" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists() and not rep.exists() and list(d.iterdir()) == []
+
+
+def test_cli_help_and_usage():
+    r = _run("--help")
+    assert r.returncode == 0 and "tpxmatch" in r.stdout
+    assert _run().returncode == 2
+
+
+# --- real ---------------------------------------------------------------------------------
+
+@pytest.mark.skipif(not (TPL90.exists() and TPL91.exists()), reason="Borland input absent")
+def test_real_control_1991_agrees_with_carry(tmp_path):
+    """1991 against 1990: every row tpxmatch writes has the address and name of a row of the
+    committed step-1 carry (reports/names-60-1991.csv)."""
+    hand = tmp_path / "h.csv"
+    hand.write_text("index,name,evidence,reviewer\n")
+    out, rep = tmp_path / "x91.csv", tmp_path / "x91.md"
+    r = _run("--tpl-new", TPL91, "--tpl-old", TPL90, "--names-old", NAMES90, "--hand", hand,
+             "--out", out, "--report", rep)
+    assert r.returncode == 0, r.stderr
+    ref = {(x.address, x.name) for x in read_names(NAMES91)}
+    rows = read_names(out)
+    assert rows and all((x.address, x.name) in ref for x in rows)
+
+
+@pytest.mark.skipif(not (TPL55.exists() and TPL90.exists()) or not REPORT55.exists(),
+                    reason="Borland input absent")
+def test_committed_55_names_are_fresh(tmp_path, hand=None):
+    """reports/names-55.csv and reports/xmatch-55.md are what tpxmatch makes from the committed
+    inputs today. `hand` overrides the hand file (the mutation check)."""
+    out, rep = tmp_path / "names.csv", tmp_path / "xmatch.md"
+    rel = [str(x.relative_to(ROOT)) for x in (TPL55, TPL90, NAMES90, HAND55)]
+    r = _run("--tpl-new", rel[0], "--tpl-old", rel[1], "--names-old", rel[2],
+             "--hand", str(hand) if hand else rel[3], "--out", out, "--report", rep, cwd=ROOT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.read_bytes() == NAMES55.read_bytes(), "names-55.csv is stale: rerun tpxmatch"
+    assert rep.read_bytes() == REPORT55.read_bytes(), "xmatch-55.md is stale: rerun tpxmatch"
