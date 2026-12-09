@@ -69,11 +69,17 @@ def test_rescore_refuses_matches_of_another_database(tmp_path):
 
 
 SLUGS = ("60-1990", "60-1991", "70", "701")
+ALL_SLUGS = ("55",) + SLUGS
 PROBES = ("OVERLAP", "PROBE87", "PROBE87-87", "PROBEOVR", "PROBEOBJ", "PROBETXT", "PROBEUNI",
           "PROBETV", "PROBE7X")
 # the non-probe naming inputs, in the driver's order
-FP_FILES = ["reports/names-60-1990.csv", "reports/names-60-1991.csv",
+FP_FILES = ["reports/names-55.csv", "inputs/hand-names-55.csv",
+            "reports/names-60-1990.csv", "reports/names-60-1991.csv",
             "inputs/hand-names-60-1991.csv", "local/round1/rtl00/SYSTEM.PAS"]
+
+
+def _probes_of(slug):
+    return tuple(p for p in PROBES if not (slug == "55" and p == "PROBETV"))
 
 
 def _fp_lines(zeroed):
@@ -86,8 +92,8 @@ def _fp_lines(zeroed):
     lines = [f"{v},{k},{n}" for v in rtlnames.VERSIONS
              for k, n in sorted(rtlnames.reviewed(rows, v).items())]
     files = list(FP_FILES)
-    for s in SLUGS:
-        for p in PROBES:
+    for s in ALL_SLUGS:
+        for p in _probes_of(s):
             b = ROOT / "local" / "build" / s / p
             files += [str(x.relative_to(ROOT)) for x in sorted(b.glob("*.EXE"))]
             files += [f"local/build/{s}/{p}/NAMES.csv", f"local/build/{s}/{p}/SEEDS.csv"]
@@ -101,7 +107,8 @@ def _fp_lines(zeroed):
 
 
 def _inputs_present():
-    return all((ROOT / "local" / "build" / s / "OVERLAP" / "SEEDS.csv").exists() for s in SLUGS) \
+    return all((ROOT / "local" / "build" / s / "OVERLAP" / "SEEDS.csv").exists()
+               for s in ALL_SLUGS) \
         and (ROOT / "local" / "round1" / "rtl00" / "SYSTEM.PAS").exists()
 
 
@@ -139,17 +146,72 @@ def test_fingerprint_covers_both_6_0_tier_files(tmp_path):
         _refuses_only(sub, f)
 
 
-def test_driver_knows_four_versions():
-    """Synthetic (no Borland input): the driver's slugs, the 1991 library name, and its tiers."""
+def test_driver_knows_five_versions():
+    """Synthetic (no Borland input): the driver's slugs, the 5.5 and 1991 library names, and
+    their System name CSVs."""
     text = SCRIPT.read_text()
-    assert "SLUGS=(60-1990 60-1991 70 701)" in text
+    assert "SLUGS=(55 60-1990 60-1991 70 701)" in text
+    assert '[55]="5.5"' in text
     assert '[60-1991]="6.0 (6-11-1991)"' in text
+    assert "reports/names-55.csv" in text and "inputs/hand-names-55.csv" in text
     assert "reports/names-60-1991.csv" in text and "inputs/hand-names-60-1991.csv" in text
 
 
-def test_library_gate_expects_four():
-    """The combined database must hold one library per version: the gate reads 4."""
+def test_library_gate_expects_five():
+    """The combined database must hold one library per version: the gate reads 5."""
     import re
     text = SCRIPT.read_text()
     gates = re.findall(r'\^FIDB \.\*: (\d+) libraries', text)
-    assert gates == ["4"], gates
+    assert gates == ["5"], gates
+
+
+def _source_fn(name, call, env=None):
+    """Run `call` in bash after sourcing just the driver's function `name` (from `name()` to
+    the first `}` line), so the function is tested without running the driver."""
+    import os
+    script = f'source <(sed -n "/^{name}()/,/^}}/p" "$SCRIPT"); {call}'
+    e = dict(os.environ, SCRIPT=str(SCRIPT), **(env or {}))
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=e,
+                          timeout=60)
+
+
+def test_probes_of_55_omits_probetv():
+    """5.5 has 8 probes (no Turbo Vision, Task 4); every other version has all 9."""
+    r = _source_fn("probes_of", "probes_of 55")
+    assert r.returncode == 0, r.stderr
+    got = r.stdout.split()
+    assert len(got) == 8 and "PROBETV" not in got, got
+    assert got == [p for p in PROBES if p != "PROBETV"], got
+    for s in SLUGS:
+        r = _source_fn("probes_of", f"probes_of {s}")
+        assert r.returncode == 0 and r.stdout.split() == list(PROBES), (s, r.stdout, r.stderr)
+
+
+def test_val_units_55_is_its_own(tmp_path):
+    """5.5 is scored with the units of its own library only (a 5.5 demo's own Objects/Drivers
+    are program code); every other version keeps the global list."""
+    work = tmp_path / "work"
+    for s, rows in (("55", ["0000:0001,ClrScr,Crt,tpmap", "0000:0002,Exec,Dos,tpmap"]),
+                    ("60-1990", ["0000:0001,TView.Init,Views,tpmap"])):
+        d = work / "lib" / s / "P"
+        d.mkdir(parents=True)
+        (d / "NAMES.csv").write_text("address,name,unit,source\n" + "\n".join(rows) + "\n")
+    env = {"root": str(ROOT)}
+    r = _source_fn("val_units", f'val_units 55 "{work}" X', env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "Crt,Dos", r.stdout
+    r = _source_fn("val_units", f'val_units 60-1990 "{work}" X', env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "X", r.stdout
+
+
+def test_fingerprint_covers_names_55(tmp_path):
+    """The 5.5 System names and their reviewed hand rows are naming inputs: a change to
+    either after the lib step -> exit 3 naming just that file."""
+    import pytest
+    if not _inputs_present():
+        pytest.skip("Borland input absent")
+    for f in ("reports/names-55.csv", "inputs/hand-names-55.csv"):
+        sub = tmp_path / f.replace("/", "_")
+        sub.mkdir()
+        _refuses_only(sub, f)

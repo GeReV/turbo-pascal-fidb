@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# round1-build — build the TP 6.0 (two releases)/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
+# round1-build — build the TP 5.5/6.0 (two releases)/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
 #
 # Why it exists: round 1's verdict (spec §6, §10, §12) is one long serial pipeline over
-# the versions: name and import 9 probe programs per version (four versions since round 2:
-# 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01), build one database, compile Borland's
+# the versions: name and import the probe programs of each version (five versions since round 2
+# step 2: 5.5, 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01; 9 probes each, 8 for 5.5, which
+# has no Turbo Vision so no PROBETV), build one database, compile Borland's
 # demo programs as held-out tests, match each against the WHOLE database and score it. One
 # driver keeps every switch (folders, units, truth source per version) in one place, so the
 # measurement can be rerun exactly.
@@ -21,23 +22,28 @@
 #   1 lib      per version and probe, WORK/lib/SLUG/PROBE/: the probe EXE copied as PROBE.EXE
 #              (PROBE87-87 builds PROBE87.EXE too; one folder cannot hold two programs of one
 #              name), NAMES.csv and SEEDS.csv. 7.x: the probe build's own (tpmap + syspas).
-#              6.0: tpnames rerun with --tiers reports/names-SLUG.csv (60-1990: the round-1
-#              tiers; 60-1991: the names carried from 1990 plus inputs/hand-names-60-1991.csv),
+#              5.5 and 6.0: tpnames rerun with --tiers reports/names-SLUG.csv (60-1990: the
+#              round-1 tiers; 60-1991: the names carried from 1990 plus
+#              inputs/hand-names-60-1991.csv; 55: the names carried by tpxmatch plus the
+#              reviewed rows of inputs/hand-names-55.csv),
 #              so System is named by tier and the seeds carry the no-return flags of the tier names.
 #              7.x with reviewed rows in inputs/hand-names-7x.csv (reviewer controller+review):
 #              tpnames rerun with --syspas --rtl-names, so entries past the externals are
 #              named (source rtl); without reviewed rows the probe build's files are copied.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
-#              names (VERSION: "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
+#              names (VERSION: "5.5", "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
 #              scripts/tpcompile and named with scripts/tpnames (7.x --syspas --rtl-names,
-#              6.0 --tiers with its own release's CSV):
+#              5.5 and 6.0 --tiers with its own release's CSV):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
 #              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
 #              `Error N:` line). Delete a SKIP to retry that program.
 #   4 units    tpheldout units over every WORK/lib NAMES.csv (probe units dropped) ->
-#              WORK/units.txt; the same list goes to fidbuild and fidvalidate.
+#              WORK/units.txt; the same list goes to fidbuild, and to fidvalidate for every
+#              version but 5.5 (so their scores stay comparable with step 1). 5.5 is scored
+#              with the units of its own library only (val_units): its demos ship their own
+#              Objects/Drivers units, which are program code there, not library truth.
 #   4b hashes  scripts/ghidra-headless ExportFidHashes.java per imported library program ->
 #              WORK/hashes/SLUG-PROBE.csv; scripts/fidcollisions over all of them ->
 #              WORK/exclude.tsv and WORK/collisions.csv (spec §11 tuning: a name stays out
@@ -51,7 +57,8 @@
 #              WORK/score/SLUG/PROG/{matches,functions}.csv, plus one probe (7.0 PROBETXT) as a
 #              sanity check of the pipeline itself.
 #   7 score    scripts/fidvalidate --detail per program (exit 1 = the bar failed, a result),
-#              then scripts/fidaccuracy pools each version -> reports/accuracy-SLUG.csv (with
+#              (--units: val_units), then scripts/fidaccuracy pools each version ->
+#              reports/accuracy-SLUG.csv (with
 #              the 6.0 tier of every applied name (from the 1990 tiers; the 1991 names are the
 #              same names), for all versions: a 6.0 name can be
 #              applied in a 7.x program) and
@@ -61,8 +68,9 @@
 # (scores of an earlier database); --rescore exits 2 if --db is missing, and 3 if a kept
 # WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
 # by step 6, differs or is missing). Any run exits 3 when the naming inputs differ from those
-# WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of both 6.0 tier
-# CSVs, the 1991 hand rows, SYSTEM.PAS and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
+# WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of the 5.5 names
+# and its hand rows, both 6.0 tier CSVs, the 1991 hand rows, SYSTEM.PAS and every probe
+# build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
 # Ghidra runs are serial; every Ghidra/DOSBox step is bounded by the tools' own timeouts.
@@ -110,19 +118,29 @@ else
   fi
 fi
 
-SLUGS=(60-1990 60-1991 70 701)
-declare -A VER=([60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
-PROBES=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X)
-# the System names of each 6.0 release (tpnames --tiers); TIERS (1990) also gives fidaccuracy
-# the tier of every applied 6.0 name (the 1991 names are the same names, source carried/hand)
+SLUGS=(55 60-1990 60-1991 70 701)
+declare -A VER=([55]="5.5" [60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
+# probes_of SLUG: the probe programs of a version, one per line. 5.5 has no Turbo Vision
+# (Objects/Views ship as demo source, not as library units), so it has no PROBETV (Task 4).
+probes_of() {
+  case "$1" in
+    55) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBE7X ;;
+    *) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X ;;
+  esac
+}
+# the System names of 5.5 and each 6.0 release (tpnames --tiers); TIERS (1990) also gives
+# fidaccuracy the tier of every applied 6.0 name (the 1991 names are the same names, source
+# carried/hand)
 TIERS="$root/reports/names-60-1990.csv"
-declare -A TIERCSV=([60-1990]="$TIERS" [60-1991]="$root/reports/names-60-1991.csv")
+declare -A TIERCSV=([55]="$root/reports/names-55.csv" [60-1990]="$TIERS"
+                    [60-1991]="$root/reports/names-60-1991.csv")
 HAND601991="$root/inputs/hand-names-60-1991.csv"
+HAND55="$root/inputs/hand-names-55.csv"
 SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
 HAND7X="$root/inputs/hand-names-7x.csv"
 for s in "${SLUGS[@]}"; do
   [ -f "$root/local/tp/$s/TURBO.TPL" ] || die "no TP install at local/tp/$s"
-  for p in "${PROBES[@]}"; do
+  for p in $(probes_of "$s"); do
     [ -f "$root/local/build/$s/$p/NAMES.csv" ] || die "no probe build at local/build/$s/$p (scripts/tpprobes $s)"
   done
 done
@@ -130,6 +148,7 @@ for s in "${!TIERCSV[@]}"; do
   [ -f "${TIERCSV[$s]}" ] || die "no tier names at ${TIERCSV[$s]}"
 done
 [ -f "$HAND601991" ] || die "no 6.0 (6-11-1991) hand names at $HAND601991"
+[ -f "$HAND55" ] || die "no 5.5 hand names at $HAND55"
 [ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
 [ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
 
@@ -145,15 +164,17 @@ for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
         print(f"{v},{k},{n}")' "$root/src" "$HAND7X" "$@" || die "bad $HAND7X"
 }
 # inputs_fp: everything WORK/lib and the held-out truth are derived from: the reviewed 7.x
-# rows, then sha256 of both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of
-# the 1991 tier rows), SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
+# rows, then sha256 of the 5.5 names and its hand rows (the reviewed source of the 5.5 hand
+# rows), both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of the 1991 tier
+# rows), SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
 # (paths relative to the repo, so the fingerprint does not depend on where it is checked out).
 inputs_fp() {
   reviewed || return 1
-  local files=("reports/names-60-1990.csv" "reports/names-60-1991.csv"
+  local files=("reports/names-55.csv" "inputs/hand-names-55.csv"
+               "reports/names-60-1990.csv" "reports/names-60-1991.csv"
                "inputs/hand-names-60-1991.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
   for s in "${SLUGS[@]}"; do
-    for p in "${PROBES[@]}"; do
+    for p in $(probes_of "$s"); do
       for f in "$root/local/build/$s/$p"/*.EXE "$root/local/build/$s/$p/NAMES.csv" \
                "$root/local/build/$s/$p/SEEDS.csv"; do
         [ -f "$f" ] || { echo "round1-build: missing probe input $f" >&2; return 1; }
@@ -168,7 +189,7 @@ if [ -d "$work/lib" ]; then
   fp_was=""
   [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
   if [ "$fp_now" != "$fp_was" ]; then
-    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 1991 hand rows, SYSTEM.PAS or a probe" \
+    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 5.5 or 1991 hand rows, SYSTEM.PAS or a probe" \
       "build's EXE/NAMES/SEEDS) differ from those $work/lib was built with; refusing" \
       "(use a new --work, --project and --db)" >&2
     diff <(echo "$fp_was") <(echo "$fp_now") | grep '^[<>]' | head -5 >&2
@@ -186,6 +207,17 @@ system_args() {
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
+# val_units SLUG WORK UNITS: the --units list a version is scored with. 5.5: the units of
+# its own library (tpheldout units over WORK/lib/55/*/NAMES.csv), so a 5.5 demo's own
+# Objects/Drivers code counts as program code, not truth; every other version: UNITS (the
+# global list), so its scores stay comparable with step 1.
+val_units() {
+  if [ "$1" = 55 ]; then
+    "$root/scripts/tpheldout" units --own-dir "$root/probes" "$2"/lib/55/*/NAMES.csv
+  else
+    echo "$3"
+  fi
+}
 # skip_reason STEP ERRFILE: one line, no paths: TPC's `Error N:` line (FILE(line): Error N: ..)
 # or else the error file's last line with any absolute path cut to its last component.
 skip_reason() {
@@ -201,7 +233,7 @@ mkdir -p "$work" "$(dirname "$project")" "$(dirname "$db")"
 for s in "${SLUGS[@]}"; do
   tp="$root/local/tp/$s"
   mapfile -t sysargs < <(system_args "$s")
-  for p in "${PROBES[@]}"; do
+  for p in $(probes_of "$s"); do
     d="$work/lib/$s/$p"
     [ -f "$d/DONE" ] && continue
     b="$root/local/build/$s/$p"
@@ -223,13 +255,16 @@ for s in "${SLUGS[@]}"; do
 done
 
 # --- 2 import ---------------------------------------------------------------------------------
-n=0
+n=0 total=0
 for s in "${SLUGS[@]}"; do
-  for p in "${PROBES[@]}"; do
+  total=$((total + $(probes_of "$s" | wc -l)))
+done
+for s in "${SLUGS[@]}"; do
+  for p in $(probes_of "$s"); do
     n=$((n + 1))
     d="$work/lib/$s/$p"
     [ -f "$d/IMPORTED" ] && continue
-    say "import $n/$(( ${#SLUGS[@]} * ${#PROBES[@]} )): $s $p"
+    say "import $n/$total: $s $p"
     "$root/scripts/fidimport" --project "$project" --folder "Turbo Pascal/${VER[$s]}/real-mode" \
       --exe "$d/$p.EXE" --names "$d/NAMES.csv" --seeds "$d/SEEDS.csv" --ledger "$d/ledger.csv" \
       2> "$d/fidimport.err"
@@ -287,7 +322,7 @@ projdir="$(dirname "$project")" projname="$(basename "$project")"
 hashargs=()
 mkdir -p "$work/hashes"
 for s in "${SLUGS[@]}"; do
-  for p in "${PROBES[@]}"; do
+  for p in $(probes_of "$s"); do
     out="$work/hashes/$s-$p.csv"
     hashargs+=("$(library "$s")=$out")
     [ -s "$out" ] && continue
@@ -310,7 +345,7 @@ if [ "$rescore" -eq 0 ]; then
   "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
     --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (see above)"
   cat "$work/fidbuild.txt"
-  grep -q "^FIDB .*: 4 libraries" "$work/fidbuild.txt" || fail "the database does not hold 4 libraries"
+  grep -q "^FIDB .*: 5 libraries" "$work/fidbuild.txt" || fail "the database does not hold 5 libraries"
 fi
 
 # --- 6 match ----------------------------------------------------------------------------------
@@ -337,20 +372,24 @@ for s in "${SLUGS[@]}"; do
 done
 
 # --- 7 score ----------------------------------------------------------------------------------
-validate() {  # validate TRUTH DIR LIBRARY
+validate() {  # validate TRUTH DIR LIBRARY UNITS
   "$root/scripts/fidvalidate" --truth "$1" --matches "$2/matches.csv" --functions "$2/functions.csv" \
-    --library "$3" --units "$units" --detail "$2/detail.csv" > "$2/validate.txt"
+    --library "$3" --units "$4" --detail "$2/detail.csv" > "$2/validate.txt"
   local rc=$?
   [ "$rc" -le 1 ] || fail "fidvalidate $2 (exit $rc)"
 }
-validate "$work/lib/70/PROBETXT/NAMES.csv" "$work/score/sanity/70-PROBETXT" "$(library 70)"
+validate "$work/lib/70/PROBETXT/NAMES.csv" "$work/score/sanity/70-PROBETXT" "$(library 70)" \
+  "$(val_units 70 "$work" "$units")"
 say "sanity (7.0 PROBETXT against its own names): $(grep -E '^(wrong_fraction|recall)' "$work/score/sanity/70-PROBETXT/validate.txt" | tr '\n' ' ')"
 results=()
 for s in "${SLUGS[@]}"; do
+  vunits="$(val_units "$s" "$work" "$units")" || fail "units of $s"
+  [ -n "$vunits" ] || fail "no units for $s"
+  say "score $s: --units $vunits"
   pairs=()
   for d in "$work/score/$s"/*/; do
     g="$(basename "$d")"
-    validate "$work/held/$s/$g/TRUTH.csv" "$work/score/$s/$g" "$(library "$s")"
+    validate "$work/held/$s/$g/TRUTH.csv" "$work/score/$s/$g" "$(library "$s")" "$vunits"
     pairs+=("$g=$work/score/$s/$g/detail.csv")
   done
   "$root/scripts/fidaccuracy" --library "$(library "$s")" --out "$root/reports/accuracy-$s.csv" \
