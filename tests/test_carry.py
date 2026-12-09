@@ -196,6 +196,26 @@ def test_cli_unwritable_report_exits_1_and_writes_nothing(tmp_path):
                                                           "names90.csv"]
 
 
+def test_cli_out_and_report_same_path_is_usage_error(tmp_path):
+    args, out, _ = _fixture(tmp_path, "")
+    args[args.index("--report") + 1] = tmp_path / "sub" / ".." / "out.csv"
+    (tmp_path / "sub").mkdir()
+    r = _run(*args)
+    assert r.returncode == 2 and "same path" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("which", ["--out", "--report"])
+def test_cli_output_that_is_a_directory_is_usage_error(tmp_path, which):
+    args, out, rep = _fixture(tmp_path, "")
+    d = tmp_path / "adir"
+    d.mkdir()
+    args[args.index(which) + 1] = d
+    r = _run(*args)
+    assert r.returncode == 2 and "directory" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists() and not rep.exists() and list(d.iterdir()) == []
+
+
 def test_cli_help_and_usage():
     r = _run("--help")
     assert r.returncode == 0 and "tpcarry" in r.stdout

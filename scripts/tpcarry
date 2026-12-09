@@ -34,9 +34,13 @@
 #   unnamed) and the applied name. Neither output holds Borland bytes. Stdout ends with
 #   `TPCARRY carried=<indices> rows=<csv rows> hand=<n> pending=<n> not-carried=<list>`.
 #
-# Exit codes: 0 written; 1 missing/malformed input or an output that cannot be written (both
-#   outputs are built first and renamed into place together, so a failure writes neither);
-#   2 usage error.
+# Exit codes: 0 written; 1 missing/malformed input or an output that cannot be written;
+#   2 usage error, including --out and --report resolving to one path or either being an
+#   existing directory (checked before anything is read or written).
+# Writing: both outputs are built in full first, then each is written to a temp sibling; any
+#   failure up to that point writes neither. The temps are then renamed into place one after
+#   the other, so only a failure of the second rename itself would leave --out replaced and
+#   --report not (the pre-flight rules out the directory case that would cause it).
 import argparse
 import io
 import os
@@ -100,6 +104,12 @@ def main(argv=None) -> int:
     p.add_argument("--out", required=True, help="names CSV to write")
     p.add_argument("--report", required=True, help="Markdown report to write")
     a = p.parse_args(argv)
+    # Pre-flight, before reading or writing anything: two distinct, non-directory targets.
+    if Path(a.out).resolve() == Path(a.report).resolve():
+        p.error(f"--out and --report are the same path ({a.out}, {a.report})")
+    for opt, path in (("--out", a.out), ("--report", a.report)):
+        if Path(path).is_dir():
+            p.error(f"{opt} {path} is an existing directory")
     try:
         u_from = tpu.read_system_unit(Path(a.tpl_from).read_bytes())
         u_to = tpu.read_system_unit(Path(a.tpl_to).read_bytes())
