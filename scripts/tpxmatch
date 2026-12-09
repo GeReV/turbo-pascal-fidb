@@ -139,6 +139,14 @@ def main(argv=None) -> int:
                 return "pending"
             return "absent"
 
+        def twin_outcome(k: int) -> str:
+            """A twin is uncarried; a reviewed hand row names it, a pending one is noted."""
+            if k in hand:
+                return "hand"
+            if k in hand_rows:
+                return f"{match_outcome(k)} (pending hand row)"
+            return match_outcome(k)
+
         def reason(k: int) -> str:
             return unnamed.get(k) or unmatched.get(k, "")
 
@@ -197,13 +205,14 @@ def main(argv=None) -> int:
         named_twins = [j for j in sorted(twins) if j in named]
         L += ["", "## Old names with an unnamed new twin", "",
               "Named old entries whose bytes and fixup positions (relocations not compared) "
-              "equal those of an uncarried new entry: the names exclusion rule 1 may drop.", "",
+              "equal those of an uncarried new entry: the names exclusion rule 1 may drop. A "
+              "twin named by a reviewed hand row is still listed, with outcome `hand`.", "",
               f"{len(named_twins)} old entries, {len({named[j] for j in named_twins})} names.",
               "", "| old index | old address | name | new twin | twin outcome | twin reason |",
               "|---|---|---|---|---|---|"]
         for j in named_twins:
             for k in twins[j]:
-                L.append(f"| {j} | {full_old[j]} | {named[j]} | {k} | {match_outcome(k)} | "
+                L.append(f"| {j} | {full_old[j]} | {named[j]} | {k} | {twin_outcome(k)} | "
                          f"{reason(k)} |")
 
         by_name: dict[str, set[str]] = {}

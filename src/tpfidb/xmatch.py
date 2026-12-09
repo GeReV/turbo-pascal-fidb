@@ -164,9 +164,9 @@ def canonical(unit: SystemUnit, ext_all: dict, k: int) -> tuple[tuple, list[tupl
 def _drop_reason(ra: list, rb: list, current: set, b: int) -> str:
     if len(ra) != len(rb) or any(x[1] != y[1] for x, y in zip(ra, rb)):
         return f"relocation refs differ in kind from old {b}"
-    for (a2, _), (b2, _) in zip(ra, rb):
+    for (a2, _), (b2, _) in zip(ra, rb):  # b2: the old callee a2 must pair with
         if (a2, b2) not in current:
-            return f"calls/jumps to {a2} not matched to the corresponding old entry {b2}"
+            return f"calls/jumps to {a2} not matched to the corresponding old entry"
     return f"dropped from old {b}"  # unreachable: a consistent pair stays in the fixed point
 
 

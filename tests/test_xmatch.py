@@ -80,8 +80,8 @@ def test_call_to_unmatched_entry_drops_the_caller():
                 {0: [_call(2)], 2: [_call(1)]})
     pairs, why = xmatch.match(new, old)
     assert pairs == {}
-    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry 2"
-    assert why[3] == "calls/jumps to 1 not matched to the corresponding old entry 1"
+    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry"
+    assert why[3] == "calls/jumps to 1 not matched to the corresponding old entry"
 
 
 def test_mutual_calls_both_kept():
@@ -119,7 +119,7 @@ def test_out_of_extent_jump_needs_matched_target():
     new, old = _jump_pair(X[8:12] + b"\x00" + X[13:])
     pairs, why = xmatch.match(new, old)
     assert pairs == {}
-    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry 2"
+    assert why[1] == "calls/jumps to 2 not matched to the corresponding old entry"
 
 
 def test_in_extent_target_is_compared_relative():
@@ -355,6 +355,8 @@ def test_cli_reviewed_hand_row_is_named_hand(tmp_path):
     assert out.read_text().splitlines()[1:] == ["0000:0008,Two,System,hand",
                                                 "0000:0020,Three,System,carried"]
     assert "hand=1 pending=0" in _last(r)
+    # the twin section shows the hand state of a twin named by a reviewed row
+    assert "| 2 | 0000:0008 | Two | 2 | hand | " in rep.read_text()
 
 
 def test_cli_pending_hand_row_names_nothing(tmp_path):
@@ -364,6 +366,7 @@ def test_cli_pending_hand_row_names_nothing(tmp_path):
     assert "Two" not in out.read_text() and "One" not in out.read_text()
     assert "hand=0 pending=2" in _last(r)
     assert "| 2 | 0000:0008 | Two | 2 | pending |" in rep.read_text()
+    assert "| 2 | 0000:0008 | Two | 2 | unmatched (pending hand row) | " in rep.read_text()
 
 
 def test_cli_hand_row_not_a_candidate_is_an_error(tmp_path):
