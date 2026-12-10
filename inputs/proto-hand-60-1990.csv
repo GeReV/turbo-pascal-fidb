@@ -1,4 +1,8 @@
 name,params,returns,flags_out,clobbers,source
+Graph.SetFillPattern,Pattern:ptr:stack+6;Color:uint16:stack+4,,,,GRAPH.INT:291;GRAPH.INT:204
+System.BlockMove,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,rtl00/VARH.ASM:23-25;rtl00/VARH.ASM:29-31;rtl00/VARH.ASM:35
+System.FillMem,stk8:uint32:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl00/MEMH.ASM:45-47;rtl00/MEMH.ASM:50-52;rtl00/MEMH.ASM:55
+System.GetParCnt,,uint16:AX,,,rtl00/PARS.ASM:75-77;rtl00/PARS.ASM:79-82;rtl00/PARS.ASM:84-87
 System.GetParStr,Index:uint16:stack+4,ptr(pstr[256]):stack+6,,,PARS.ASM:35-36;PARS.ASM:73
 System.RArcTan,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:427;F48F.ASM:431;F48F.ASM:441-443
 System.RCos,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30
@@ -22,8 +26,10 @@ System.SLoad,,,,,unknown: caller-retained argument
 System.SPacked,,,,,unknown: caller-retained argument
 System.SPos,SourceP:uint32:stack+8;DestP:uint32:stack+4,uint16:AX,,,STRH.ASM:136-139;STRH.ASM:143-144
 System.SStore,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67
+System.StackCheck,AX:uint16:AX,,,AX,rtl00/ERRC.ASM:93-97;rtl00/ERRC.ASM:102;rtl00/ERRC.ASM:118
 System.StrFloat,,,,,unknown: x87 operand ST(0)
 System.StrReal,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,SF48.ASM:28-33;SF48.ASM:37-41
+System.UpperCase,stk4:uint8:stack+4,uint8:AL,,,rtl00/CHAR.ASM:23-25;rtl00/CHAR.ASM:28;rtl00/CHAR.ASM:33-34
 System.ValFloat,,,,,unknown: x87 operand ST(0)
 System.ValReal,StrP:uint32:stack+8;ErrPosP:uint32:stack+4,Real48:DX:BX:AX,,,SF48.ASM:90-93;SF48.ASM:97-98
 System.WriteBool,,,,,unknown: caller-retained argument

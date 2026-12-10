@@ -11,25 +11,26 @@
 # sidecar that apply exact storage. Method, cells and the hand rules: src/tpfidb/protos.py.
 #
 # Usage:
-#   scripts/tpprotos table --slug 70 --listfid local/r6/listfid.tsv --int-dir local/tp/70 \
+#   scripts/tpprotos table --slug 70 --listfid local/r7/listfid.tsv --int-dir local/tp/70 \
 #       --review inputs/proto-review-70.csv --out $TMPDIR/prototypes-70.csv \
 #       --structs $TMPDIR/structs-70.csv      (--rtl: derived from the slug)
 #   scripts/tpprotos validate --slug 70 --table reports/prototypes-70.csv \
-#       --project local/ghidra/tpfid6/tpfid6 --work $TMPDIR/v70 \
-#       --out reports/validation-70.csv --checks local/r6/protos/checks-70.csv
+#       --project local/ghidra/tpfid7/tpfid7 --work $TMPDIR/v70 \
+#       --out reports/validation-70.csv --checks local/r7/protos/checks-70.csv
 #   scripts/tpprotos gdt-spec --slug 70 --table reports/prototypes-70.csv \
 #       --structs reports/structs-70.csv --validation reports/validation-70.csv \
-#       --fidb dist/r6/turbo-pascal-real-mode.fidb --fidb dist/r6/turbo-pascal-7-real-mode.fidb \
+#       --fidb dist/r7/turbo-pascal-real-mode.fidb --fidb dist/r7/turbo-pascal-7-real-mode.fidb \
 #       --out $TMPDIR/gdt-spec-70.json
 #   scripts/tpprotos sidecar --slug 70 --table reports/prototypes-70.csv \
 #       --structs reports/structs-70.csv --validation reports/validation-70.csv \
-#       --fidb dist/r6/turbo-pascal-real-mode.fidb --fidb dist/r6/turbo-pascal-7-real-mode.fidb \
-#       --out dist/r6/prototypes-70.json
+#       --fidb dist/r7/turbo-pascal-real-mode.fidb --fidb dist/r7/turbo-pascal-7-real-mode.fidb \
+#       --out-dir $TMPDIR/out   # $TMPDIR/out/turbo-pascal-7.0-real-mode.prototypes.json
 #   scripts/tpprotos --help
 # The whole chain, with the BuildTpGdt.java step: reports/round3-rtl.md, "Rebuilding the
 # prototype artifacts".
 #
-# gdt-spec: the JSON ghidra_scripts/BuildTpGdt.java builds TP-RTL-<slug>.gdt from. Rows:
+# gdt-spec: the JSON ghidra_scripts/BuildTpGdt.java builds <stem>.gdt from (--out-dir DIR
+# names it DIR/<stem>.gdt-spec.json; stems are protos.RELEASE_STEMS). Rows:
 # reviewed (`controller+review`) `pascal_*` rows whose name has status `pass` for the slug in
 # --validation (header starting `slug,name,status,row_sha`; status pass|fail; row_sha =
 # protos.row_sha: sha256 hex of `params|returns|distance|kind`; further columns ignored;
@@ -43,8 +44,11 @@
 # matches the base name only: base_name_not_unique). Parameters reversed to C
 # order (the lowest stack offset first; a stack result pointer last, as `__result`, and
 # the return void: no source says the pointer also comes back in DX:AX).
+# --keep-shared-base-names (gdt-spec; MEASUREMENT ONLY) disables that one skip.
 # --fidb: exactly the combined file and the slug's family file (by basename), both directly
-# in dist/r6; their sha256 is recorded. --out under dist/ must be under dist/r6. Last line:
+# in dist/r7 (this round's) or both directly in dist/r6 (round 3's, read only); their sha256
+# is recorded. --out under dist/ must be under dist/r7: dist/r6, dist/r5 and the top level
+# are never written. Last line:
 #   GDTSPEC <slug>: functions=<n> structures=<m> skipped unvalidated=<a> unreviewed=<b> not_pascal=<c> no_distance=<d> return_not_expressible=<e> storage_not_expressible=<f> base_name_not_unique=<g>
 #
 # sidecar: the JSON ghidra_scripts/ApplyTpPrototypes.java applies (protos.sidecar). Every
@@ -98,8 +102,8 @@
 # exactly once, an unknown-ok on a placed row or a confirm on an unknown row); 2 usage; 3 --out holds a reviewed row and
 # --review was not given (a reviewed table is only ever rewritten from its review file).
 # gdt-spec: 0 written; 1 an input error (bad table/structs/validation file, a wrong or
-# FidDb pairing outside dist/r6, a stale or unknown validation row, offsets not increasing
-# in C order, --out in dist/ outside dist/r6); 2 usage; 3 --out exists.
+# FidDb pairing not both in dist/r6 or both in dist/r7, a stale or unknown validation row,
+# offsets not increasing in C order, --out in dist/ outside dist/r7); 2 usage; 3 --out exists.
 # sidecar: as gdt-spec (no C-order check; instead stack offsets out of Pascal order or a
 # register location the type does not fill are input errors, exit 1).
 import argparse
@@ -111,6 +115,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tpfidb import protos  # noqa: E402
+
+DIST = Path(__file__).resolve().parent.parent / "dist"
+# The current round's release directory: the only place in dist/ an output may go.
+WRITE_DIR = DIST / "r7"
+# Where a paired FidDb may sit: the current round's directory, or round 3's (read only,
+# so its sidecars can still be regenerated against its own FidDbs). Never the top-level
+# dist/*.fidb or dist/r5/: those are the user's files.
+PAIRING_DIRS = (DIST / "r6", WRITE_DIR)
+
+
+def _pairing_dir(fidbs: list[str]) -> Path:
+    """The one directory of PAIRING_DIRS holding every --fidb (resolved); a pair split
+    between r6 and r7, or anywhere else, raises ValueError. Judged on paths only, before
+    protos.fidb_pairs reads either file."""
+    where = {Path(f).resolve().parent for f in fidbs}
+    allowed = {d.resolve(): d for d in PAIRING_DIRS}
+    if len(where) == 1 and next(iter(where)) in allowed:
+        return allowed[next(iter(where))]
+    raise ValueError(f"the paired FidDbs must both sit directly in dist/r6 or both in "
+                     f"dist/r7, given {sorted(str(w) for w in where)}")
 
 
 def table(a) -> int:
@@ -185,19 +209,30 @@ def table(a) -> int:
     return 0
 
 
+def _out_path(a, suffix: str) -> Path | None:
+    """--out, or --out-dir/<release stem>.<suffix>; None (usage error, printed) unless exactly
+    one of the two is given."""
+    if bool(a.out) == bool(a.out_dir):
+        print("tpprotos: give exactly one of --out and --out-dir", file=sys.stderr)
+        return None
+    if a.out:
+        return Path(a.out)
+    return Path(a.out_dir) / f"{protos.release_stem(a.slug)}.{suffix}"
+
+
 def gdt_spec(a) -> int:
-    r6 = Path(__file__).resolve().parent.parent / "dist" / "r6"
-    out = Path(a.out)
+    out = _out_path(a, "gdt-spec.json")
+    if out is None:
+        return 2
     rc = _out_ok(out)
     if rc:
         return rc
     try:
-        # the pairing is with dist/r6 only (checked before any FidDb is read); the
-        # top-level dist/*.fidb and dist/r5/ are the user's files
         spec = protos.gdt_spec(a.slug, protos.read_table(Path(a.table)),
                                protos.read_structs(Path(a.structs)),
                                protos.read_validation(Path(a.validation), a.slug),
-                               [Path(f) for f in a.fidb], r6)
+                               [Path(f) for f in a.fidb], _pairing_dir(a.fidb),
+                               keep_shared_base_names=a.keep_shared_base_names)
     except (ValueError, OSError) as e:
         print(f"tpprotos: gdt-spec: {e}", file=sys.stderr)
         return 1
@@ -217,13 +252,12 @@ def gdt_spec(a) -> int:
 
 
 def _out_ok(out: Path) -> int:
-    """0, or the exit code refusing --out: 1 under dist/ outside dist/r6, 3 existing."""
-    root = Path(__file__).resolve().parent.parent
-    dist, r6 = root / "dist", root / "dist" / "r6"
+    """0, or the exit code refusing --out: 1 under dist/ outside dist/r7, 3 existing."""
     o = out.resolve()
-    if dist in o.parents and r6 not in o.parents:
-        # nothing in dist/ outside dist/r6 is ever written
-        print(f"tpprotos: {out}: under dist/ but outside dist/r6", file=sys.stderr)
+    if DIST.resolve() in o.parents and WRITE_DIR.resolve() not in o.parents:
+        # nothing in dist/ outside the current round's dist/r7 is ever written (dist/r6
+        # included: it is read for its FidDbs only)
+        print(f"tpprotos: {out}: under dist/ but outside dist/r7", file=sys.stderr)
         return 1
     if out.exists():
         print(f"tpprotos: {out} already exists; refusing to overwrite", file=sys.stderr)
@@ -233,17 +267,18 @@ def _out_ok(out: Path) -> int:
 
 def sidecar(a) -> int:
     import hashlib
-    out = Path(a.out)
+    out = _out_path(a, "prototypes.json")
+    if out is None:
+        return 2
     rc = _out_ok(out)
     if rc:
         return rc
-    r6 = Path(__file__).resolve().parent.parent / "dist" / "r6"
     try:
         table_path = Path(a.table)
         sc = protos.sidecar(a.slug, protos.read_table(table_path),
                             protos.read_structs(Path(a.structs)),
                             protos.read_validation(Path(a.validation), a.slug),
-                            [Path(f) for f in a.fidb], r6,
+                            [Path(f) for f in a.fidb], _pairing_dir(a.fidb),
                             hashlib.sha256(table_path.read_bytes()).hexdigest())
     except (ValueError, OSError) as e:
         print(f"tpprotos: sidecar: {e}", file=sys.stderr)
@@ -312,9 +347,7 @@ def validate(a) -> int:
     if not programs:
         print(f"tpprotos: no program in {folder}", file=sys.stderr)
         return 1
-    guard = subprocess.run(["bash", "-c", 'source <(sed -n "/^fid_prefs_check()/,/^}/p" '
-                            'scripts/round1-build); fid_prefs_check '
-                            'local/ghidra-home/.config/ghidra'], cwd=root, timeout=60)
+    guard = subprocess.run(["scripts/ghidra-headless", "--check-prefs"], cwd=root, timeout=60)
     if guard.returncode != 0:
         print("tpprotos: prefs guard failed (a user FidDb is registered)", file=sys.stderr)
         return 1
@@ -412,7 +445,13 @@ def main() -> int:
                    "(slug,name,status...); an absent file passes no row")
     g.add_argument("--fidb", required=True, action="append",
                    help="a paired FidDb (give the combined file and the slug's family file)")
-    g.add_argument("--out", required=True)
+    g.add_argument("--out", default="")
+    g.add_argument("--out-dir", default="", help="instead of --out: write "
+                   "DIR/<release stem>.gdt-spec.json (stem from protos.RELEASE_STEMS)")
+    g.add_argument("--keep-shared-base-names", action="store_true",
+                   help="MEASUREMENT ONLY: keep the rows skipped as base_name_not_unique "
+                   "(a base name two FID names of the library share); a spec so made is not "
+                   "for building a released .gdt")
     c = sub.add_parser("sidecar", help="write the JSON ApplyTpPrototypes.java applies "
                        "(every validated reviewed row, exact storage)")
     c.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
@@ -422,7 +461,9 @@ def main() -> int:
                    "(slug,name,status,row_sha...); an absent file passes no row")
     c.add_argument("--fidb", required=True, action="append",
                    help="a paired FidDb (give the combined file and the slug's family file)")
-    c.add_argument("--out", required=True)
+    c.add_argument("--out", default="")
+    c.add_argument("--out-dir", default="", help="instead of --out: write "
+                   "DIR/<release stem>.prototypes.json (stem from protos.RELEASE_STEMS)")
     v = sub.add_parser("validate", help="check the reviewed rows against the probe "
                        "programs (ValidateTpPrototypes.java) and write the validation CSV")
     v.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))

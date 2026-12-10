@@ -84,6 +84,23 @@ STRUCT_HEADER = ["struct", "field", "offset", "size"]
 PSEUDO = {"R1": "DX:BX:AX", "R2": "DI:SI:CX"}
 SLUG_LIBRARY = {"55": "5.5", "60-1990": "6.0 (10-23-1990)", "60-1991": "6.0 (6-11-1991)",
                 "70": "7.0 (1992)", "701": "7.01"}
+# The stem of every per-release output (<stem>.gdt, <stem>.gdt-spec.json,
+# <stem>.prototypes.json), after the FidDb naming convention. The one table: the Java
+# scripts mirror it (a test compares them).
+RELEASE_STEMS = {"55": "turbo-pascal-5.5-real-mode",
+                 "60-1990": "turbo-pascal-6.0-1990-real-mode",
+                 "60-1991": "turbo-pascal-6.0-1991-real-mode",
+                 "70": "turbo-pascal-7.0-real-mode",
+                 "701": "turbo-pascal-7.01-real-mode"}
+
+
+def release_stem(slug: str) -> str:
+    """The file-name stem of a slug's per-release outputs; ValueError names an unknown slug."""
+    try:
+        return RELEASE_STEMS[slug]
+    except KeyError:
+        raise ValueError(f"unknown slug {slug!r}; known: {sorted(RELEASE_STEMS)}") from None
+
 
 # Pascal type -> (fixed-width type, size in bytes, class); class is ord | ptr | real | fp |
 # str | rec
@@ -1311,7 +1328,7 @@ def check_validation(slug: str, rows: list[list[str]],
 
 def gdt_spec(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, int, int]],
              validation: dict[str, tuple[str, str]], fidbs: list[Path],
-             allowed_dir: Path) -> dict:
+             allowed_dir: Path, keep_shared_base_names: bool = False) -> dict:
     """The input of BuildTpGdt.java for one slug: the reviewed `pascal_*` rows whose name
     passed validation, parameters in C order (the lowest stack offset first; a stack result
     pointer last, as `__result`, with a void return), the structures, the named string types
@@ -1319,7 +1336,8 @@ def gdt_spec(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str,
     basename), both directly in `allowed_dir` (checked before either is read).
     `validation` is `read_validation`'s result: every name must be a row of `rows` and its
     `row_sha` must match the row. Raises ValueError on any of these, a name that is not
-    `Unit.Name`, or offsets that do not strictly increase in C order."""
+    `Unit.Name`, or offsets that do not strictly increase in C order.
+    `keep_shared_base_names` (measurement only) disables the `base_name_not_unique` skip."""
     pairs = fidb_pairs(slug, fidbs, allowed_dir)
     col = {h: i for i, h in enumerate(PROTO_HEADER)}
     check_validation(slug, rows, validation)
@@ -1347,7 +1365,7 @@ def gdt_spec(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str,
         if dist not in CONVENTION:
             skipped["no_distance"] += 1
             continue
-        if bases[name.rsplit(".", 1)[-1]] > 1:
+        if not keep_shared_base_names and bases[name.rsplit(".", 1)[-1]] > 1:
             skipped["base_name_not_unique"] += 1
             continue
         if rty and rloc not in EXPRESSIBLE_RETURNS and not rloc.startswith("stack+"):

@@ -3,8 +3,8 @@
 #
 # Why it exists: round 1's verdict (spec §6, §10, §12) is one long serial pipeline over
 # the versions: name and import the probe programs of each version (five versions since round 2
-# step 2: 5.5, 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01; 9 probes each, 8 for 5.5, which
-# has no Turbo Vision so no PROBETV), build one database, compile Borland's
+# step 2: 5.5, 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01; 10 probes each, 8 for 5.5, which
+# has no Turbo Vision so no PROBETV or PROBETVX), build one database, compile Borland's
 # demo programs as held-out tests, match each against the WHOLE database and score it. One
 # driver keeps every switch (folders, units, truth source per version) in one place, so the
 # measurement can be rerun exactly.
@@ -83,7 +83,8 @@
 # without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
-# Headless-prefs guard: every Ghidra step (fidimport, ExportFidHashes, fidbuild, fidmatch) runs
+# Headless-prefs guard (implemented by `scripts/ghidra-headless --check-prefs`, which every
+# Ghidra launch also runs itself): every Ghidra step (fidimport, ExportFidHashes, fidbuild, fidmatch) runs
 # with the user settings in local/ghidra-home/.config/ghidra/*/preferences. If one of them
 # registers a user FidDb (a non-empty FID.USER.ADDED, the only FID key that adds a database;
 # FID.INACTIVE only deactivates), Ghidra's Function ID analyzer applies that database's names
@@ -140,11 +141,11 @@ fi
 SLUGS=(55 60-1990 60-1991 70 701)
 declare -A VER=([55]="5.5" [60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
 # probes_of SLUG: the probe programs of a version, one per line. 5.5 has no Turbo Vision
-# (Objects/Views ship as demo source, not as library units), so it has no PROBETV (Task 4).
+# (Objects/Views ship as demo source, not as library units), so it has no PROBETV or PROBETVX (Task 4, round 4 Task 6).
 probes_of() {
   case "$1" in
     55) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBE7X ;;
-    *) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X ;;
+    *) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X ;;
   esac
 }
 # the System names of 5.5 and each 6.0 release (tpnames --tiers); TIERS (1990) also gives
@@ -241,37 +242,12 @@ system_args() {
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
-# fid_prefs_check CONFIGDIR: return 1, printing each offending "FILE: LINE", when a Ghidra
-# preferences file CONFIGDIR/*/preferences registers a user FidDb: a FID.USER.ADDED line whose
-# value is not blank (FidFileManager.USER_ADDED_FILES, ";"-separated paths). Strict on purpose:
-# any non-blank value refuses, even a path that does not exist (yet). Comment lines (first
-# non-blank character # or !, as java.util.Properties reads them) are skipped. FID.INACTIVE is not checked: it can only deactivate a database.
-fid_prefs_check() {
-  local f line trimmed val rc=0
-  for f in "$1"/*/preferences; do
-    [ -f "$f" ] || continue
-    while IFS= read -r line || [ -n "$line" ]; do
-      # java.util.Properties: leading whitespace is skipped, then a line is a comment only
-      # when its FIRST character is # or ! (a # later in the line is part of the value)
-      trimmed="${line#"${line%%[![:space:]]*}"}"
-      case "$trimmed" in
-        '#'*|'!'*) continue ;;
-        FID.USER.ADDED*) ;;
-        *) continue ;;
-      esac
-      val="$(printf '%s' "$trimmed" | sed -E 's/^FID\.USER\.ADDED[[:space:]]*[=:]?//; s/[[:space:];]+//g')"
-      [ -z "$val" ] && continue
-      echo "$f: $line"
-      rc=1
-    done < "$f"
-  done
-  return "$rc"
-}
 GHIDRA_CONFIG="$root/local/ghidra-home/.config/ghidra"
-# guard_ghidra: exit 1 when the headless prefs register a user FidDb (run before every Ghidra step)
+# guard_ghidra: exit 1 when the headless prefs register a user FidDb (run before every Ghidra
+# step). The check is `scripts/ghidra-headless --check-prefs`, its only implementation.
 guard_ghidra() {
   local bad
-  if ! bad="$(fid_prefs_check "$GHIDRA_CONFIG")"; then
+  if ! bad="$("$root/scripts/ghidra-headless" --check-prefs "$GHIDRA_CONFIG" 2>&1)"; then
     echo "round1-build: FAILED: the headless Ghidra preferences register a user FidDb; its" \
       "Function ID analysis would rename library functions (source ANALYSIS) and FidDb would" \
       "drop them. Blank the FID.USER.ADDED value (Ghidra not running) and rerun:" >&2

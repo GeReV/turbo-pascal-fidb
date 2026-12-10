@@ -1,4 +1,4 @@
-// ApplyTpPrototypes — apply a Turbo Pascal RTL prototype sidecar (prototypes-<slug>.json) to
+// ApplyTpPrototypes — apply a Turbo Pascal RTL prototype sidecar (<stem>.prototypes.json) to
 // the functions of a program that carry its FID names, with exact parameter storage.
 //
 // Why it exists: a FidDb names a matched runtime routine but gives it no signature, and the
@@ -111,6 +111,13 @@ public class ApplyTpPrototypes extends GhidraScript {
 		"60-1991", "turbo-pascal-6.0-real-mode.fidb",
 		"70", "turbo-pascal-7-real-mode.fidb",
 		"701", "turbo-pascal-7-real-mode.fidb");
+	// mirror protos.RELEASE_STEMS (a test compares them): the file name is <stem>.prototypes.json
+	private static final Map<String, String> STEMS = Map.of(
+		"55", "turbo-pascal-5.5-real-mode",
+		"60-1990", "turbo-pascal-6.0-1990-real-mode",
+		"60-1991", "turbo-pascal-6.0-1991-real-mode",
+		"70", "turbo-pascal-7.0-real-mode",
+		"701", "turbo-pascal-7.01-real-mode");
 	private static final List<String> SOURCES =
 		List.of("AI", "IMPORTED", "USER_DEFINED", "ANALYSIS");
 
@@ -176,6 +183,13 @@ public class ApplyTpPrototypes extends GhidraScript {
 		String slug = str(sc, "slug");
 		if (!LIBRARY.containsKey(slug)) {
 			throw new Refusal(f + ": unknown slug " + slug);
+		}
+		String want = STEMS.get(slug) + ".prototypes.json";
+		if (f.getName().equals("prototypes-" + slug + ".json")) {
+			throw new Refusal("old sidecar name; use " + want);
+		}
+		if (!f.getName().equals(want)) {
+			throw new Refusal(f + ": a slug " + slug + " sidecar is named " + want);
 		}
 		String lib = LIBRARY.get(slug);
 		if (!lib.equals(str(sc, "library"))) {

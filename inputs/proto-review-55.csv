@@ -118,7 +118,7 @@ Graph.SetAllPalette,confirm,
 Graph.SetAspectRatio,confirm,
 Graph.SetBkColor,confirm,
 Graph.SetColor,confirm,
-Graph.SetFillPattern,unknown-ok,
+Graph.SetFillPattern,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 Graph.SetFillStyle,confirm,
 Graph.SetGraphBufSize,confirm,
 Graph.SetGraphMode,confirm,
@@ -174,7 +174,7 @@ Overlay.OvrSetRetry,confirm,
 System.AppendText,unknown-ok,
 System.AssignFile,unknown-ok,
 System.AssignText,unknown-ok,
-System.BlockMove,unknown-ok,
+System.BlockMove,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.BufferText,unknown-ok,
 System.CalcSer1,reject,rejected: register input not listed
 System.CalcSer2,unknown-ok,
@@ -202,12 +202,12 @@ System.FRealExt,unknown-ok,
 System.FRound,unknown-ok,
 System.FTrunc,unknown-ok,
 System.FileData,unknown-ok,
-System.FillMem,unknown-ok,
+System.FillMem,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.Float2Str,unknown-ok,
 System.GetFEof,unknown-ok,
 System.GetFPos,unknown-ok,
 System.GetFSize,unknown-ok,
-System.GetParCnt,unknown-ok,
+System.GetParCnt,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.GetParStr,confirm,
 System.GetPath,unknown-ok,
 System.GetTEof,unknown-ok,
@@ -282,7 +282,7 @@ System.StrReal,confirm,
 System.Terminate,reject,rejected: never returns
 System.Times10,unknown-ok,
 System.TruncFile,unknown-ok,
-System.UpperCase,unknown-ok,
+System.UpperCase,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.ValFloat,unknown-ok,
 System.ValInt,reject,rejected: result register not listed
 System.ValReal,confirm,

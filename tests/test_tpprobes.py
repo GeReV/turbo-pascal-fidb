@@ -47,8 +47,22 @@ def test_tpprobes_accepts_55(tmp_path):
 
 
 def test_tpprobes_55_skips_probetv():
-    """5.5 has no Turbo Vision: the script names PROBETV as 55's one skip, with the line."""
+    """5.5 has no Turbo Vision: the script names PROBETV and PROBETVX as 55's two skips."""
     text = SCRIPT.read_text()
     assert "SKIP 55 PROBETV: no Turbo Vision in TP 5.5" in text
     skip_lines = [ln for ln in text.splitlines() if "SKIP " in ln and "echo" in ln]
-    assert len(skip_lines) == 1
+    assert len(skip_lines) == 2
+
+
+def test_probe_list_includes_probetvx():
+    """PROBETVX is in tpprobes' probe list and in round1-build's list for every TV slug."""
+    text = SCRIPT.read_text()
+    assert "PROBETV PROBETVX PROBE7X; do" in text
+    assert (ROOT / "probes" / "PROBETVX.PAS").is_file()
+    build = (ROOT / "scripts" / "round1-build").read_text()
+    assert "PROBETV PROBETVX PROBE7X" in build
+
+
+def test_55_skips_probetvx():
+    """5.5 has no Turbo Vision: PROBETVX is skipped for 55 with its own SKIP line."""
+    assert "SKIP 55 PROBETVX: no Turbo Vision in TP 5.5" in SCRIPT.read_text()

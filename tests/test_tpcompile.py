@@ -22,10 +22,24 @@ needs_tp = pytest.mark.skipif(
 # --- synthetic, always run ---------------------------------------------------------------
 
 def test_check_fresh_accepts_new_files(tmp_path):
-    start = time.time()
+    # `start` is a marker file's mtime written before the output, as production does
+    marker = tmp_path / "START.TXT"
+    marker.write_text("m")
+    start = marker.stat().st_mtime
     p = tmp_path / "X.MAP"
     p.write_text("x")
     check_fresh([p], start)
+
+
+def test_check_fresh_same_clock_as_marker(tmp_path):
+    # marker and output come from the same clock: an output written after the marker is never
+    # older than it, however close the two writes are
+    for i in range(200):
+        marker = tmp_path / f"START{i}.TXT"
+        marker.write_text("m")
+        p = tmp_path / f"X{i}.MAP"
+        p.write_text("x")
+        check_fresh([p], marker.stat().st_mtime)
 
 
 def test_check_fresh_rejects_stale_file(tmp_path):

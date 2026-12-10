@@ -142,7 +142,7 @@ Graph.SetAllPalette,pascal_far,far,Palette:ptr:stack+4,,,,GRAPH.INT:317,hand,con
 Graph.SetAspectRatio,pascal_far,far,Xasp:uint16:stack+6;Yasp:uint16:stack+4,,,,GRAPH.INT:305,pas_interface,controller+review
 Graph.SetBkColor,pascal_far,far,ColorNum:uint16:stack+4,,,,GRAPH.INT:313,pas_interface,controller+review
 Graph.SetColor,pascal_far,far,Color:uint16:stack+4,,,,GRAPH.INT:314,pas_interface,controller+review
-Graph.SetFillPattern,unknown,far,,,,,unknown: value param of an unmapped type (GRAPH.INT:292),hand,controller+review
+Graph.SetFillPattern,pascal_far,far,Pattern:ptr:stack+6;Color:uint16:stack+4,,,,GRAPH.INT:292;GRAPH.INT:205,hand,controller+review
 Graph.SetFillStyle,pascal_far,far,Pattern:uint16:stack+6;Color:uint16:stack+4,,,,GRAPH.INT:291,pas_interface,controller+review
 Graph.SetGraphBufSize,pascal_far,far,BufSize:uint16:stack+4,,,,GRAPH.INT:244,pas_interface,controller+review
 Graph.SetGraphMode,pascal_far,far,Mode:int16:stack+4,,,,GRAPH.INT:248,pas_interface,controller+review
@@ -228,7 +228,7 @@ Strings.StrLen,pascal_far,far,Str:ptr(char):stack+4,uint16:AX,,,STRINGS.PAS:20,p
 System.AppendText,unknown,,,,,,unknown: no prototype source (TCTL.ASM:140),hand,controller+review
 System.AssignFile,unknown,far,,,,,unknown: no prototype source (FCTL.ASM:47),hand,controller+review
 System.AssignText,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:51),hand,controller+review
-System.BlockMove,unknown,far,,,,,unknown: no prototype source (VARH.ASM:23),hand,controller+review
+System.BlockMove,pascal_far,far,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,rtl00/VARH.ASM:23-25;rtl00/VARH.ASM:29-31;rtl00/VARH.ASM:35,hand,controller+review
 System.BufferText,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:109),hand,controller+review
 System.CalcSer1,unknown,near,,,,,unknown: rejected: register input not listed,hand,controller+review
 System.CalcSer2,unknown,,,,,,unknown: no prototype source (F48F.ASM:551),hand,controller+review
@@ -266,14 +266,14 @@ System.FileOpen,unknown,far,,,,,unknown: no prototype source (TFIO.ASM:28),hand,
 System.FileRead,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:233),hand,controller+review
 System.FileWrDev,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:274),hand,controller+review
 System.FileWrite,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:254),hand,controller+review
-System.FillMem,unknown,far,,,,,unknown: no prototype source (MEMH.ASM:45),hand,controller+review
+System.FillMem,pascal_far,far,stk8:uint32:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl00/MEMH.ASM:45-47;rtl00/MEMH.ASM:50-52;rtl00/MEMH.ASM:55,hand,controller+review
 System.Float2Str,unknown,near,,,,,unknown: comment operand (DF87.ASM:54),hand,controller+review
 System.FlushProc,register,near,ES_BX:uint32:ES:BX,,,,TGPC.ASM:274,asm_comment,controller+review
 System.GetFEof,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:65),hand,controller+review
 System.GetFPos,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:35),hand,controller+review
 System.GetFSize,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:49),hand,controller+review
 System.GetMethod,register,near,AX:uint16:AX;DI:uint16:DI,uint16:DI,,,DMTH.ASM:57,asm_comment,controller+review
-System.GetParCnt,unknown,far,,,,,unknown: no prototype source (PARS.ASM:75),hand,controller+review
+System.GetParCnt,register,far,,uint16:AX,,,rtl00/PARS.ASM:75-77;rtl00/PARS.ASM:79-82;rtl00/PARS.ASM:84-87,hand,controller+review
 System.GetParStr,pascal_far,far,Index:uint16:stack+4,ptr(pstr[256]):stack+6,,,PARS.ASM:35-36;PARS.ASM:73,hand,controller+review
 System.GetPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:149),hand,controller+review
 System.GetTEof,unknown,,,,,,unknown: no prototype source (TFUN.ASM:48),hand,controller+review
@@ -351,7 +351,7 @@ System.SPacked,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:229),
 System.SPos,pascal_far,far,SourceP:uint32:stack+8;DestP:uint32:stack+4,uint16:AX,,,STRH.ASM:136-139;STRH.ASM:143-144,hand,controller+review
 System.SStore,pascal_far,far,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67,hand,controller+review
 System.SeekFile,pascal_far,far,FileP:uint32:stack+8;FilePos:uint32:stack+4,,,,FCTL.ASM:300,asm_arg,controller+review
-System.StackCheck,unknown,far,,,,,unknown: no prototype source (ERRC.ASM:93),hand,controller+review
+System.StackCheck,register,far,AX:uint16:AX,,,AX,rtl00/ERRC.ASM:93-97;rtl00/ERRC.ASM:102;rtl00/ERRC.ASM:118,hand,controller+review
 System.Str2Float,unknown,near,,,,,unknown: comment operand (DF87.ASM:276),hand,controller+review
 System.Str2Int,unknown,near,,,,,unknown: several outputs (DINT.ASM:61),hand,controller+review
 System.Str2Real,unknown,near,,,,,unknown: several outputs (DF48.ASM:246),hand,controller+review
@@ -364,7 +364,7 @@ System.StrRealC,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Dec
 System.Terminate,unknown,far,,,,,unknown: rejected: never returns,hand,controller+review
 System.Times10,unknown,near,,,,,unknown: no prototype source (DF48.ASM:437),hand,controller+review
 System.TruncFile,unknown,far,,,,,unknown: no prototype source (FCTL.ASM:149),hand,controller+review
-System.UpperCase,unknown,far,,,,,unknown: no prototype source (CHAR.ASM:23),hand,controller+review
+System.UpperCase,pascal_far,far,stk4:uint8:stack+4,uint8:AL,,,rtl00/CHAR.ASM:23-25;rtl00/CHAR.ASM:28;rtl00/CHAR.ASM:33-34,hand,controller+review
 System.ValFloat,unknown,far,,,,,unknown: x87 operand ST(0) (SF87.ASM:94),hand,controller+review
 System.ValFloatC,unknown,far,,,,,unknown: x87 operand ST(0) (CF87.ASM:95),hand,controller+review
 System.ValInt,unknown,far,,,,,unknown: rejected: result register not listed,hand,controller+review

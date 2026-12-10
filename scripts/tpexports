@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# tpexports — make tptiers' Ghidra exports (FIDHASH.csv, FARCALLS.csv) for every probe of a slug.
+#
+# Why it exists: scripts/tptiers reads FIDHASH.csv (ExportRangeFidHashes.java) and
+# FARCALLS.csv (ExportFarCalls.java) beside each probe build, and until round 4 they were made
+# by a hand recipe (notes/STATE.md, "Inputs no committed step produces"). scripts/tpprobes
+# empties local/build/SLUG, so after every rebuild of the probes those files had to be redone
+# by hand before tptiers could run. This is that recipe as one command.
+#
+# Usage:
+#   scripts/tpexports 60-1990
+#   scripts/tpexports 70
+#   scripts/tpexports 70 --work "$TMPDIR/tiers-70"   # a later round's scratch, not r7's
+#   scripts/tpexports --help
+#
+# --work DIR: the scratch project directory (default local/r7/tiers/SLUG, round 4's). It is
+# removed and recreated, so point it at a directory of its own; a new round passes its own
+# path so it does not overwrite round 4's tree. The exports themselves always go beside the
+# probes in local/build/SLUG. A DIR that holds or lies inside local/build/SLUG is refused
+# (exit 2).
+#
+# For each probe directory P of local/build/SLUG (sorted), which must hold exactly one *.EXE,
+# one *.MAP, NAMES.csv and SEEDS.csv:
+#   1. scripts/fidimport --project WORK/tiers --folder /P --exe P/EXE
+#        --names P/NAMES.csv --seeds P/SEEDS.csv --ledger WORK/ledger.csv
+#      (auto-analysis with the seeds, names stamped IMPORTED);
+#   2. scripts/ghidra-headless WORK tiers/P -process EXE -readOnly -noanalysis
+#        -postScript ExportRangeFidHashes.java FIDHASH LO HI
+#        -postScript ExportFarCalls.java FARCALLS LO HI
+#        -postScript ExportFunctions.java WORK/P.functions.csv
+#      LO and HI are the System CODE segment's start and stop from P's map, as linear
+#      addresses plus 0x10000 (load segment 1000h), lower-case hex;
+#   3. the ANALYSIS gate (as scripts/round1-build's analysis_rows): no function of the program
+#      may have source ANALYSIS (an analyzer, i.e. a registered user FidDb, named it first);
+#   4. on the sentinels EXPORTRANGEFIDHASHES OK, EXPORTFARCALLS OK and EXPORTFUNCTIONS OK,
+#      FIDHASH.csv and FARCALLS.csv are moved into P (written to temporary names first, so a
+#      failed run never leaves a partial export beside the probe). Prints `OK SLUG P`.
+# The scratch project WORK (project, ledger, logs, functions CSVs) is removed
+# and recreated on every run; nothing else is written. The Ghidra prefs are checked first
+# (scripts/ghidra-headless --check-prefs), and every launch checks them again. Ghidra runs
+# serially, each step under `timeout`, and is judged by its sentinel lines (headless exits 0
+# even when a script throws). Stops at the first failure.
+#
+# Exit codes: 0 every probe exported; 1 a probe input is missing or malformed, a Ghidra step
+#             failed, or the prefs register a user FidDb; 2 usage error.
+set -uo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+fail() { echo "tpexports: $*" >&2; exit 1; }
+
+slug="" work=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --work)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        usage >&2; echo "tpexports: --work needs a directory" >&2; exit 2
+      fi
+      work=$2; shift 2 ;;
+    55|60-1990|60-1991|70|701)
+      if [ -n "$slug" ]; then
+        usage >&2; echo "tpexports: one slug only" >&2; exit 2
+      fi
+      slug=$1; shift ;;
+    *) usage >&2; echo "tpexports: unknown slug: $1" >&2; exit 2 ;;
+  esac
+done
+if [ -z "$slug" ]; then
+  usage >&2
+  exit 2
+fi
+[ -n "$work" ] || work="$root/local/r7/tiers/$slug"
+work=$(realpath -m -- "$work")
+# WORK is removed on every run: never the probe tree, anything holding it, or a path in it
+case "$root/local/build/$slug/" in
+  "${work%/}"/*)
+    echo "tpexports: --work $work would remove the probe builds; use a directory of its own" >&2
+    exit 2 ;;
+esac
+case "$work/" in
+  "$root/local/build/$slug"/*)
+    echo "tpexports: --work $work is inside the probe builds; use a directory of its own" >&2
+    exit 2 ;;
+esac
+
+build="$root/local/build/$slug"
+[ -d "$build" ] || fail "no probe builds: $build (run scripts/tpprobes $slug)"
+probes=()
+for d in "$build"/*/; do
+  [ -d "$d" ] && probes+=("$(basename "$d")")
+done
+[ "${#probes[@]}" -gt 0 ] || fail "no probe directories under $build"
+
+"$root/scripts/ghidra-headless" --check-prefs || fail "the Ghidra prefs register a user FidDb"
+
+rm -rf -- "$work"
+mkdir -p "$work" || fail "cannot create $work"
+
+# one_file DIR GLOB: the single file matching DIR/GLOB, or fail
+one_file() {
+  local hits=("$1"/$2)
+  [ "${#hits[@]}" -eq 1 ] && [ -f "${hits[0]}" ] || fail "$1: expected exactly one $2"
+  echo "${hits[0]}"
+}
+
+for p in "${probes[@]}"; do
+  d="$build/$p"
+  exe=$(one_file "$d" '*.EXE') || exit 1
+  map=$(one_file "$d" '*.MAP') || exit 1
+  for f in NAMES.csv SEEDS.csv; do
+    [ -f "$d/$f" ] || fail "$d: missing $f"
+  done
+  range=$(python3 -I - "$root/src" "$map" <<'EOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+from tpfidb import tpmap
+with open(sys.argv[2], "rb") as fh:
+    m = tpmap.parse_tpmap(fh.read().decode("ascii", errors="replace"))
+sys_ = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "SYSTEM"]
+if len(sys_) != 1:
+    sys.exit(f"expected one SYSTEM CODE segment, found {len(sys_)}")
+base = tpmap.LOAD_SEG * 16
+print(f"{base + sys_[0].start:x} {base + sys_[0].stop:x}")
+EOF
+  ) || fail "$map: cannot read the System segment"
+  lo=${range% *}
+  hi=${range#* }
+
+  log="$work/$p.import.log"
+  timeout 1800 "$root/scripts/fidimport" --project "$work/tiers" --folder "/$p" --exe "$exe" \
+    --names "$d/NAMES.csv" --seeds "$d/SEEDS.csv" --ledger "$work/ledger.csv" > "$log" 2>&1 \
+    || { tail -5 "$log" >&2; fail "fidimport $slug $p (log $log)"; }
+
+  fh="$d/FIDHASH.csv.tmp.$$" fc="$d/FARCALLS.csv.tmp.$$" fn="$work/$p.functions.csv"
+  log="$work/$p.export.log"
+  timeout 1800 "$root/scripts/ghidra-headless" "$work" "tiers/$p" -process "$(basename "$exe")" \
+    -readOnly -noanalysis -scriptPath "$root/ghidra_scripts" \
+    -postScript ExportRangeFidHashes.java "$fh" "$lo" "$hi" \
+    -postScript ExportFarCalls.java "$fc" "$lo" "$hi" \
+    -postScript ExportFunctions.java "$fn" > "$log" 2>&1
+  rc=$?
+  ok=1
+  for s in "EXPORTRANGEFIDHASHES OK" "EXPORTFARCALLS OK" "EXPORTFUNCTIONS OK"; do
+    grep -q "$s" "$log" || ok=0
+  done
+  if [ "$rc" -ne 0 ] || [ "$ok" -ne 1 ] || [ ! -s "$fh" ] || [ ! -s "$fc" ]; then
+    rm -f -- "$fh" "$fc"
+    tail -5 "$log" >&2
+    fail "exports $slug $p (exit $rc; log $log)"
+  fi
+  if bad=$(python3 -I - "$fn" <<'EOF'
+import csv, sys
+bad = [r["address"] + "," + r["name"] for r in csv.DictReader(open(sys.argv[1], newline=""))
+       if r.get("source") == "ANALYSIS"]
+print("\n".join(bad))
+sys.exit(1 if bad else 0)
+EOF
+  ); then
+    :
+  else
+    rm -f -- "$fh" "$fc"
+    echo "$bad" | head -10 >&2
+    fail "$slug $p: functions named by analysis (source ANALYSIS); was a user FidDb active?"
+  fi
+  mv -f -- "$fh" "$d/FIDHASH.csv" && mv -f -- "$fc" "$d/FARCALLS.csv" \
+    || fail "cannot move the exports into $d"
+  echo "OK $slug $p"
+  echo "  $(grep -o 'EXPORTFARCALLS OK.*' "$log" | head -1 | sed 's/ (GhidraScript).*//')"
+done

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RTL00 = ROOT / "local/round1/rtl00"
 RTL01 = ROOT / "local/round1/rtl01"
 TP = ROOT / "local/tp"
-LISTFID = ROOT / "local/r6/listfid.tsv"
+LISTFID = ROOT / "local/r7/listfid.tsv"
 SLUGS = ("55", "60-1990", "60-1991", "70", "701")
 
 
@@ -1078,20 +1078,53 @@ def test_gdt_spec_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_gdt_spec_cli_refuses_fidb_outside_r6(tmp_path):
+R7 = ROOT / "dist" / "r7"
+R7_FIDBS = [R7 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
+
+
+def test_gdt_spec_cli_refuses_fidb_outside_r6_r7(tmp_path):
+    # top level and r5, a scratch pair, and a pair split between r6 and r7: all refused
+    # before any FidDb is read
+    mixed = [R6 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
     for bad in ([ROOT / "dist" / "turbo-pascal-real-mode.fidb",
-                 ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path)):
+                 ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path),
+                mixed):
         r = _gdt_cli(tmp_path, tmp_path / "spec.json", bad)
-        assert r.returncode == 1 and "dist/r6" in r.stderr, r.stderr
+        assert r.returncode == 1 and "dist/r6 or both in dist/r7" in r.stderr, r.stderr
         assert not (tmp_path / "spec.json").exists()
 
 
-def test_gdt_spec_cli_refuses_out_in_dist_outside_r6(tmp_path):
-    for out in (ROOT / "dist" / "gdt-spec-test.json", ROOT / "dist" / "r5" / "gdt-spec-test.json"):
+@pytest.mark.skipif(not all(f.exists() for f in R7_FIDBS), reason="dist/r7 FidDbs absent")
+def test_gdt_spec_cli_pairs_with_dist_r7(tmp_path):
+    import hashlib
+    out = tmp_path / "spec.json"
+    r = _gdt_cli(tmp_path, out, R7_FIDBS)   # read only, for their sha256
+    assert r.returncode == 0, r.stderr
+    got = json.loads(out.read_text())
+    assert got["fidbs"] == [{"file": p.name, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                            for p in R7_FIDBS]
+
+
+def test_gdt_spec_cli_refuses_out_in_dist_outside_r7(tmp_path):
+    # dist/r6 is read (its FidDbs pair) but never written, like dist/ and dist/r5
+    for out in (ROOT / "dist" / "gdt-spec-test.json", ROOT / "dist" / "r5" / "gdt-spec-test.json",
+                ROOT / "dist" / "r6" / "gdt-spec-test.json"):
         assert not out.exists()
-        r = _gdt_cli(tmp_path, out, R6_FIDBS)
-        assert r.returncode == 1 and "outside dist/r6" in r.stderr, r.stderr
+        r = _gdt_cli(tmp_path, out, _fidbs(tmp_path))
+        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
         assert not out.exists()
+
+
+@pytest.mark.skipif(not (R7 / protos.COMBINED_FIDB).exists(), reason="dist/r7 FidDbs absent")
+def test_cli_out_in_dist_r7_passes_the_dist_rule(tmp_path):
+    # an existing dist/r7 file is refused as existing (3), not as outside dist/r7 (1): the
+    # directory rule lets dist/r7 through without the test writing there; an existing
+    # dist/r6 file is refused by the directory rule first
+    for cli in (_gdt_cli, _sidecar_cli):
+        r = cli(tmp_path, R7 / protos.COMBINED_FIDB, _fidbs(tmp_path))
+        assert r.returncode == 3 and "already exists" in r.stderr, r.stderr
+        r = cli(tmp_path, R6 / protos.COMBINED_FIDB, _fidbs(tmp_path))
+        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
 
 
 # --- the prototype sidecar (Task 11) -----------------------------------------------------
@@ -1309,7 +1342,7 @@ def _sidecar_cli(tmp_path: Path, out: Path, fidbs: list[Path]):
 @pytest.mark.skipif(not all(f.exists() for f in R6_FIDBS), reason="dist/r6 FidDbs absent")
 def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     import hashlib
-    out = tmp_path / "prototypes-70.json"
+    out = tmp_path / f"{protos.release_stem('70')}.prototypes.json"
     r = _sidecar_cli(tmp_path, out, R6_FIDBS)   # read only, for their sha256
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().splitlines()[-1] == (
@@ -1322,22 +1355,32 @@ def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_sidecar_cli_refuses_out_in_dist_outside_r6_and_fidb_outside_r6(tmp_path):
-    for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json"):
+def test_sidecar_cli_refuses_out_in_dist_outside_r7_and_fidb_outside_r6_r7(tmp_path):
+    for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json",
+                ROOT / "dist" / "r6" / "sidecar-test.json"):
         assert not out.exists()
-        r = _sidecar_cli(tmp_path, out, R6_FIDBS)
-        assert r.returncode == 1 and "outside dist/r6" in r.stderr, r.stderr
+        r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
+        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
         assert not out.exists()
-    r = _sidecar_cli(tmp_path, tmp_path / "sc.json", _fidbs(tmp_path))
-    assert r.returncode == 1 and "dist/r6" in r.stderr, r.stderr
-    assert not (tmp_path / "sc.json").exists()
+    mixed = [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]
+    for bad in (_fidbs(tmp_path), mixed):
+        r = _sidecar_cli(tmp_path, tmp_path / "sc.json", bad)
+        assert r.returncode == 1 and "dist/r6 or both in dist/r7" in r.stderr, r.stderr
+        assert not (tmp_path / "sc.json").exists()
+
+
+@pytest.mark.skipif(not all(f.exists() for f in R7_FIDBS), reason="dist/r7 FidDbs absent")
+def test_sidecar_cli_pairs_with_dist_r7(tmp_path):
+    out = tmp_path / "sc.json"
+    r = _sidecar_cli(tmp_path, out, R7_FIDBS)   # read only, for their sha256
+    assert r.returncode == 0, r.stderr
+    assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R7_FIDBS]
 
 
 # --- BuildTpGdt.java (Ghidra) ------------------------------------------------------------
 
 def _prefs_guard():
-    r = subprocess.run(["bash", "-c", 'source <(sed -n "/^fid_prefs_check()/,/^}/p" '
-                        'scripts/round1-build); fid_prefs_check local/ghidra-home/.config/ghidra'],
+    r = subprocess.run(["scripts/ghidra-headless", "--check-prefs"],
                        cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, "prefs guard: a user FidDb is registered:\n" + r.stdout
 
@@ -1364,7 +1407,8 @@ def _script_lines(text: str, tag: str) -> list[list[str]]:
 def _build_fails(tmp_path: Path, name: str, spec: dict, proj: str, why: str) -> None:
     """A build of `spec` fails with `why` in its output and leaves no OUT behind."""
     (tmp_path / f"{name}.json").write_text(json.dumps(spec))
-    out = tmp_path / f"{name}.gdt"
+    out = tmp_path / name / f"{protos.release_stem('70')}.gdt"
+    out.parent.mkdir()
     text = _headless(tmp_path / proj, tmp_path / f"{name}.json", out)
     assert "BUILDTPGDT FAILED" in text and why in text, text[-3000:]
     assert "BUILDTPGDT OK" not in text
@@ -1376,7 +1420,7 @@ def test_build_tp_gdt_roundtrip(tmp_path):
     _prefs_guard()
     spec = tmp_path / "spec.json"
     spec.write_text(json.dumps(_spec(tmp_path)))
-    gdt = tmp_path / "TP-RTL-70.gdt"
+    gdt = tmp_path / f"{protos.release_stem('70')}.gdt"
     text = _headless(tmp_path / "proj1", spec, gdt)
     ok = [ln for ln in text.splitlines() if "BUILDTPGDT OK" in ln]
     assert ok and "BUILDTPGDT FAILED" not in text, text[-4000:]
@@ -1461,6 +1505,82 @@ def test_apply_script_slug_tables_match_protos():
     assert f'COMBINED = "{protos.COMBINED_FIDB}"' in text
 
 
+def test_release_stem_values():
+    assert protos.RELEASE_STEMS == {
+        "55": "turbo-pascal-5.5-real-mode",
+        "60-1990": "turbo-pascal-6.0-1990-real-mode",
+        "60-1991": "turbo-pascal-6.0-1991-real-mode",
+        "70": "turbo-pascal-7.0-real-mode",
+        "701": "turbo-pascal-7.01-real-mode"}
+    assert set(protos.RELEASE_STEMS) == set(protos.SLUG_LIBRARY)
+    assert protos.release_stem("701") == "turbo-pascal-7.01-real-mode"
+
+
+def test_release_stem_unknown_slug():
+    with pytest.raises(ValueError, match="'71'"):
+        protos.release_stem("71")
+
+
+def test_release_stem_is_the_only_name_source():
+    import re
+    for java in ("ApplyTpPrototypes.java", "BuildTpGdt.java"):
+        text = (ROOT / "ghidra_scripts" / java).read_text()
+        body = re.search(r"STEMS = Map\.of\((.*?)\);", text, re.S)[1]
+        assert dict(re.findall(r'"([^"]+)",\s*"([^"]+)"', body)) == protos.RELEASE_STEMS, java
+    # no old per-release name survives in the code that writes or reads them
+    for f in (ROOT / "src/tpfidb/protos.py", ROOT / "scripts/tpprotos",
+              ROOT / "ghidra_scripts/BuildTpGdt.java", ROOT / "ghidra_scripts/ApplyTpPrototypes.java"):
+        text = f.read_text()
+        assert "TP-RTL-<" not in text and "TP-RTL-7" not in text, f
+        assert "prototypes-<slug>.json" not in text, f
+
+
+def test_apply_refuses_old_sidecar_name():
+    text = APPLY_JAVA.read_text()
+    assert 'f.getName().equals("prototypes-" + slug + ".json")' in text
+    assert 'new Refusal("old sidecar name; use " + want)' in text
+    assert 'String want = STEMS.get(slug) + ".prototypes.json";' in text
+    assert 'if (!f.getName().equals(want))' in text
+
+
+def test_gdt_spec_keep_shared_base_names(tmp_path):
+    rows = [
+        ["Graph3.Circle", "pascal_far", "far", "X:uint16:stack+4", "", "", "", "G.INT:1",
+         "pas_interface", R],
+        ["Graph.Circle", "pascal_far", "far", "X:uint16:stack+4", "", "", "", "G.INT:2",
+         "pas_interface", R],
+    ]
+    passed = [("70", "Graph3.Circle", "pass"), ("70", "Graph.Circle", "pass")]
+    t = protos.read_table(_table(tmp_path / "p.csv", rows))
+    s = protos.read_structs(_structs_csv(tmp_path / "s.csv"))
+    v = protos.read_validation(_validation(tmp_path / "v.csv", passed, rows), "70")
+    d = tmp_path / "r6"
+    skip = protos.gdt_spec("70", t, s, v, _fidbs(tmp_path), d)
+    assert skip["functions"] == [] and skip["skipped"]["base_name_not_unique"] == 2
+    keep = protos.gdt_spec("70", t, s, v, _fidbs(tmp_path), d, keep_shared_base_names=True)
+    assert sorted(f["fid_name"] for f in keep["functions"]) == ["Graph.Circle", "Graph3.Circle"]
+    assert keep["skipped"]["base_name_not_unique"] == 0
+
+
+def test_cli_out_dir_names_after_stem_and_usage(tmp_path):
+    _table(tmp_path / "p.csv", GDT_ROWS)
+    _structs_csv(tmp_path / "s.csv")
+    fidbs = _fidbs(tmp_path)
+    _validation(tmp_path / "v.csv", GDT_PASS, GDT_ROWS)
+    cmd = [sys.executable, str(ROOT / "scripts/tpprotos"), "gdt-spec", "--slug", "70",
+           "--table", str(tmp_path / "p.csv"), "--structs", str(tmp_path / "s.csv"),
+           "--validation", str(tmp_path / "v.csv")]
+    for f in fidbs:
+        cmd += ["--fidb", str(f)]
+    r = subprocess.run(cmd, capture_output=True, text=True)   # neither --out nor --out-dir
+    assert r.returncode == 2, r.stderr
+    r = subprocess.run(cmd + ["--out", "a", "--out-dir", "b"], capture_output=True, text=True)
+    assert r.returncode == 2, r.stderr
+    h = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "gdt-spec", "--help"],
+                       capture_output=True, text=True).stdout
+    assert "--keep-shared-base-names" in h and "MEASUREMENT ONLY" in h
+
+
 def _java_block(text: str, head: str) -> str:
     """The method starting at `head`, up to its closing brace at one tab, without
     comments, with "spec"/"sidecar" wording and whitespace normalised."""
@@ -1536,7 +1656,12 @@ def test_apply_on_probe_copy(tmp_path):
     assert r.returncode == 0, r.stderr[-3000:]
     sc = _sidecar(tmp_path, PROBE_ROWS, [("70", n[0], "pass") for n in PROBE_ROWS])
     assert [c["name"] for c in sc["conventions"]] == ["tp_real48", "tp_reg_far", "tp_reg_near"]
-    good = tmp_path / "sc.json"
+    def sc_at(variant):
+        d = tmp_path / variant
+        d.mkdir()
+        return d / f"{protos.release_stem('70')}.prototypes.json"
+
+    good = sc_at("good")
     good.write_text(json.dumps(sc))
     proj = tmp_path / "proj"
 
@@ -1562,12 +1687,16 @@ def test_apply_on_probe_copy(tmp_path):
     assert ls["convention_before"] and ls["purge_before"] == ls["purge_after"]
 
     # 2. one session: refusals, a failure part-way (rolled back), then a read-back
+    badlib_path, badfidb_path, half_path = sc_at("badlib"), sc_at("badfidb"), sc_at("half")
+    old_path = tmp_path / "old" / "prototypes-70.json"
+    old_path.parent.mkdir()
+    old_path.write_bytes(good.read_bytes())
     bad_lib = json.loads(good.read_text())
     bad_lib["library"] = "7.01"
-    (tmp_path / "badlib.json").write_text(json.dumps(bad_lib))
+    badlib_path.write_text(json.dumps(bad_lib))
     bad_fidb = json.loads(good.read_text())
     bad_fidb["fidbs"][0] = "turbo-pascal-real-mode.fidb"
-    (tmp_path / "badfidb.json").write_text(json.dumps(bad_fidb))
+    badfidb_path.write_text(json.dumps(bad_fidb))
     half = json.loads(good.read_text())
     half["conventions"] = []
     rs = next(f for f in half["functions"] if f["name"] == "System.RSqrt")
@@ -1575,21 +1704,25 @@ def test_apply_on_probe_copy(tmp_path):
     dgr = next(f for f in half["functions"] if f["name"] == "System.DirGet")
     dgr["params"][0]["storage"] = {"registers": ["QQ"]}   # ... then a failure
     half["functions"] = [rs, dgr]
-    (tmp_path / "half.json").write_text(json.dumps(half))
+    half_path.write_text(json.dumps(half))
     text = _apply_headless(proj, [good, tmp_path / "l1.csv"],
-                           [tmp_path / "badlib.json", tmp_path / "l2.csv"],
-                           [tmp_path / "badfidb.json", tmp_path / "l2.csv"],
+                           [badlib_path, tmp_path / "l2.csv"],
+                           [badfidb_path, tmp_path / "l2.csv"],
                            [good, tmp_path / "l3.csv", "DEFAULT"],
-                           [tmp_path / "half.json", tmp_path / "l4.csv"],
-                           ["--list", good])
+                           [half_path, tmp_path / "l4.csv"],
+                           ["--list", good],
+                           [old_path, tmp_path / "l7.csv"])
     s = _sentinels(text)
-    assert len(s) == 6, text[-4000:]
+    assert len(s) == 7, text[-4000:]
     assert s[0].startswith("APPLYTPPROTOTYPES REFUSED:") and "already exists" in s[0]
     assert s[1].startswith("APPLYTPPROTOTYPES REFUSED:") and "7.0 (1992)" in s[1]
     assert s[2].startswith("APPLYTPPROTOTYPES REFUSED:") and "not an object" in s[2]
     assert s[3].startswith("APPLYTPPROTOTYPES USAGE:") and "DEFAULT" in s[3]
     assert s[4].startswith("APPLYTPPROTOTYPES FAILED:") and "no register QQ" in s[4]
     assert s[5] == "APPLYTPPROTOTYPES LIST OK functions=3"
+    assert s[6] == ("APPLYTPPROTOTYPES REFUSED: old sidecar name; use "
+                    "turbo-pascal-7.0-real-mode.prototypes.json"), s[6]
+    assert not (tmp_path / "l7.csv").exists()
     for n in ("l2.csv", "l3.csv", "l4.csv"):
         assert not (tmp_path / n).exists(), n
     assert _script_lines(text, "TPCONV") == [["TPCONV", c, "present"] for c in
@@ -1620,17 +1753,18 @@ def test_apply_on_probe_copy(tmp_path):
     broken = ('<prototype name="{}" extrapop="unknown" stackshift="4"><input>'
               '<pentry minsize="5" maxsize="6"><addr space="join" piece1="DX" piece2="BX" '
               'piece3="AX"/></pentry></input><output/></prototype>\n')
+    both_path, one_path = sc_at("both"), sc_at("one")
     both = json.loads(good.read_text())
     for c in both["conventions"][:2]:
         c["xml"] = broken.format(c["name"])
-    (tmp_path / "both.json").write_text(json.dumps(both))
+    both_path.write_text(json.dumps(both))
     # 4. only tp_real48 rejected: its function falls back to tp_reg_far, never `unknown`
     one = json.loads(good.read_text())
     one["conventions"][0]["xml"] = broken.format("tp_real48")
-    (tmp_path / "one.json").write_text(json.dumps(one))
-    text = _apply_headless(proj, [tmp_path / "both.json", tmp_path / "l5.csv", "IMPORTED"],
+    one_path.write_text(json.dumps(one))
+    text = _apply_headless(proj, [both_path, tmp_path / "l5.csv", "IMPORTED"],
                            ["--list", good],
-                           [tmp_path / "one.json", tmp_path / "l6.csv"],
+                           [one_path, tmp_path / "l6.csv"],
                            ["--list", good])
     s = _sentinels(text)
     assert s == ["APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=1/3",
@@ -1982,3 +2116,101 @@ def test_validate_script_text_parity():
     t = (ROOT / "scripts" / "tpprotos").read_text()
     assert '"VALIDATETPPROTOTYPES "' in t and '"VALIDATETPPROTOTYPES OK "' in t
     assert 'removeprefix("program=")' in t
+
+
+# --- MeasureGdtApply.java (Ghidra) -------------------------------------------------------
+
+MEASURE_JAVA = ROOT / "ghidra_scripts" / "MeasureGdtApply.java"
+
+
+def test_measure_gdt_apply_runs_the_gui_command():
+    """The measurement is only worth its verdict if it runs what the GUI action runs:
+    ApplyFunctionDataTypesAction passes (category, null, USER_DEFINED, true, true)."""
+    j = MEASURE_JAVA.read_text()
+    assert ("new ApplyFunctionDataTypesCmd(\n\t\t\t\t\tdtm.getRootCategory(), null, "
+            "SourceType.USER_DEFINED, true, true)") in j
+    assert ('w.println("function,entry,name,signature_before,signature_after,'
+            'definition_applied");') in j
+    # the function-count bracket refuses before anything is written or OK is printed
+    bracket = j.index("if (nfuncAfter != nfuncBefore) {\n\t\t\t\tthrow new IllegalStateException(")
+    assert bracket < j.index("new PrintWriter(tmp") < j.index('"MEASUREGDTAPPLY OK functions="')
+    header = j.split("//@category")[0]
+    for s in ("MEASUREGDTAPPLY OK functions=", "MEASUREGDTAPPLY FAILED: ",
+              "MEASUREGDTAPPLY DEFS base=", "MEASUREGDTAPPLY functions before=",
+              "MEASUREGDTAPPLY RENAMED "):
+        assert f'"{s}' in j, s                                   # printed
+        assert "//   " + s.rstrip() in header or "as " + s.rstrip() in header, s  # documented
+
+
+# a test-local Ghidra script: on a raw import, make one function per "OFFSET:NAME" argument
+MKFUNCS_JAVA = """\
+import ghidra.app.script.GhidraScript;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.symbol.SourceType;
+
+public class MkFuncs extends GhidraScript {
+	@Override
+	public void run() throws Exception {
+		for (String a : getScriptArgs()) {
+			String[] p = a.split(":", 2);
+			Address at = currentProgram.getMinAddress().add(Integer.parseInt(p[0], 16));
+			disassemble(at);
+			currentProgram.getFunctionManager().createFunction(p[1], at,
+				new ghidra.program.model.address.AddressSet(at), SourceType.ANALYSIS);
+		}
+		println("MKFUNCS OK n=" + getScriptArgs().length);
+	}
+}
+"""
+
+
+def _measure(tmp_path: Path, name: str, spec: dict) -> tuple[str, dict]:
+    d = tmp_path / name
+    d.mkdir()
+    (d / "spec.json").write_text(json.dumps(spec))
+    gdt = d / f"{protos.release_stem('70')}.gdt"
+    text = _headless(d / "pb", d / "spec.json", gdt)
+    assert "BUILDTPGDT OK" in text, text[-3000:]
+    (d / "MkFuncs.java").write_text(MKFUNCS_JAVA)
+    (d / "raw.bin").write_bytes(b"\xcb" * 0x30)           # RETF at every offset
+    (d / "pm").mkdir()
+    r = subprocess.run(
+        [str(ROOT / "scripts/ghidra-headless"), str(d / "pm"), "p", "-import", str(d / "raw.bin"),
+         "-loader", "BinaryLoader", "-processor", "x86:LE:16:Real Mode", "-noanalysis",
+         "-deleteProject", "-scriptPath", f"{ROOT / 'ghidra_scripts'};{d}",
+         "-postScript", "MkFuncs.java", "0:U.Far1", "10:V.Far1", "20:U.Near1",
+         "-postScript", "MeasureGdtApply.java", str(gdt), str(d / "m.csv")],
+        capture_output=True, text=True, timeout=600)
+    text = r.stdout + r.stderr
+    assert "MKFUNCS OK n=3" in text and "MEASUREGDTAPPLY OK" in text, text[-4000:]
+    with open(d / "m.csv", newline="") as f:
+        return text, {x["name"]: x for x in csv.DictReader(f)}
+
+
+@pytest.mark.ghidra
+def test_measure_gdt_apply_bare_name_matching(tmp_path):
+    """Synthetic: the archive names definitions by the bare name, so V.Far1 gets U's Far1
+    when V has none, and neither gets anything when V's Far1 differs."""
+    _prefs_guard()
+    cat = "/TP-RTL/7.0 (1992)"
+    text, m = _measure(tmp_path, "one", _spec(tmp_path))
+    assert "MEASUREGDTAPPLY OK functions=3 changed=3" in text, text[-3000:]
+    assert m["U.Far1"]["definition_applied"] == f"{cat}/U/Far1"
+    assert m["V.Far1"]["definition_applied"] == f"{cat}/U/Far1"      # the other unit's
+    assert m["U.Near1"]["definition_applied"] == f"{cat}/U/Near1"
+    assert {x["function"] for x in m.values()} == {"existing"}
+
+    rows = GDT_ROWS + [["V.Far1", "pascal_far", "far", "A:uint16:stack+4", "", "", "",
+                        "V.PAS:1", "pas_interface", R]]
+    spec = protos.gdt_spec("70", protos.read_table(_table(tmp_path / "p2.csv", rows)),
+                           protos.read_structs(_structs_csv(tmp_path / "s2.csv")),
+                           protos.read_validation(_validation(
+                               tmp_path / "v2.csv", GDT_PASS + [("70", "V.Far1", "pass")],
+                               rows), "70"),
+                           _fidbs(tmp_path, sub="r6b"), tmp_path / "r6b",
+                           keep_shared_base_names=True)
+    text, m = _measure(tmp_path, "two", spec)
+    assert "MEASUREGDTAPPLY DEFS" in text and "shared=1" in text, text[-3000:]
+    assert m["U.Far1"]["definition_applied"] == "none (multiple definitions)"
+    assert m["V.Far1"]["definition_applied"] == "none (multiple definitions)"
+    assert m["U.Near1"]["definition_applied"] == f"{cat}/U/Near1"

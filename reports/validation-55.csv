@@ -111,6 +111,7 @@ slug,name,status,row_sha,held,failed
 55,Graph.SetAspectRatio,pass,139ea3035347bf1c3ddd58efb205847704971f0c58c877200a02bca11c5bbc72,1/8,
 55,Graph.SetBkColor,pass,eb2298d2da694cf5593960072904e244bcd43982a953daeb04676c079ec4746c,1/8,
 55,Graph.SetColor,pass,cf79a8e9f1e2ab45ea18fcbe66943cc0339d3fdbdeba704108b04311a603d3cd,1/8,
+55,Graph.SetFillPattern,pass,bcbda0bb3636ff124d8cfd6f95ed20972e5b76702ce74a4320ca6274d3bf98b8,1/8,
 55,Graph.SetFillStyle,pass,2d0437b45113c0e1f30252ec03bb37b745b72853fa26aca6cdf795d295ec149b,1/8,
 55,Graph.SetGraphBufSize,pass,148ce4d951a2a7df12d8fa96998473f0ab744dfde8d90b312702f8dcb74ef873,1/8,
 55,Graph.SetGraphMode,pass,9caebe16d663aae7ae47cc2c037df5221e5e7e14f223defd02dce3c2070c9574,1/8,
@@ -162,6 +163,7 @@ slug,name,status,row_sha,held,failed
 55,Overlay.OvrInitEMS,pass,0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54,1/8,
 55,Overlay.OvrSetBuf,pass,4edf5e33819d53b9b23d395e3f613c549a5822b5390d0c7fefad53b01fbb2d35,1/8,
 55,Overlay.OvrSetRetry,pass,4edf5e33819d53b9b23d395e3f613c549a5822b5390d0c7fefad53b01fbb2d35,1/8,
+55,System.BlockMove,pass,8b34b75118a7823a0a6a69f3f49e56b9abbfeacd493ae8d93028ff60565e85eb,1/8,
 55,System.Check8087,pass,1fac216d7707e6a8fe6acb12bb417f47bedcb30b7ab10c1c7a5e5539ea14fe93,2/8,
 55,System.Construct,pass,a4701367eebd8ed6af1952c053187ed6cde64b08437583912353e0c55f2f4eab,2/8,
 55,System.Destruct,pass,a4701367eebd8ed6af1952c053187ed6cde64b08437583912353e0c55f2f4eab,2/8,
@@ -169,6 +171,8 @@ slug,name,status,row_sha,held,failed
 55,System.DirGet,pass,7ea81499f8a2cd594918c4eb639d343e3e40b23767195bd6a20ab37ad9ed3d45,1/8,
 55,System.DirRemove,pass,cbca7b7faa95573e556e7340ad0e5f31f4b6b4d3a09504a1b20067c3ad9b9dba,1/8,
 55,System.DirSet,pass,cbca7b7faa95573e556e7340ad0e5f31f4b6b4d3a09504a1b20067c3ad9b9dba,1/8,
+55,System.FillMem,pass,29db1b353bd30899ff31e0d40c4059d55afbe1e3b6025abdcff0116fdf439510,2/8,
+55,System.GetParCnt,pass,1d0f53e7ef071ee2e6ae54ccfe115a08b76a1412d219a6aeb3b2a9f00b829658,1/8,
 55,System.GetParStr,pass,35ec99cdafcde81702782dc2e3578afb8854829d066a5ed3220c98dfc26703d9,1/8,
 55,System.Init8087,fail,7382f12510a7654c5fe8f1b5d5f51e72678a2e734dfd26a4a1144d5634ffbe87,2/8,ret_distance@PROBE87-87.EXE: far row; interrupt return at 1081:0354; interrupt return at 1081:041d; in_live@PROBE87-87.EXE: not live at entry: DI; ret_distance@PROBE87.EXE: far row; interrupt return at 1081:0354; interrupt return at 1081:041d; in_live@PROBE87.EXE: not live at entry: DI
 55,System.LongMul,pass,09eeb4829517549dc681056d637c8e3a111f931ce21650cc93619d1daa8784a0,4/8,
@@ -202,6 +206,7 @@ slug,name,status,row_sha,held,failed
 55,System.SeekFile,pass,26992c5db1f053acab745c4e1595812f31feee4eaf16bb20c33dfdc768b5885f,2/8,
 55,System.StrInt,pass,08c7005483605802e017752054e5877b49270369fd4f103b8536488f105402a5,2/8,
 55,System.StrReal,pass,31e1692ad2090a76129944947ac3b60f2fd367f40a81494c9c02840f03b26a1b,1/8,
+55,System.UpperCase,pass,29aa3534bbdf211a68216186bc60f297f41e7e50bedd4c5441de2ca88dc303c5,2/8,
 55,System.ValReal,fail,6567cb6fc267622b3a1d5b2ff7317d440b3023c7eccfdf47cc7baa4c188060c6,1/8,result_written@OVERLAP.EXE: not written: DX BX AX at 116d:1734
 55,System.ZEqual,pass,78292090deaa0400757944a03b895a835a848e65e22881e776f871c3fe06f781,2/8,
 55,System.ZRelation,pass,78292090deaa0400757944a03b895a835a848e65e22881e776f871c3fe06f781,2/8,

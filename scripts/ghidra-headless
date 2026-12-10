@@ -10,13 +10,68 @@
 # Usage:
 #   scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -import FILE ...   # any analyzeHeadless args
 #   TPFIDB_GHIDRA=/path/to/ghidra scripts/ghidra-headless ...           # override the install
+#   scripts/ghidra-headless --check-prefs [CONFIGDIR]                   # only the prefs check
 #   scripts/ghidra-headless --help
 #
-# Exit codes: analyzeHeadless's own; 2 usage error or Ghidra install not found.
+# Prefs guard: every launch first checks the settings dir (local/ghidra-home/.config/ghidra/
+# */preferences) for a registered user FidDb: a FID.USER.ADDED line with a non-blank value (the
+# only FID key that adds a database; FID.INACTIVE only deactivates). Ghidra's Function ID
+# analyzer would apply that database's names (source ANALYSIS) and a FidDb built from the
+# project silently loses them (round 2 step 2's first run); Ghidra rewrites the preferences
+# on exit, so the check runs on every launch. On a hit it prints
+# "ghidra-headless: REFUSED user FidDb registered in FILE" and exits 3 without starting
+# Ghidra. There is no bypass flag. --check-prefs runs only the check: exit 0 clean, exit 1
+# printing each offending "FILE: LINE" on stderr (CONFIGDIR defaults to the settings dir
+# above). Strict on purpose: any non-blank value refuses, even a path that does not exist.
+# Comment lines (first non-blank character # or !, as java.util.Properties reads them) are
+# skipped.
+#
+# Exit codes: analyzeHeadless's own; 2 usage error or Ghidra install not found; 3 refused by
+# the prefs guard; with --check-prefs: 0 clean, 1 user FidDb registered.
 set -uo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GHIDRA="${TPFIDB_GHIDRA:-$SELF/local/toolchain/ghidra}"
+
+# fid_prefs_check CONFIGDIR: return 1, printing each offending "FILE: LINE", when a preferences
+# file CONFIGDIR/*/preferences has a FID.USER.ADDED line (FidFileManager.USER_ADDED_FILES,
+# ";"-separated paths) whose value is not blank.
+fid_prefs_check() {
+  local f line trimmed val rc=0
+  for f in "$1"/*/preferences; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line || [ -n "$line" ]; do
+      # java.util.Properties: leading whitespace is skipped, then a line is a comment only
+      # when its FIRST character is # or ! (a # later in the line is part of the value)
+      trimmed="${line#"${line%%[![:space:]]*}"}"
+      case "$trimmed" in
+        '#'*|'!'*) continue ;;
+        FID.USER.ADDED*) ;;
+        *) continue ;;
+      esac
+      val="$(printf '%s' "$trimmed" | sed -E 's/^FID\.USER\.ADDED[[:space:]]*[=:]?//; s/[[:space:];]+//g')"
+      [ -z "$val" ] && continue
+      echo "$f: $line"
+      rc=1
+    done < "$f"
+  done
+  return "$rc"
+}
+
+HOME_DIR="$SELF/local/ghidra-home"
+CONFIG_DIR="$HOME_DIR/.config/ghidra"
+
+if [ "${1:-}" = "--check-prefs" ]; then
+  if [ "$#" -gt 2 ]; then
+    echo "ghidra-headless: --check-prefs takes at most one CONFIGDIR" >&2
+    exit 2
+  fi
+  bad="$(fid_prefs_check "${2:-$CONFIG_DIR}")" || {
+    printf '%s\n' "$bad" >&2
+    exit 1
+  }
+  exit 0
+fi
 
 if [ "$#" -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
@@ -28,7 +83,12 @@ if [ ! -x "$GHIDRA/support/analyzeHeadless" ]; then
   exit 2
 fi
 
-HOME_DIR="$SELF/local/ghidra-home"
+if ! bad="$(fid_prefs_check "$CONFIG_DIR")"; then
+  printf '%s\n' "$bad" >&2
+  echo "ghidra-headless: REFUSED user FidDb registered in ${bad%%: *}" >&2
+  exit 3
+fi
+
 export XDG_CONFIG_HOME="$HOME_DIR/.config"
 export XDG_CACHE_HOME="$HOME_DIR/.cache"
 export XDG_DATA_HOME="$HOME_DIR/.local/share"

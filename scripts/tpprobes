@@ -18,8 +18,9 @@
 #       --int-dir local/tp/SLUG [--syspas local/round1/rtl00/SYSTEM.PAS (7.x)]
 #       --out .../NAMES.csv --entries .../ENTRIES.csv --seeds .../SEEDS.csv
 # Probes: OVERLAP PROBE87 PROBE87-87 (PROBE87.PAS with /$E-) PROBEOVR PROBEOBJ PROBETXT
-# PROBEUNI PROBETV PROBE7X; 55 skips PROBETV (5.5 has no Turbo Vision) and prints
-# `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` in its place. local/build/SLUG is emptied
+# PROBEUNI PROBETV PROBETVX PROBE7X (PROBETVX calls Drivers.PrintStr and Memory.SetMemTop, which
+# no 6.0 probe links); 55 skips PROBETV and PROBETVX (5.5 has no Turbo Vision) and prints
+# `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` (and the same for PROBETVX) in their place. local/build/SLUG is emptied
 # first, so it holds exactly these probes (scripts/tpcoverage counts every */ENTRIES.csv
 # there; a renamed probe's leftover dir would otherwise count). Prints one `OK SLUG PROBE`
 # line per probe; stops at the first failure.
@@ -55,9 +56,13 @@ build=$root/local/build/$slug
 rm -rf -- "$build"
 mkdir -p -- "$build"
 
-for p in OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBE7X; do
+for p in OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X; do
   if [ "$slug" = 55 ] && [ "$p" = PROBETV ]; then
     echo "SKIP 55 PROBETV: no Turbo Vision in TP 5.5"
+    continue
+  fi
+  if [ "$slug" = 55 ] && [ "$p" = PROBETVX ]; then
+    echo "SKIP 55 PROBETVX: no Turbo Vision in TP 5.5"
     continue
   fi
   src=$p

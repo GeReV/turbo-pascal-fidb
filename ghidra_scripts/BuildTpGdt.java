@@ -8,7 +8,8 @@
 // reversal and the description text happen there; this script only lays the types down).
 //
 // Args:
-//   BuildTpGdt.java SPEC.json OUT.gdt    build; OUT must not exist (refused, untouched)
+//   BuildTpGdt.java SPEC.json OUT.gdt    build; OUT must not exist (refused, untouched) and
+//                                        be named <stem>.gdt for the spec's slug
 //   BuildTpGdt.java --list FILE.gdt      list a built archive (read-only), one line per type
 //
 // The archive:
@@ -70,6 +71,13 @@ public class BuildTpGdt extends GhidraScript {
 	private static final String LANGUAGE = "x86:LE:16:Real Mode";
 	private static final String COMPILER = "default";
 	private static final int FAR_POINTER = 4;
+	// mirror protos.RELEASE_STEMS (a test compares them): the file name is <stem>.gdt
+	private static final Map<String, String> STEMS = Map.of(
+		"55", "turbo-pascal-5.5-real-mode",
+		"60-1990", "turbo-pascal-6.0-1990-real-mode",
+		"60-1991", "turbo-pascal-6.0-1991-real-mode",
+		"70", "turbo-pascal-7.0-real-mode",
+		"701", "turbo-pascal-7.01-real-mode");
 
 	private DataTypeManager dtm;
 	private final List<String> storageErrors = new ArrayList<>();
@@ -107,6 +115,14 @@ public class BuildTpGdt extends GhidraScript {
 		}
 		JsonObject spec = JsonParser.parseString(Files.readString(specFile.toPath()))
 				.getAsJsonObject();
+		String slug = spec.get("slug").getAsString();
+		if (!STEMS.containsKey(slug)) {
+			throw new IllegalArgumentException("unknown slug " + slug);
+		}
+		if (!out.getName().equals(STEMS.get(slug) + FileDataTypeArchive.SUFFIX)) {
+			throw new IllegalArgumentException(out + " is not named " + STEMS.get(slug) +
+				FileDataTypeArchive.SUFFIX);
+		}
 		CategoryPath cat = new CategoryPath(spec.get("category").getAsString());
 		CategoryPath typesCat = new CategoryPath(cat, "Types");
 		JsonArray functions = spec.getAsJsonArray("functions");
