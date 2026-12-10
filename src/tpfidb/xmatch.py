@@ -54,6 +54,15 @@ extent; aliases at it count) that is named. The size gate is waived, never the r
 match is by code and by callees that the fixed point already matched. Its evidence is each
 aligned call target (`call_targets`: new callee, old callee). Measured: 5.5 114/115, 4-byte
 thunks to 142/143 that are masked twins of both 6.0 114 RCmp and 115 RFloat.
+
+RTL-SOURCE NAMES (round 3, `rtlsrc_named`, `rtlsrc_conflicts`): the reviewed System rows of
+the OLD release's inputs/rtl-names-<slug>.csv (srcnames.reviewed) whose full-link address is an
+old entry's name that entry, exactly like a --names-old row (a row at a non-entry address, an
+internal label, names nothing here); an entry both files name must get one name. A name carried
+from such a row keeps source `carried`. The reviewed System rows of the NEW release's file must
+agree with what is written: a written row on an address a new rtlsrc row names otherwise, or a
+written name a new rtlsrc row places at another address, is an error (one address, one name;
+one name, one routine), since tpnames would join the two files in one program.
 """
 from dataclasses import dataclass, field
 
@@ -70,7 +79,8 @@ R_NO_TWIN = "no old entry with equal bytes, fixups and relocations"
 R_UNDECODED = "undecoded relocation record (hand review)"
 
 __all__ = ["canonical", "match", "name", "describe", "hand_candidates", "masked_twins",
-           "HandCandidate", "RelocDiff", "Unresolvable", "extents"]
+           "rtlsrc_named", "rtlsrc_conflicts", "HandCandidate", "RelocDiff", "Unresolvable",
+           "extents"]
 
 
 class Unresolvable(Exception):
@@ -424,3 +434,57 @@ def hand_candidates(unit_new: SystemUnit, unit_old: SystemUnit,
             out[a] = HandCandidate(a, list(olds), names.pop(), [], [], "undecoded",
                                    undecoded=undecoded)
     return out
+
+
+def _system_rows(rows, unit: SystemUnit, what: str) -> list:
+    """The System rows of reviewed srcnames rows, each checked to be for this unit (unit_len =
+    the TPU's System code size, hex, as tpnames checks it)."""
+    size = sum(b.size for b in unit.blocks)
+    out = []
+    for s in rows:
+        if s.unit != "System":
+            continue
+        if int(s.unit_len, 16) != size:
+            raise ValueError(f"{what}: row System.{s.name}: unit_len {s.unit_len} is not this "
+                             f"TPU's System code size {size:04x}")
+        out.append(s)
+    return out
+
+
+def rtlsrc_named(rows, unit: SystemUnit, full_link: dict[int, str],
+                 named: dict[int, str], what: str = "rtlsrc") -> dict[int, str]:
+    """RTL-SOURCE NAMES (module doc), old side: `named` (old index -> name, from --names-old)
+    plus every index whose full-link address a reviewed System row of `rows` names. `rows` are
+    srcnames.reviewed rows. ValueError when a row is for another unit or names an entry that
+    `named` names otherwise."""
+    by_addr = {s.address: s.name for s in _system_rows(rows, unit, what)}
+    out = dict(named)
+    for k, ad in sorted(full_link.items()):
+        n = by_addr.get(ad)
+        if n is None:
+            continue
+        if k in out and out[k] != n:
+            raise ValueError(f"{what}: row {ad} {n}: old entry {k} is already named "
+                             f"{out[k]!r}")
+        out[k] = n
+    return out
+
+
+def rtlsrc_conflicts(written, rows, unit: SystemUnit, what: str = "rtlsrc") -> list[str]:
+    """RTL-SOURCE NAMES (module doc), new side: one message per written names row (address,
+    name) that a reviewed System row of `rows` contradicts (same address, other name; or same
+    name, other address). [] when they agree. ValueError when a row is for another unit."""
+    src = _system_rows(rows, unit, what)
+    by_addr = {s.address: s.name for s in src}
+    by_name = {s.name: s.address for s in src}
+    bad = []
+    for r in written:
+        n = by_addr.get(r.address)
+        if n is not None and n != r.name:
+            bad.append(f"written row {r.address} {r.name} ({r.source}): {what} names "
+                       f"{r.address} {n}")
+        a = by_name.get(r.name)
+        if a is not None and a != r.address:
+            bad.append(f"written row {r.address} {r.name} ({r.source}): {what} places "
+                       f"{r.name} at {a}")
+    return bad

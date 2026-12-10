@@ -16,6 +16,7 @@
 #       "Turbo Pascal/6.0 (10-23-1990)/real-mode=local/r1/lib/60-1990/OVERLAP/hashes.csv" ...
 #   scripts/fidcollisions --init-blocks --out ... --report ... LIBRARY=CSV ...   # + rule 2
 #   scripts/fidcollisions --init-blocks --unnamed-twins ...                         # + rule 3
+#   scripts/fidcollisions ... --named-twins [--twin-names LIBRARY=NAMES.csv ...] ...  # + rule 4
 #   scripts/fidcollisions --help
 #
 #   Each LIBRARY=CSV is one library program's ExportFidHashes.java output; give every program
@@ -24,7 +25,13 @@
 #   (names compare case-insensitively). --init-blocks also excludes every unit
 #   `@init` block (rule 2 in collisions.py: their skeletons coincide across units).
 #   --unnamed-twins also excludes a name whose hash an unnamed function in a probe of the
-#   same library has (rule 3). The report's `rules` column lists the rules that hit a row.
+#   same library has (rule 3). --named-twins also excludes every name of a group of
+#   differently named functions sharing one hash in one library (rule 4); with
+#   --twin-names (repeatable, a probe's NAMES.csv per library) only groups whose names
+#   all came from reviewed RTL-source rows (source `rtlsrc`) in that library's probes. A
+#   name that is rtlsrc in one probe and from another source in another probe of the same
+#   library is an error (exit 2).
+#   The report's `rules` column lists the rules that hit a row.
 # Stdout: one line per exclusion (with its rules), then
 #   `COLLISIONS <n> excluded (<version> <k>, ...)`.
 #
@@ -52,17 +59,33 @@ def main() -> int:
     ap.add_argument("--report", required=True, type=Path)
     ap.add_argument("--init-blocks", action="store_true")
     ap.add_argument("--unnamed-twins", action="store_true")
+    ap.add_argument("--named-twins", action="store_true")
+    ap.add_argument("--twin-names", action="append", default=[], metavar="LIBRARY=NAMES.csv")
     ap.add_argument("hashes", nargs="+", metavar="LIBRARY=CSV")
     a = ap.parse_args()
-    pairs = []
-    for x in a.hashes:
+    def pair(x):
         lib, sep, path = x.rpartition("=")
         if not sep or lib.count("/") != 2 or not path:
             ap.error(f"expected family/version/variant=CSV, got {x!r}")
-        pairs.append((lib, Path(path)))
+        return lib, Path(path)
+    pairs = [pair(x) for x in a.hashes]
+    tpairs = [pair(x) for x in a.twin_names]
+    if tpairs and not a.named_twins:
+        ap.error("--twin-names needs --named-twins")
     try:
+        twin_names = None
+        if tpairs:
+            per_lib: dict[str, list[Path]] = {}
+            for lib, path in tpairs:
+                per_lib.setdefault(lib, []).append(path)
+            twin_names = {}
+            for lib, paths in per_lib.items():
+                try:
+                    twin_names[lib] = collisions.source_names(paths, "rtlsrc")
+                except ValueError as e:
+                    raise ValueError(f"{lib}: {e}") from None
         excl = collisions.exclusions(collisions.library_dirs(pairs), a.init_blocks,
-                                     a.unnamed_twins)
+                                     a.unnamed_twins, a.named_twins, twin_names)
         collisions.write_exclude(excl, a.out)
         collisions.write_report(excl, a.report)
     except (OSError, ValueError) as e:

@@ -309,14 +309,152 @@ class SeedRow:
     noreturn: int  # 1 = flag the function no-return before analysis
 
 
-def seed_rows(entries: list[EntryRow], rows: list[NameRow]) -> list[SeedRow]:
-    """One seed per distinct placed entry address, sorted by address.
+def seed_rows(entries: list[EntryRow], rows: list[NameRow],
+              extra: list[str] = ()) -> list[SeedRow]:
+    """One seed per distinct placed entry address, plus each `extra` address (the applied
+    `rtlsrc` rows), sorted by address.
 
     noreturn is 1 when a System row of the names CSV at that address is in NORETURN_NAMES
     (rows of other units never flag: a program may spell a routine `Halt` too).
     """
     flag: dict[str, int] = {e.address: 0 for e in entries}
+    for a in extra:
+        flag.setdefault(a, 0)
     for r in rows:
         if r.unit == SYSTEM and r.address in flag and r.name in NORETURN_NAMES:
             flag[r.address] = 1
     return [SeedRow(a, flag[a]) for a in sorted(flag)]
+
+
+# --- reviewed RTL-source rows (round 3, `--rtlsrc`) -----------------------------------------
+
+RTLSRC = "rtlsrc"
+
+
+NO_START = "no function start (no call target)"
+_NEAR_DIRECT = re.compile(r"^0X([0-9A-F]+)$")
+
+
+def near_call_targets(code: bytes, starts) -> set[int]:
+    """Offsets in `code` (one code segment, offset 0 = segment start) that a direct near CALL
+    inside `code` targets. The segment is decoded with rtlalign.disasm (the host ndisasm, as
+    the aligner uses it) one span at a time, from offset 0 and from each known start in
+    `starts` to the next, so data between routines desynchronises at most one span. Only
+    `CALL 0x<target>` counts (not far, indirect or jump targets): the starts Ghidra's own
+    analysis makes on a target with no seeds."""
+    from .rtlalign import disasm
+    cuts = sorted({0, *(s for s in starts if 0 <= s < len(code))})
+    out: set[int] = set()
+    for a, b in zip(cuts, cuts[1:] + [len(code)]):
+        for d in disasm(code[a:b], a):
+            if d.mnemonic != "CALL":
+                continue
+            m = _NEAR_DIRECT.match(d.operands.strip().upper())
+            if m is not None and int(m[1], 16) < len(code):
+                out.add(int(m[1], 16))
+    return out
+
+
+def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: str,
+                crt: tuple[str, int] | None, crt_unit: str, taken: list[NameRow],
+                skipped: list[str], entry_addrs: set[str] = frozenset(),
+                call_targets=None, seeded: list[NameRow] | None = None) -> list[NameRow]:
+    """Names CSV rows for the REVIEWED rows of an inputs/rtl-names-<slug>.csv
+    (`srcnames.reviewed`; pending rows name nothing), source `rtlsrc`.
+
+    System: the full-link address lies in TPU block b (tiers.full_link_addresses' layout);
+    its EXE address is the block's placed offset + (full-link - block's full-link start). A
+    row whose block this EXE does not link is skipped. The row's unit_len must equal the
+    TPU's total code size (else ValueError: the CSV is another version's).
+    Crt: `crt` = (Ghidra segment, length) of the EXE's Crt CODE segment, or None; the rows
+    apply at segment:offset only when the length equals their unit_len, else every Crt row
+    is skipped. `crt_unit` is the unit spelling of the EXE's Crt rows.
+    A row on an address `taken` already names: the same name is dropped (skipped, as a
+    duplicate); another name raises ValueError, and so does a name the unit already has at
+    another address (one name, one routine).
+    FUNCTION-START RULE (coordinator ruling after Task 6's first build: a target gets no
+    seeds, so the library must bound functions as Ghidra's analysis does there): a row is
+    applied only where a function starts anyway. At a placed entry address (`entry_addrs`,
+    already seeded) it is named without a new seed; at a near CALL target it is named and
+    appended to `seeded`; anywhere else it is skipped with reason NO_START. `call_targets`
+    is called once with the candidate addresses (Ghidra `seg:off`) and returns the set of
+    call-target addresses; None means no call targets.
+    Skipped rows are appended to `skipped` as `<unit>.<name> (<reason>)`, in row order.
+    """
+    starts, pos = [], 0
+    for b in unit.blocks:
+        starts.append(pos)
+        pos += b.size
+    at = dict(placement)
+    by_addr = {r.address: r for r in taken}
+    by_name = {(r.unit.upper(), r.name): r for r in taken}
+    cand: list[tuple] = []
+    for s in rows:
+        off = int(s.address.split(":")[1], 16)
+        if s.unit == SYSTEM:
+            if int(s.unit_len, 16) != pos:
+                raise ValueError(f"rtlsrc row System.{s.name}: unit_len {s.unit_len} is not "
+                                 f"this TPU's System code size {pos:04x}")
+            blk = next((b.index for b in unit.blocks
+                        if b.size and starts[b.index] <= off < starts[b.index] + b.size), None)
+            if blk is None:
+                raise ValueError(f"rtlsrc row System.{s.name}: {s.address} is in no block")
+            if blk not in at:
+                cand.append((s, None, None, f"block {blk} not linked"))
+                continue
+            cand.append((s, f"{seg_ghidra}:{at[blk] + off - starts[blk]:04x}", SYSTEM, None))
+        else:
+            if crt is None:
+                cand.append((s, None, None, "no Crt segment"))
+                continue
+            if crt[1] != int(s.unit_len, 16):
+                cand.append((s, None, None, f"Crt segment is {crt[1]:04x} bytes, the rows "
+                                            f"are for {int(s.unit_len, 16):04x}"))
+                continue
+            cand.append((s, f"{crt[0]}:{off:04x}", crt_unit, None))
+    targets = (call_targets([c[1] for c in cand if c[1] is not None])
+               if call_targets is not None else set())
+    out: list[NameRow] = []
+    for s, addr, name_unit, why in cand:
+        if addr is None:
+            skipped.append(f"{s.unit}.{s.name} ({why})")
+            continue
+        old = by_addr.get(addr)
+        if old is not None:
+            if old.name != s.name:
+                raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, which the "
+                                 f"{old.source} row names {old.unit}.{old.name}")
+            skipped.append(f"{s.unit}.{s.name} (duplicate of the {old.source} row at {addr})")
+            continue
+        twin = by_name.get((name_unit.upper(), s.name))
+        if twin is not None:
+            raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, but the "
+                             f"{twin.source} row at {twin.address} already names it")
+        if addr not in entry_addrs and addr not in targets:
+            skipped.append(f"{s.unit}.{s.name} ({NO_START})")
+            continue
+        row = NameRow(addr, s.name, name_unit, RTLSRC)
+        by_addr[addr] = row
+        by_name[(name_unit.upper(), s.name)] = row
+        out.append(row)
+        if addr not in entry_addrs and seeded is not None:
+            seeded.append(row)
+    return out
+
+
+def containing_name(row: NameRow, names: list[NameRow], entries: list[EntryRow]) -> str:
+    """The routine an rtlsrc row lies in: the nearest named row or placed entry at or before
+    it in its segment (`entry <k>` for an unnamed entry), for the seeds report."""
+    seg, off = row.address.split(":")
+    off_i = int(off, 16)
+    best: tuple[int, str] | None = None
+    cands = [(r.address, r.name) for r in names if r.unit == row.unit and r.source != RTLSRC]
+    named_at = {r.address: r.name for r in names if r.source != RTLSRC}
+    if row.unit == SYSTEM:
+        cands += [(e.address, named_at.get(e.address, f"entry {e.index}")) for e in entries]
+    for a, n in cands:
+        s, o = a.split(":")
+        o_i = int(o, 16)
+        if s == seg and o_i <= off_i and (best is None or o_i > best[0]):
+            best = (o_i, n)
+    return best[1] if best is not None else "nothing"

@@ -199,3 +199,97 @@ def test_fidcollisions_cli_unnamed_twins(tmp_path):
     assert out.read_text() == f"{V7}\tSystem.InOutProc\ta5\n"
     assert " rule 3 " in r.stdout.splitlines()[0]
     assert rep.read_text().splitlines()[1].endswith(",3")
+
+
+# Rule 4: differently named twins in one library
+
+
+def _stubs():
+    return {V7: [_r("System.RealAddP", "9a", addr="1000:0000"),
+                 _r("System.RealSubP", "9a", addr="1000:000a"),
+                 _r("System.RealMulP", "9a", addr="1000:0014"),
+                 _r("System.RealDivP", "9a", addr="1000:001e"),
+                 _r("System.Other", "77", addr="1000:0028")]}
+
+
+def test_named_twins_with_different_names_are_all_excluded():
+    """The four RealxxxP stubs share one hash; FID matched RealSubP as RealDivP."""
+    libs = _stubs()
+    assert exclusions(libs, unnamed_twins=True) == []     # rules 1-3 do not see it
+    got = exclusions(libs, named_twins=True)
+    assert [(e.name, e.full_hash, e.rules) for e in got] == [
+        ("System.RealAddP", "9a", (4,)), ("System.RealDivP", "9a", (4,)),
+        ("System.RealMulP", "9a", (4,)), ("System.RealSubP", "9a", (4,))]
+    assert got[3].others == (
+        "(differently named twin in the same library: System.RealAddP, System.RealDivP, "
+        "System.RealMulP)",)
+
+
+def test_same_name_twin_stays():
+    """One name on two copies of one hash (two probes, or case only) is not a twin group."""
+    libs = {V7: [_r("System.RealAddP", "9a", prog="P1"), _r("SYSTEM.REALADDP", "9a", prog="P2"),
+                 _r("System.RealAddP", "9a", prog="P3", addr="1000:0040")]}
+    assert exclusions(libs, named_twins=True) == []
+
+
+def test_named_twins_restricted_to_groups_with_a_listed_name():
+    """With twin_names, a group goes only if every one of its names is listed for that
+    library: Graph's GetMaxX/GetMaxY siblings (FID separates them, round 2 scored them
+    correct) stay, and so does a mixed group (InOutProc, rtl, with the rtlsrc FlushProc)."""
+    libs = _stubs()
+    libs[V7] += [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa", addr="1000:0050"),
+                 _r("System.InOutProc", "a5"), _r("System.FlushProc", "a5", addr="1000:0060")]
+    libs[V71] = [_r("System.RealAddP", "9a"), _r("System.RealSubP", "9a", addr="1000:000a")]
+    names = {V7: {"SYSTEM.REALADDP", "SYSTEM.REALSUBP", "SYSTEM.REALMULP", "SYSTEM.REALDIVP",
+                  "SYSTEM.FLUSHPROC"}}
+    got = exclusions(libs, named_twins=True, twin_names=names)
+    assert sorted((e.library, e.name) for e in got) == [
+        (V7, "System.RealAddP"), (V7, "System.RealDivP"), (V7, "System.RealMulP"),
+        (V7, "System.RealSubP")]
+    assert len(exclusions(libs, named_twins=True)) == 10   # unrestricted: Graph and 7.01 too
+
+
+def test_fidcollisions_cli_named_twins(tmp_path):
+    a = tmp_path / "a.csv"
+    a.write_text("address,name,source,code_units,full_hash\n"
+                 "1000:0000,System.RealAddP,IMPORTED,7,9a\n1000:000a,System.RealSubP,IMPORTED,7,9a\n"
+                 "1000:0020,Graph.GetMaxX,IMPORTED,7,aa\n1000:0030,Graph.GetMaxY,IMPORTED,7,aa\n")
+    n = tmp_path / "NAMES.csv"
+    n.write_text("address,name,unit,source\n1000:0000,RealAddP,System,rtlsrc\n"
+                 "1000:000a,RealSubP,System,rtlsrc\n"
+                 "1000:0020,GetMaxX,Graph,tpmap\n")
+    out, rep = tmp_path / "x.tsv", tmp_path / "x.csv"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "fidcollisions"
+    r = subprocess.run([str(script), "--named-twins", "--twin-names", f"{V7}={n}", "--out",
+                        str(out), "--report", str(rep), f"{V7}={a}"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == (f"{V7}\tSystem.RealAddP\t9a\n{V7}\tSystem.RealSubP\t9a\n")
+    assert all(" rule 4 " in x for x in r.stdout.splitlines()[:2])
+    r = subprocess.run([str(script), "--twin-names", f"{V7}={n}", "--out", str(out), "--report",
+                        str(rep), f"{V7}={a}"], capture_output=True, text=True)
+    assert r.returncode == 2
+
+
+def test_rtlsrc_in_one_probe_other_source_in_another_is_an_error(tmp_path):
+    """A name rtlsrc-sourced in one probe and from another source in another probe of the
+    same library makes rule 4's restriction depend on the probe read: refused."""
+    from tpfidb.collisions import source_names
+    p1, p2, p3 = tmp_path / "1.csv", tmp_path / "2.csv", tmp_path / "3.csv"
+    p1.write_text("address,name,unit,source\n1000:0000,RealAddP,System,rtlsrc\n")
+    p2.write_text("address,name,unit,source\n1000:0000,RealAddP,System,tpmap\n")
+    p3.write_text("address,name,unit,source\n1000:0000,REALADDP,System,rtlsrc\n"
+                  "1000:0010,GetMaxX,Graph,tpmap\n1000:0020,GetMaxX,Graph,syspas\n")
+    assert source_names([p1, p3], "rtlsrc") == {"SYSTEM.REALADDP"}   # case-insensitive; mixed non-rtlsrc is fine
+    with pytest.raises(ValueError, match=r"SYSTEM.REALADDP \(rtlsrc/tpmap\)"):
+        source_names([p1, p2], "rtlsrc")
+    a = tmp_path / "a.csv"
+    a.write_text("address,name,source,code_units,full_hash\n1000:0000,System.RealAddP,IMPORTED,7,9a\n")
+    script = Path(__file__).resolve().parent.parent / "scripts" / "fidcollisions"
+    r = subprocess.run([str(script), "--named-twins", "--twin-names", f"{V7}={p1}", "--twin-names",
+                        f"{V7}={p2}", "--out", str(tmp_path / "x.tsv"), "--report",
+                        str(tmp_path / "x.csv"), f"{V7}={a}"], capture_output=True, text=True)
+    assert r.returncode == 2 and "SYSTEM.REALADDP" in r.stderr
+    r = subprocess.run([str(script), "--named-twins", "--twin-names", f"{V7}={p1}", "--twin-names",
+                        f"{V71}={p2}", "--out", str(tmp_path / "x.tsv"), "--report",
+                        str(tmp_path / "x.csv"), f"{V7}={a}"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr   # other library: not a conflict

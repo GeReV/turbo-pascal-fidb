@@ -30,12 +30,19 @@
 #              7.x with reviewed rows in inputs/hand-names-7x.csv (reviewer controller+review):
 #              tpnames rerun with --syspas --rtl-names, so entries past the externals are
 #              named (source rtl); without reviewed rows the probe build's files are copied.
+#              Round 3: every slug also gets --rtlsrc inputs/rtl-names-SLUG.csv (RTLSRC: the
+#              reviewed RTL-source rows, source rtlsrc; named and seeded only at a function
+#              start, see scripts/tpnames), so tpnames is now rerun for every slug and probe;
+#              step 3 passes the same flags. The branch that copies the probe build's
+#              NAMES.csv and SEEDS.csv is therefore dead while RTLSRC is set; it is kept so
+#              round 2 can be reproduced with RTLSRC unset.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
 #              names (VERSION: "5.5", "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
 #              scripts/tpcompile and named with scripts/tpnames (7.x --syspas --rtl-names,
-#              5.5 and 6.0 --tiers with its own release's CSV):
+#              5.5 and 6.0 --tiers with its own release's CSV; every version --rtlsrc, so the
+#              reviewed RTL-source names are held-out truth too):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
 #              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
 #              `Error N:` line). Delete a SKIP to retry that program.
@@ -50,7 +57,9 @@
 #              when its full hash occurs in another version's probe under another name or none;
 #              --init-blocks: every unit @init block stays out too; --unnamed-twins: a name
 #              stays out when a probe of its own version has its full hash on an unnamed
-#              function).
+#              function; --named-twins with --twin-names WORK/lib/SLUG/PROBE/NAMES.csv: a
+#              group of differently named functions sharing one hash in one version stays
+#              out whole when all of its names came from reviewed RTL-source rows).
 #   5 build    scripts/fidbuild --root / --exclude WORK/exclude.tsv -> --db. Skipped with
 #              --rescore (the db must exist).
 #   6 match    scripts/fidmatch per held-out program (no seeds, no names; MzLastPage only) ->
@@ -69,8 +78,9 @@
 # WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
 # by step 6, differs or is missing). Any run exits 3 when the naming inputs differ from those
 # WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of the 5.5 names
-# and its hand rows, both 6.0 tier CSVs, the 1991 hand rows, SYSTEM.PAS and every probe
-# build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib without it
+# and its hand rows, both 6.0 tier CSVs, the 1991 hand rows, SYSTEM.PAS, the five
+# inputs/rtl-names-SLUG.csv and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib
+# without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
 # --work, --project and --db.
 # Headless-prefs guard: every Ghidra step (fidimport, ExportFidHashes, fidbuild, fidmatch) runs
@@ -147,6 +157,9 @@ HAND601991="$root/inputs/hand-names-60-1991.csv"
 HAND55="$root/inputs/hand-names-55.csv"
 SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
 HAND7X="$root/inputs/hand-names-7x.csv"
+# the reviewed RTL-source names of each version (round 3; tpnames --rtlsrc, every slug)
+declare -A RTLSRC=()
+for s in "${SLUGS[@]}"; do RTLSRC[$s]="$root/inputs/rtl-names-$s.csv"; done
 for s in "${SLUGS[@]}"; do
   [ -f "$root/local/tp/$s/TURBO.TPL" ] || die "no TP install at local/tp/$s"
   for p in $(probes_of "$s"); do
@@ -160,6 +173,9 @@ done
 [ -f "$HAND55" ] || die "no 5.5 hand names at $HAND55"
 [ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
 [ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
+for s in "${SLUGS[@]}"; do
+  [ -f "${RTLSRC[$s]}" ] || die "no reviewed RTL-source names at ${RTLSRC[$s]}"
+done
 
 # reviewed [SLUG]: "version,index,name" of the reviewed 7.x rows (rtlnames.reviewed, the one
 # filter), all versions or one; exits 2 on a malformed file.
@@ -175,13 +191,17 @@ for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
 # inputs_fp: everything WORK/lib and the held-out truth are derived from: the reviewed 7.x
 # rows, then sha256 of the 5.5 names and its hand rows (the reviewed source of the 5.5 hand
 # rows), both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of the 1991 tier
-# rows), SYSPAS and each probe build's EXE, NAMES.csv and SEEDS.csv
+# rows), SYSPAS, the five RTL-source name files and each probe build's EXE, NAMES.csv and
+# SEEDS.csv
 # (paths relative to the repo, so the fingerprint does not depend on where it is checked out).
 inputs_fp() {
   reviewed || return 1
   local files=("reports/names-55.csv" "inputs/hand-names-55.csv"
                "reports/names-60-1990.csv" "reports/names-60-1991.csv"
                "inputs/hand-names-60-1991.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
+  for s in "${SLUGS[@]}"; do
+    files+=("inputs/rtl-names-$s.csv")
+  done
   for s in "${SLUGS[@]}"; do
     for p in $(probes_of "$s"); do
       for f in "$root/local/build/$s/$p"/*.EXE "$root/local/build/$s/$p/NAMES.csv" \
@@ -198,7 +218,8 @@ if [ -d "$work/lib" ]; then
   fp_was=""
   [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
   if [ "$fp_now" != "$fp_was" ]; then
-    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 5.5 or 1991 hand rows, SYSTEM.PAS or a probe" \
+    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 5.5 or 1991 hand rows, SYSTEM.PAS," \
+      "RTL-source names or a probe" \
       "build's EXE/NAMES/SEEDS) differ from those $work/lib was built with; refusing" \
       "(use a new --work, --project and --db)" >&2
     diff <(echo "$fp_was") <(echo "$fp_now") | grep '^[<>]' | head -5 >&2
@@ -206,13 +227,17 @@ if [ -d "$work/lib" ]; then
   fi
 fi
 
-# system_args SLUG: the tpnames flags that name System for that version
+# system_args SLUG: the tpnames flags that name System for that version, then (round 3) its
+# reviewed RTL-source names (System internals and Crt)
 system_args() {
   if [ -n "${TIERCSV[$1]:-}" ]; then
     echo "--tiers"; echo "${TIERCSV[$1]}"
   else
     echo "--syspas"; echo "$SYSPAS"; echo "--rtl-names"; echo "$HAND7X"
     echo "--rtl-version"; echo "$1"
+  fi
+  if [ -n "${RTLSRC[$1]:-}" ]; then
+    echo "--rtlsrc"; echo "${RTLSRC[$1]}"
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
@@ -314,7 +339,7 @@ for s in "${SLUGS[@]}"; do
     [ "${#exe[@]}" -eq 1 ] && [ -f "${exe[0]}" ] && [ "${#map[@]}" -eq 1 ] || fail "$b: expected one EXE and one MAP"
     rm -rf "$d"; mkdir -p "$d"
     cp -f "${exe[0]}" "$d/$p.EXE" || fail "copy ${exe[0]}"
-    if [ -n "${TIERCSV[$s]:-}" ] || [ -n "$(reviewed "$s")" ]; then
+    if [ -n "${TIERCSV[$s]:-}" ] || [ -n "${RTLSRC[$s]:-}" ] || [ -n "$(reviewed "$s")" ]; then
       "$root/scripts/tpnames" --exe "${exe[0]}" --map "${map[0]}" --tpl "$tp/TURBO.TPL" \
         --int-dir "$tp" "${sysargs[@]}" --out "$d/NAMES.csv" --entries "$d/ENTRIES.csv" \
         --seeds "$d/SEEDS.csv" > "$d/tpnames.txt" || fail "tpnames $s $p"
@@ -395,12 +420,13 @@ say "units: $units"
 # --- 4b hashes ---------------------------------------------------------------------------------
 log_fid_prefs hashes
 projdir="$(dirname "$project")" projname="$(basename "$project")"
-hashargs=()
+hashargs=() twinargs=()
 mkdir -p "$work/hashes"
 for s in "${SLUGS[@]}"; do
   for p in $(probes_of "$s"); do
     out="$work/hashes/$s-$p.csv"
     hashargs+=("$(library "$s")=$out")
+    twinargs+=(--twin-names "$(library "$s")=$work/lib/$s/$p/NAMES.csv")
     [ -s "$out" ] && continue
     say "hashes $s $p"
     guard_ghidra
@@ -420,7 +446,7 @@ if ! bad="$(analysis_rows "$work/hashes")"; then
   exit 1
 fi
 say "hashes: no ANALYSIS-named function in $(ls "$work/hashes"/*.csv | wc -l) exports"
-"$root/scripts/fidcollisions" --init-blocks --unnamed-twins --out "$work/exclude.tsv" --report "$work/collisions.csv" \
+"$root/scripts/fidcollisions" --init-blocks --unnamed-twins --named-twins "${twinargs[@]}" --out "$work/exclude.tsv" --report "$work/collisions.csv" \
   "${hashargs[@]}" > "$work/collisions.txt" || fail "fidcollisions"
 say "$(tail -1 "$work/collisions.txt")"
 

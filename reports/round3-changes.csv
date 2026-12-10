@@ -1,0 +1,239 @@
+version,program,address,truth_name,size,small,old_outcome,new_outcome,old_matched,new_matched,cause
+55,BREAKOUT,1228:01c2,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CIRCULAR,101c:01c2,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CRTDEMO,1037:01c2,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,EMS,10d8:01c2,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,OVRDEMO,1010:01c2,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CRTDEMO,1037:01f5,Crt.DelLine,32,0,missed,correct,,Crt.DelLine,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CIRCULAR,101c:0215,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CRTDEMO,1037:0215,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CRTDEMO,1037:030c,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,CRTDEMO,1037:016d,Crt.TextMode,21,0,missed,correct,,Crt.TextMode,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,ARTY,14a7:111d,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,DIRDEMO,10b5:0fff,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,LISTER,106b:0aa5,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+55,BGIDEMO,17af:0a74,System.RealCmp,23,0,missed,correct,,System.RealCmp,its callers RSin and RArcTan are back in the database
+60-1990,BREAKOUT,1220:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CIRCULAR,101d:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CRTDEMO,1037:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,OVRDEMO,1011:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CRTDEMO,1037:01f3,Crt.DelLine,32,0,missed,correct,,Crt.DelLine,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CIRCULAR,101d:0213,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CRTDEMO,1037:0213,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CRTDEMO,1037:030d,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,CRTDEMO,1037:016b,Crt.TextMode,21,0,missed,correct,,Crt.TextMode,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,FILEVIEW,1ef8:0eed,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,GENRDEMO,22af:1059,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVBGI,20b7:1305,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVDEMO,282b:1adf,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVEDIT,23d8:17f6,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVFORMS,25a5:1141,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVRDEMO,14dc:1adf,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,FILEVIEW,1ef8:0f02,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,GENRDEMO,22af:106e,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVBGI,20b7:131a,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVDEMO,282b:1af4,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVEDIT,23d8:180b,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVFORMS,25a5:1156,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVRDEMO,14dc:1af4,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,ARTY,14ab:10c4,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,DIRDEMO,10b6:0fa7,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,LISTER,106b:0ae9,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVDEMO,282b:1a14,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVGUID19,109e:0e27,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVHC,1367:1208,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVRDEMO,14dc:1a14,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,TVTXTDMO,1a56:12be,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1990,BGIDEMO,17a8:1032,System.RSin,97,0,missed,correct,,System.RSin,RSin no longer excluded (open gap closed)
+60-1990,BGIDEMO,17a8:0e22,System.RealCmp,23,0,missed,correct,,System.RealCmp,its callers RSin and RArcTan are back in the database
+60-1991,BREAKOUT,1220:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CIRCULAR,101d:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CRTDEMO,1037:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,OVRDEMO,1011:01c0,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CRTDEMO,1037:01f3,Crt.DelLine,32,0,missed,correct,,Crt.DelLine,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CIRCULAR,101d:0213,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CRTDEMO,1037:0213,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CRTDEMO,1037:030f,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,CRTDEMO,1037:016b,Crt.TextMode,21,0,missed,correct,,Crt.TextMode,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,FILEVIEW,1f07:0eef,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,GENRDEMO,22c6:105b,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVBGI,20c6:1307,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVDEMO,2842:1ae1,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVEDIT,23ef:17f8,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVFORMS,25bd:1143,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVRDEMO,14de:1ae1,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,FILEVIEW,1f07:0f04,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,GENRDEMO,22c6:1070,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVBGI,20c6:131c,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVDEMO,2842:1af6,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVEDIT,23ef:180d,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVFORMS,25bd:1158,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVRDEMO,14de:1af6,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,ARTY,14ab:10c6,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,DIRDEMO,10b6:0fa7,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,LISTER,106b:0aeb,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVDEMO,2842:1a16,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVGUID19,109e:0e29,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVHC,1369:120a,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVRDEMO,14de:1a16,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,TVTXTDMO,1a63:12c0,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+60-1991,BGIDEMO,17a8:1034,System.RSin,97,0,missed,correct,,System.RSin,RSin no longer excluded (open gap closed)
+60-1991,BGIDEMO,17a8:0e24,System.RealCmp,23,0,missed,correct,,System.RealCmp,its callers RSin and RArcTan are back in the database
+70,BREAKOUT,120e:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1037:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,OVRDEMO,1012:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1037:01ff,Crt.DelLine,32,0,missed,correct,,Crt.DelLine,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BGIDEMO,1786:02a8,Crt.Delay,30,0,missed,correct,,Crt.Delay,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BREAKOUT,120e:02a8,Crt.Delay,30,0,missed,correct,,Crt.Delay,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1037:021f,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,ARTY,146d:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BGIDEMO,1786:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BREAKOUT,120e:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1037:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,OVRDEMO,1012:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,QSORT,1025:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVDEMO,1a7a:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVRDEMO,11af:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1037:0177,Crt.TextMode,21,0,missed,correct,,Crt.TextMode,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,EDITPAL,2166:0832,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,GENRDEMO,2484:0ac5,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,MAKERES,22a0:0ac5,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVDEMO,2d0e:0aed,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVEDIT,23dc:0a65,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVFM,2d5e:0dca,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVRDEMO,156d:0d80,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,EDITPAL,2166:0847,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,GENRDEMO,2484:0ada,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,MAKERES,22a0:0ada,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVDEMO,2d0e:0b02,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVEDIT,23dc:0a7a,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVFM,2d5e:0ddf,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVRDEMO,156d:0d95,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,ARTY,14cf:0b0d,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,DIRDEMO,10b6:0bd3,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,LISTER,1067:07c6,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,PRNFLTR,1076:083d,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVDEMO,2d0e:0a22,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVHC,13b0:0c25,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVRDEMO,156d:0cb5,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,ARTY,14cf:087c,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,BGIDEMO,17e8:087c,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,BREAKOUT,1270:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,CRTDEMO,1099:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,DIRDEMO,10b6:0821,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,EXECDEMO,1026:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,FIB8087,100f:3709,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,GENRDEMO,2484:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,GREP2MSG,102b:05be,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,LISTER,1067:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,MAKERES,22a0:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,OVRDEMO,10ca:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,PRNFLTR,1076:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,PROCVAR,1010:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,QSORT,1087:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,SHOWEVNT,1cb4:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,TEST286,100a:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,TVFM,2d5e:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,TVHC,13b0:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,TVRDEMO,156d:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+70,BGIDEMO,17e8:1349,System.RSin,97,0,missed,correct,,System.RSin,RSin no longer excluded (open gap closed)
+70,BGIDEMO,17e8:112a,System.RealCmp,23,0,missed,correct,,System.RealCmp,its callers RSin and RArcTan are back in the database
+70,ARTY,14cf:0861,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BGIDEMO,17e8:0861,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,BREAKOUT,1270:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,CRTDEMO,1099:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,DIRDEMO,10b6:0806,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,EXECDEMO,1026:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,FIB8087,100f:36ee,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,GENRDEMO,2484:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,GREP2MSG,102b:05a3,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,LISTER,1067:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,MAKERES,22a0:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,OVRDEMO,10ca:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,PRNFLTR,1076:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,PROCVAR,1010:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,QSORT,1087:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,SHOWEVNT,1cb4:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TEST286,100a:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVFM,2d5e:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVHC,13b0:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+70,TVRDEMO,156d:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BREAKOUT,120e:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1037:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,OVRDEMO,1012:01cc,Crt.ClrScr,26,0,missed,correct,,Crt.ClrScr,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1037:01ff,Crt.DelLine,32,0,missed,correct,,Crt.DelLine,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BGIDEMO,1786:02a8,Crt.Delay,30,0,missed,correct,,Crt.Delay,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BREAKOUT,120e:02a8,Crt.Delay,30,0,missed,correct,,Crt.Delay,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1037:021f,Crt.GotoXY,44,0,missed,correct,,Crt.GotoXY,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,ARTY,146d:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BGIDEMO,1786:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BREAKOUT,120e:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1037:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,OVRDEMO,1012:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,QSORT,1025:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVDEMO,1a7a:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVRDEMO,11b2:031a,Crt.ReadKey,34,0,missed,correct,,Crt.ReadKey,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1037:0177,Crt.TextMode,21,0,missed,correct,,Crt.TextMode,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,EDITPAL,216f:0832,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,GENRDEMO,248c:0ac5,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,MAKERES,22a8:0ac5,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVDEMO,2d16:0aed,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVEDIT,23e4:0a65,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVFM,2d68:0dca,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVRDEMO,1570:0d80,System.DirCreate,21,0,missed,correct,,System.DirCreate,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,EDITPAL,216f:0847,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,GENRDEMO,248c:0ada,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,MAKERES,22a8:0ada,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVDEMO,2d16:0b02,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVEDIT,23e4:0a7a,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVFM,2d68:0ddf,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVRDEMO,1570:0d95,System.DirRemove,21,0,missed,correct,,System.DirRemove,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,ARTY,14cf:0b0d,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,DIRDEMO,10b6:0bd3,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,LISTER,1067:07c6,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,PRNFLTR,1076:083d,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVDEMO,2d16:0a22,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVHC,13b0:0c25,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVRDEMO,1570:0cb5,System.GetParCnt,7,1,missed,correct,,System.GetParCnt,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,ARTY,14cf:087c,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,BGIDEMO,17e8:087c,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,BREAKOUT,1270:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,CRTDEMO,1099:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,DIRDEMO,10b6:0821,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,EXECDEMO,1026:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,FIB8087,100f:3716,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,GENRDEMO,248c:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,GREP2MSG,102b:05be,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,LISTER,1067:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,MAKERES,22a8:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,OVRDEMO,10ca:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,PRNFLTR,1076:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,PROCVAR,1010:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,QSORT,1087:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,SHOWEVNT,1cb4:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,TEST286,100a:0619,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,TVFM,2d68:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,TVHC,13b0:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,TVRDEMO,1570:0920,System.InOutProc,14,1,missed,correct,,System.InOutProc,InOutProc no longer excluded (rule 3: its hash twin FlushProc is now named)
+701,BGIDEMO,17e8:135d,System.RSin,97,0,missed,correct,,System.RSin,RSin no longer excluded (open gap closed)
+701,BGIDEMO,17e8:113e,System.RealCmp,23,0,missed,correct,,System.RealCmp,its callers RSin and RArcTan are back in the database
+701,ARTY,14cf:0861,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BGIDEMO,17e8:0861,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,BREAKOUT,1270:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,CRTDEMO,1099:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,DIRDEMO,10b6:0806,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,EXECDEMO,1026:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,FIB8087,100f:36fb,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,GENRDEMO,248c:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,GREP2MSG,102b:05a3,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,LISTER,1067:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,MAKERES,22a8:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,OVRDEMO,10ca:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,PRNFLTR,1076:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,PROCVAR,1010:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,QSORT,1087:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,SHOWEVNT,1cb4:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TEST286,100a:05fe,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVFM,2d68:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVHC,13b0:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"
+701,TVRDEMO,1570:0905,System.WriteEnd,27,0,missed,correct,,System.WriteEnd,"gain: relations to newly named rtlsrc routines (inferred, not measured)"

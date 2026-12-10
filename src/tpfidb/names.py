@@ -10,11 +10,12 @@ from pathlib import Path
 
 HEADER = ["address", "name", "unit", "source"]
 # Every producer's `source` value: tptiers' tiers, tpcarry's `carried` (a 6.0 1990 name on
-# byte-identical 1991 code), tpmap, syspas (7.x externals), rtl (reviewed 7.x RTL rows), and
-# owmap (the Open Watcom test fixture's map parser).
+# byte-identical 1991 code), tpmap, syspas (7.x externals), rtl (reviewed 7.x RTL rows),
+# rtlsrc (reviewed rows of inputs/rtl-names-<slug>.csv: RTL source labels placed by
+# tpalign, any version, round 3), and owmap (the Open Watcom test fixture's map parser).
 # read_names rejects anything else, so a typo cannot slip through.
 SOURCES = frozenset({"exact", "same-code", "same-slot", "hand", "carried", "tpmap", "syspas",
-                     "rtl", "owmap"})
+                     "rtl", "rtlsrc", "owmap"})
 
 
 @dataclass(frozen=True)

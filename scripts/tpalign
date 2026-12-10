@@ -1,0 +1,190 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpalign — place the labels of Borland's RTL source in a TP version's compiled code.
+#
+# Why it exists: round 3 names the RTL's private routines (no map public, no TPU entry name)
+# from the labels of the RTL source. Crt is linked whole and in source order, so CRT.ASM's
+# instruction stream is aligned to the EXE's Crt segment, cut at the map publics (anchors).
+# System is linked one .ASM module per TPU code block: each block is matched to a module by
+# the PUBLIC names of its named entries, and the module's labels are aligned to the block,
+# cut at the named entries (anchors). Method and statuses: src/tpfidb/rtlalign.py. Needs the
+# host `ndisasm` (NASM) on PATH.
+#
+# Usage:
+#   scripts/tpalign --slug 70 --unit Crt --exe local/build/70/PROBEUNI/PROBEUNI.EXE \
+#       --map local/build/70/PROBEUNI/PROBEUNI.MAP --names local/build/70/PROBEUNI/NAMES.csv \
+#       --rtl local/round1/rtl00 --out local/r6/align/70-Crt.csv
+#   scripts/tpalign --slug 60-1990 --unit System --tpl local/tp/60-1990/TURBO.TPL \
+#       --rtl local/round1/rtl00 --names-csv reports/names-60-1990.csv \
+#       --out local/r6/align/60-1990-System.csv
+#   scripts/tpalign --slug 70 --unit System --tpl local/tp/70/TURBO.TPL --rtl local/round1/rtl00 \
+#       --syspas local/round1/rtl00/SYSTEM.PAS --rtl-names inputs/hand-names-7x.csv \
+#       --rtl-version 70 --out local/r6/align/70-System.csv
+#   scripts/tpalign --help
+#
+# System: named entries are the --names-csv System rows (5.5/6.0, at full-link addresses), or
+# the MSDOS externals of --syspas plus the reviewed --rtl-names rows of --rtl-version (7.x).
+# Blocks are matched to SYSTEM.PAS's real-mode {$L} modules (--syspas, else the RTL's
+# SYSTEM.PAS). Rows: one per non-local label of a mapped block's module that names no entry;
+# block = TPU block, offset = offset in the block, full_link = 0000:<block start + offset>;
+# status `entry` (kind `entry:<k>`) = placed on the offset of unnamed entry k. Stdout: one
+# `unmapped block <b>: <reason>` line each, then last:
+#   TPALIGN <slug> System: <b>/<n> blocks mapped, <n> labels, clean <c>, start <s>,
+#   unplaced <u>, data <d>, entry <e>, boundary <x>, quarantined <q>
+# The System gate, on stderr: `call gate: ...` (a matched CALL/JMP to a module label misses
+# that label's placed offset) and `anchor: ...` (a named entry's label aligns elsewhere than
+# its entry offset: the code at the entry does not start as the source does).
+# Quarantine (--quarantine, default inputs/align-quarantine.csv, columns slug,module,anchor,
+# reason; an empty anchor = the whole module, else that anchor's span up to the next anchor):
+# a failure in a listed (slug, module[, span]) is covered (stdout `covered by quarantine: ...`), and
+# every row of that module (or span) gets status `quarantined` (columns grade = its former status,
+# quarantine = reason + failures). Quarantined rows never name anything (Task 4 skips them).
+# Exit 1 on an uncovered failure, and on a stale quarantine row (one of this slug covering no
+# failure), so a stale row cannot hide anything. Failures: `anchor:`, `call gate:`, `data:`
+# (literal data that differs from the code bytes).
+#
+# Anchors are the Crt rows of --names (map publics, @init excluded); the ASM starts after the
+# far return that ends Crt's @init. Output (--out, overwritten, parent made): columns
+#   unit,block,label,kind,line,offset,full_link,status,equal,total,prev_anchor,next_anchor,
+#   candidates,call_target,call_mismatch,evidence
+# one row per non-local CRT.ASM label in source order; offset = 4-hex offset in the Crt CODE
+# segment (empty when not placed), full_link = 0000:<offset>, block empty.
+#   candidates (boundary rows: first-last possible entry), call_target (direct CALL/JMP targets
+#   corroborating an unplaced/boundary label; never a placement), call_mismatch (call-gate
+#   failures), evidence (start/boundary rows, and unplaced rows with one call target: the
+#   routine aligned alone, by source line, mnemonics only).
+# Stdout: `asm start`, `map publics at their map offset (unanchored run): <a>/<n>`, then last:
+#   TPALIGN <slug> Crt: <n> labels, anchors <a>, clean <c>, start <s>, unplaced <u>, data <d>,
+#   boundary <b>
+#
+# Exit codes: 0 written; 1 an input is unreadable or does not align, or a map public's label
+# lands elsewhere than its map offset, or the call gate fails (a matched CALL/JMP to a module
+# label misses that label's placed offset; System: only when not covered by a quarantine row),
+# or (System) a quarantine row is stale; the CSV is still written, the causes go to stderr;
+# 2 usage error.
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import rtlalign, rtlnames, tpu  # noqa: E402
+from tpfidb.names import read_names  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpalign: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main() -> int:
+    head = []
+    for ln in Path(__file__).read_text().splitlines()[5:]:
+        if not ln.startswith("#"):
+            break
+        head.append(ln[2:] if ln.startswith("# ") else "")
+    ap = _Parser(prog="tpalign", description="\n".join(head),
+                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--slug", required=True)
+    ap.add_argument("--unit", required=True, choices=["Crt", "System"])
+    ap.add_argument("--exe", type=Path)
+    ap.add_argument("--map", type=Path)
+    ap.add_argument("--names", type=Path)
+    ap.add_argument("--tpl", type=Path)
+    ap.add_argument("--names-csv", type=Path)
+    ap.add_argument("--syspas", type=Path)
+    ap.add_argument("--rtl-names", type=Path)
+    ap.add_argument("--rtl-version")
+    ap.add_argument("--quarantine", type=Path,
+                    default=Path(__file__).resolve().parent.parent / "inputs/align-quarantine.csv")
+    ap.add_argument("--rtl", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    a = ap.parse_args()
+    if a.unit == "System":
+        if a.tpl is None:
+            ap.error("--unit System needs --tpl")
+        if (a.names_csv is None) == (a.rtl_names is None):
+            ap.error("--unit System needs --names-csv, or --rtl-names with --rtl-version")
+        if a.rtl_names is not None and a.rtl_version is None:
+            ap.error("--rtl-names needs --rtl-version")
+        if a.rtl_version is not None and a.rtl_version != a.slug:
+            ap.error(f"--rtl-version {a.rtl_version} does not match --slug {a.slug}")
+        return system(a)
+    for opt in ("exe", "map", "names"):
+        if getattr(a, opt) is None:
+            ap.error(f"--unit Crt needs --{opt}")
+    try:
+        asm = next((p for p in a.rtl.iterdir() if p.name.upper() == "CRT.ASM"), None)
+        if asm is None:
+            raise rtlalign.AlignError(f"no CRT.ASM in {a.rtl}")
+        r = rtlalign.align_crt(a.exe.read_bytes(), a.map.read_bytes().decode("latin-1"),
+                               read_names(a.names), asm.read_bytes().decode("latin-1"))
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(rtlalign.crt_csv(r.placements))
+    except (OSError, ValueError, KeyError) as e:   # AlignError and TpMapError are ValueErrors
+        print(f"tpalign: {e}", file=sys.stderr)
+        return 1
+    pl = r.placements
+    n = {k: sum(1 for p in pl if p.status == k)
+         for k in ("clean", "start", "unplaced", "data", "boundary")}
+    print(f"asm start {r.asm_start:#x}")
+    fb = f"; boundary with the map offset in range: {', '.join(r.free_boundary)}" if r.free_boundary else ""
+    print(f"map publics at their map offset (unanchored run): {r.agreement[0]}/{r.agreement[1]}{fb}")
+    print(f"TPALIGN {a.slug} Crt: {len(pl)} labels, anchors {len(r.anchors)}, clean {n['clean']}, "
+          f"start {n['start']}, unplaced {n['unplaced']}, data {n['data']}, boundary {n['boundary']}")
+    bad = 0
+    if r.disagree:
+        print(f"tpalign: map publics placed elsewhere than their map offset: {', '.join(r.disagree)}",
+              file=sys.stderr)
+        bad = 1
+    for g in r.gate:
+        print(f"tpalign: call gate: {g}", file=sys.stderr)
+        bad = 1
+    return bad
+
+
+def system(a) -> int:
+    try:
+        unit = tpu.read_system_unit(a.tpl.read_bytes())
+        pas = a.syspas or next((p for p in a.rtl.iterdir() if p.name.upper() == "SYSTEM.PAS"), None)
+        if pas is None:
+            raise rtlalign.AlignError(f"no SYSTEM.PAS in {a.rtl}")
+        if pas.name.upper() != "SYSTEM.PAS":
+            raise rtlalign.AlignError(f"--syspas {pas} is not named SYSTEM.PAS")
+        named = rtlalign.named_entries(a.rtl_version or a.slug, unit, pas.parent, a.names_csv,
+                                       a.rtl_names)
+        linked = rtlnames.link_modules(pas.read_bytes().decode("latin-1"), {"MSDOS"})
+        mods, why = rtlalign.block_modules(unit, named, a.rtl, linked)
+        gate: list[str] = []
+        pl = rtlalign.system_placements(unit, named, mods, a.rtl, gate)
+        quar = rtlalign.read_quarantine(a.quarantine) if a.quarantine.exists() else {}
+        uncovered, stale = rtlalign.apply_quarantine(a.slug, pl, mods, gate, quar)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(rtlalign.system_csv(pl, rtlalign.block_starts(unit)))
+    except (OSError, ValueError, KeyError) as e:   # AlignError, TpuError are ValueErrors
+        print(f"tpalign: {e}", file=sys.stderr)
+        return 1
+    for b, r in sorted(why.items()):
+        print(f"unmapped block {b}: {r}")
+    n = {k: sum(1 for p in pl if p.status == k)
+         for k in ("clean", "start", "unplaced", "data", "entry", "boundary", "quarantined")}
+    for g in gate:
+        if g not in uncovered:
+            print(f"covered by quarantine: {g}")
+    print(f"TPALIGN {a.slug} System: {len(mods)}/{len(unit.blocks)} blocks mapped, {len(pl)} labels, "
+          f"clean {n['clean']}, start {n['start']}, unplaced {n['unplaced']}, data {n['data']}, "
+          f"entry {n['entry']}, boundary {n['boundary']}, quarantined {n['quarantined']}")
+    for g in uncovered:
+        print(f"tpalign: {g}", file=sys.stderr)
+    for q in stale:
+        print(f"tpalign: stale quarantine row {q}", file=sys.stderr)
+    return 1 if uncovered or stale else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

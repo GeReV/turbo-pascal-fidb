@@ -1,0 +1,50 @@
+name,params,returns,flags_out,clobbers,source
+System.GetParStr,Index:uint16:stack+4,ptr(pstr[256]):stack+6,,,PARS.ASM:35-36;PARS.ASM:73
+System.RArcTan,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:427;F48F.ASM:431;F48F.ASM:441-443
+System.RCos,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30
+System.RExp,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:350
+System.RFrac,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:132-134
+System.RInt,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:88-92
+System.RLn,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:272-274
+System.RSin,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:210;F48F.ASM:216
+System.RSqrt,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:154-156
+System.RangeCheck,DX_AX:uint32:DX:AX;DI:uint16:DI,,,SI;DI;ES,ERRC.ASM:59-61
+System.ReadChar,,,,,unknown: caller-retained argument
+System.ReadFloat,,,,,unknown: caller-retained argument
+System.ReadInt,,,,,unknown: caller-retained argument
+System.ReadPChar,,,,,unknown: caller-retained argument
+System.ReadReal,,,,,unknown: caller-retained argument
+System.ReadStr,,,,,unknown: caller-retained argument
+System.SChar,,,,,unknown: caller-retained argument
+System.SCompare,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF;CF,,STRH.ASM:184-188;STRH.ASM:195-196;STRH.ASM:211
+System.SConcat,,,,,unknown: caller-retained argument
+System.SCopy,,,,,unknown: caller-retained argument
+System.SLoad,,,,,unknown: caller-retained argument
+System.SPacked,,,,,unknown: caller-retained argument
+System.SPos,SourceP:uint32:stack+8;DestP:uint32:stack+4,uint16:AX,,,STRH.ASM:136-139;STRH.ASM:143-144
+System.SStore,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67
+System.StrFloat,,,,,unknown: x87 operand ST(0)
+System.StrFloatC,,,,,unknown: x87 operand ST(0)
+System.StrReal,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,SF48.ASM:28-33;SF48.ASM:37-41
+System.StrRealC,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,CF48.ASM:28-33;CF48.ASM:37-41
+System.ValFloat,,,,,unknown: x87 operand ST(0)
+System.ValFloatC,,,,,unknown: x87 operand ST(0)
+System.ValReal,StrP:uint32:stack+8;ErrPosP:uint32:stack+4,Real48:DX:BX:AX,,,SF48.ASM:90-93;SF48.ASM:97-98
+System.ValRealC,StrP:uint32:stack+8;ErrPosP:uint32:stack+4,Real48:DX:BX:AX,,,CF48.ASM:91-94;CF48.ASM:98-99
+System.WriteBool,,,,,unknown: caller-retained argument
+System.WriteChar,,,,,unknown: caller-retained argument
+System.WriteFloat,,,,,unknown: caller-retained argument
+System.WriteInt,,,,,unknown: caller-retained argument
+System.WritePChar,,,,,unknown: caller-retained argument
+System.WriteReal,,,,,unknown: caller-retained argument
+System.WriteStr,,,,,unknown: caller-retained argument
+System.ZAddComp,,,,,unknown: caller-retained argument
+System.ZAddRange,,,,,unknown: caller-retained argument
+System.ZDifference,,,,,unknown: caller-retained argument
+System.ZEqual,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF,,SETH.ASM:232-235;SETH.ASM:242-243;SETH.ASM:247
+System.ZIntersect,,,,,unknown: caller-retained argument
+System.ZLoad,,,,,unknown: caller-retained argument
+System.ZRelation,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF,,SETH.ASM:250-253;SETH.ASM:260-261;SETH.ASM:269
+System.ZStore,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139
+System.ZUnion,,,,,unknown: caller-retained argument
+System.ZWordLoad,,,,,unknown: caller-retained argument

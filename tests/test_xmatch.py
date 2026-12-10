@@ -20,6 +20,8 @@ NAMES91 = ROOT / "reports" / "names-60-1991.csv"
 HAND55 = ROOT / "inputs" / "hand-names-55.csv"
 NAMES55 = ROOT / "reports" / "names-55.csv"
 REPORT55 = ROOT / "reports" / "xmatch-55.md"
+SRC90 = ROOT / "inputs" / "rtl-names-60-1990.csv"
+SRC55 = ROOT / "inputs" / "rtl-names-55.csv"
 
 
 def _unit(blocks, entries, relocs=None, sig="TPU9"):
@@ -614,11 +616,93 @@ def test_real_control_1991_agrees_with_carry(tmp_path):
 @pytest.mark.skipif(not (TPL55.exists() and TPL90.exists()), reason="Borland input absent")
 def test_committed_55_names_are_fresh(tmp_path, hand=None):
     """reports/names-55.csv and reports/xmatch-55.md are what tpxmatch makes from the committed
-    inputs today. `hand` overrides the hand file (the mutation check)."""
+    inputs today (round 3: with the reviewed 6.0 (1990) and 5.5 rtlsrc rows). `hand` overrides the hand file (the mutation check)."""
     out, rep = tmp_path / "names.csv", tmp_path / "xmatch.md"
-    rel = [str(x.relative_to(ROOT)) for x in (TPL55, TPL90, NAMES90, HAND55)]
+    rel = [str(x.relative_to(ROOT)) for x in (TPL55, TPL90, NAMES90, HAND55, SRC90, SRC55)]
     r = _run("--tpl-new", rel[0], "--tpl-old", rel[1], "--names-old", rel[2],
-             "--hand", str(hand) if hand else rel[3], "--out", out, "--report", rep, cwd=ROOT)
+             "--hand", str(hand) if hand else rel[3], "--rtlsrc-old", rel[4],
+             "--rtlsrc-new", rel[5], "--out", out, "--report", rep, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
     assert out.read_bytes() == NAMES55.read_bytes(), "names-55.csv is stale: rerun tpxmatch"
     assert rep.read_bytes() == REPORT55.read_bytes(), "xmatch-55.md is stale: rerun tpxmatch"
+
+
+# --- --rtlsrc-old / --rtlsrc-new (round 3) -------------------------------------------------
+
+SRC_HDR = "unit,unit_len,address,name,kind,where,evidence,reviewer\n"
+
+
+def _src(tmp_path, fname, rows, unit_len="30"):
+    """An inputs/rtl-names-<slug>.csv: rows = (address, name, reviewer); the fixture's units
+    are three 16-byte blocks (unit_len 0x30)."""
+    p = tmp_path / fname
+    p.write_text(SRC_HDR + "".join(f"System,{unit_len},{a},{n},internal,MAIN.ASM:{i + 1},"
+                                   f"clean,{rv}\n" for i, (a, n, rv) in enumerate(rows)))
+    return p
+
+
+def test_xmatch_rtlsrc_old_names_entry_rows_only(tmp_path):
+    """A reviewed old rtlsrc row at an old entry's full-link address names that entry (new 3,
+    which matched only unnamed old 4 at 0000:0020, is carried, source `carried`); a row at a
+    non-entry address and a pending row at an entry name nothing."""
+    args, out, rep = _fixture(tmp_path, "")
+    old = _src(tmp_path, "src-old.csv", [("0000:0004", "Mid", "controller+review"),
+                                         ("0000:0020", "Four", "controller+review")])
+    r = _run(*args, "--rtlsrc-old", old)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0010,Four,System,carried",
+                                                "0000:0020,Three,System,carried"]
+    assert _last(r).startswith("TPXMATCH carried=2 rows=2 ")
+    assert "Mid" not in out.read_text() and "Mid" not in rep.read_text()
+    assert f"`{old}`" in rep.read_text()  # the report names its inputs
+    old2 = _src(tmp_path, "src-old2.csv", [("0000:0020", "Four", "pending")])
+    r = _run(*args, "--rtlsrc-old", old2)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0020,Three,System,carried"]
+    # without the option the result is the old one
+    r = _run(*args)
+    assert r.returncode == 0 and _last(r).startswith("TPXMATCH carried=1 rows=1 ")
+
+
+def test_xmatch_rtlsrc_old_checks_its_rows(tmp_path):
+    """An old rtlsrc row naming an entry --names-old names otherwise, or a file for another
+    unit (unit_len), is an error (exit 1, nothing written); the same name is fine."""
+    args, out, rep = _fixture(tmp_path, "")
+    same = _src(tmp_path, "same.csv", [("0000:0010", "Three", "controller+review")])
+    assert _run(*args, "--rtlsrc-old", same).returncode == 0
+    out.unlink()
+    rep.unlink()
+    for f, needle in ((_src(tmp_path, "other.csv", [("0000:0010", "Drei", "controller+review")]),
+                       "Drei"),
+                      (_src(tmp_path, "len.csv", [("0000:0020", "Four", "controller+review")],
+                            unit_len="31"), "unit_len")):
+        r = _run(*args, "--rtlsrc-old", f)
+        assert r.returncode == 1 and needle in r.stderr and "Traceback" not in r.stderr, r.stderr
+        assert not out.exists() and not rep.exists()
+
+
+def test_xmatch_rtlsrc_conflict_with_55_row_is_error(tmp_path):
+    """A written row on an address a reviewed --rtlsrc-new row names with another name, or a
+    written name a reviewed new row puts at another address, is an error (exit 1, nothing
+    written). The same name at the same address, a pending row, or a row at an address
+    nothing is written for, is fine."""
+    args, out, rep = _fixture(tmp_path, "")
+    old = _src(tmp_path, "src-old.csv", [("0000:0020", "Four", "controller+review")])
+    for rows in ([("0000:0010", "Four", "controller+review")],
+                 [("0000:0010", "Vier", "pending")],
+                 [("0000:0004", "Inner", "controller+review")]):
+        new = _src(tmp_path, "src-new.csv", rows)
+        r = _run(*args, "--rtlsrc-old", old, "--rtlsrc-new", new)
+        assert r.returncode == 0, (rows, r.stderr)
+        out.unlink()
+        rep.unlink()
+        new.unlink()
+    for rows, needle in (([("0000:0010", "Vier", "controller+review")], "Vier"),
+                         ([("0000:0020", "Drei", "controller+review")], "Drei"),
+                         ([("0000:0008", "Four", "controller+review")], "0000:0008")):
+        new = _src(tmp_path, "src-new.csv", rows)
+        r = _run(*args, "--rtlsrc-old", old, "--rtlsrc-new", new)
+        assert r.returncode == 1 and needle in r.stderr and "Traceback" not in r.stderr, \
+            (rows, r.stderr)
+        assert not out.exists() and not rep.exists()
+        new.unlink()

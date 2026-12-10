@@ -75,7 +75,8 @@ PROBES = ("OVERLAP", "PROBE87", "PROBE87-87", "PROBEOVR", "PROBEOBJ", "PROBETXT"
 # the non-probe naming inputs, in the driver's order
 FP_FILES = ["reports/names-55.csv", "inputs/hand-names-55.csv",
             "reports/names-60-1990.csv", "reports/names-60-1991.csv",
-            "inputs/hand-names-60-1991.csv", "local/round1/rtl00/SYSTEM.PAS"]
+            "inputs/hand-names-60-1991.csv", "local/round1/rtl00/SYSTEM.PAS"] \
+    + [f"inputs/rtl-names-{s}.csv" for s in ("55", "60-1990", "60-1991", "70", "701")]
 
 
 def _probes_of(slug):
@@ -318,3 +319,38 @@ def test_analysis_gate_runs_after_the_hash_exports():
     coll = next(i for i, x in enumerate(lines) if x.startswith('"$root/scripts/fidcollisions"'))
     assert export < gate < coll, (export, gate, coll)
     assert "exit 1" in [x.strip() for x in lines[gate:gate + 8]]
+
+
+def test_fingerprint_covers_rtl_names(tmp_path):
+    """Round 3: the five reviewed RTL-source name files are naming inputs: a change to any of
+    them after the lib step -> exit 3 naming just that file."""
+    import pytest
+    if not _inputs_present():
+        pytest.skip("Borland input absent")
+    for s in ALL_SLUGS:
+        f = f"inputs/rtl-names-{s}.csv"
+        sub = tmp_path / f.replace("/", "_")
+        sub.mkdir()
+        _refuses_only(sub, f)
+
+
+def test_driver_passes_rtlsrc_for_every_slug(tmp_path):
+    """Synthetic: system_args gives every slug --rtlsrc inputs/rtl-names-<slug>.csv (after its
+    --tiers or --syspas/--rtl-names flags), so steps 1 and 3 name with the reviewed rows; the
+    lib step reruns tpnames for every slug (an RTLSRC entry alone triggers it); a missing
+    rtl-names file is a usage error before any work."""
+    import os
+    defs = ('source <(sed -n "/^SLUGS=/,/RTLSRC\\[\\$s\\]=/p;/^system_args()/,/^}/p" '
+            '"$SCRIPT"); ')
+    for s in ALL_SLUGS:
+        r = subprocess.run(["bash", "-c", defs + f"system_args {s}"], capture_output=True,
+                           text=True, timeout=60,
+                           env=dict(os.environ, SCRIPT=str(SCRIPT), root="/R"))
+        assert r.returncode == 0, r.stderr
+        got = r.stdout.split("\n")[:-1]
+        assert got[-2:] == ["--rtlsrc", f"/R/inputs/rtl-names-{s}.csv"], (s, got)
+        first = "--tiers" if s in ("55", "60-1990", "60-1991") else "--syspas"
+        assert got[0] == first, (s, got)
+    text = SCRIPT.read_text()
+    assert '[ -n "${RTLSRC[$s]:-}" ]' in text  # the lib step's rerun condition
+    assert 'die "no reviewed RTL-source names at ${RTLSRC[$s]}"' in text

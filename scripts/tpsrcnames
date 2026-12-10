@@ -1,0 +1,337 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpsrcnames — turn one TP version's placed RTL source labels into pending candidate name rows.
+#
+# Why it exists: tpalign places the labels of Borland's RTL source in a version's Crt segment
+# and System blocks; most of them name routines nothing else names (no map public, no TPU
+# entry name). This writes them as `pending` rows of inputs/rtl-names-<slug>.csv by the RULE
+# in src/tpfidb/srcnames.py, with evidence and one disassembly-beside-source dump per row, so
+# an independent reviewer can confirm each one (`controller+review`). Only reviewed rows ever
+# name anything (`tpnames --rtlsrc`). The dumps hold Borland code and source text: they go to
+# --dump-dir (under $TMPDIR), never into git; the evidence cites them as `$TMPDIR/...`.
+#
+# Usage:
+#   scripts/tpsrcnames --slug 55 --align local/r6/align/55-Crt.csv \
+#       --align local/r6/align/55-System.csv --names-csv reports/names-55.csv \
+#       --rtl-names inputs/hand-names-7x.csv --existing local/build/55/PROBEUNI/NAMES.csv \
+#       --exe local/build/55/PROBEUNI/PROBEUNI.EXE --map local/build/55/PROBEUNI/PROBEUNI.MAP \
+#       --tpl local/tp/55/TURBO.TPL --rtl local/round1/rtl00 --known $TMPDIR/r3known.txt \
+#       --other 60-1990 --other 60-1991 --other 70 --other 701 \
+#       --dump-dir $TMPDIR/r3dump/55 --out inputs/rtl-names-55.csv
+#   scripts/tpsrcnames ... --slug 70 (no --names-csv: 7.x System names are SYSTEM.PAS's
+#       externals plus the reviewed --rtl-names rows of that version)
+#   scripts/tpsrcnames --help
+#
+# Inputs:
+#   --align      the slug's tpalign CSVs (Crt and System; the unit is read from the CSV).
+#   --names-csv  5.5/6.0: the System names at full-link addresses (reports/names-<slug>.csv);
+#                7.x: omitted (rtlalign.named_entries: externals + reviewed --rtl-names rows).
+#   --existing   names CSVs whose Crt rows name the Crt segment (PROBEUNI's NAMES.csv; @init
+#                included); other units' rows are ignored.
+#   --exe/--map  the PROBEUNI build (Crt bytes and segment length: Crt unit_len, dumps).
+#   --tpl/--rtl  the TPU (System blocks, entries, unit_len) and the RTL source tree.
+#   --known      every version's existing System and Crt names, one per line (the alias rule).
+#   --other S    another version whose existing names on the same module labels are reported
+#                (`name differs from S's N for this label`); its inputs are read from the repo
+#                layout: local/r6/align/S-{Crt,System}.csv, local/tp/S/TURBO.TPL,
+#                local/build/S/PROBEUNI/, reports/names-S.csv (5.5/6.0) or --rtl-names (7.x),
+#                RTL local/round1/rtl01 for 701, else rtl00.
+#   --notes CSV  hand notes (default inputs/rtl-names-notes.csv; slug,unit,label,note, each
+#                note starting `hand note: `): this slug's notes are appended to the
+#                (unit, label) row's evidence; a note whose row is not proposed is an error.
+# 7.x only: `Crt.Break` (CRT.PAS's `procedure Break;`) is added at Crt offset 0, kind pas,
+# when bytes lie before @init and end in a near RET (evidence says so); else it is listed as
+# not proposed.
+#
+# Output: --out, rows sorted by (unit, address), every row `pending`. Stdout: one
+# `not proposed <unit> <label>: <reason>` line each, then last:
+#   TPSRCNAMES <slug>: <n> rows (Crt <c>, System <s>; internal <i>, public <p>, entry <e>,
+#   pas <q>), not proposed <m>
+#
+# Exit codes: 0 written; 1 unreadable or inconsistent input; 2 usage error (a missing
+# --notes file included); 3 --out exists and
+# holds a row that is not `pending` (or cannot be read as rows): it is never overwritten.
+import argparse
+import csv
+import dataclasses
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from tpfidb import rtlalign, rtlnames, rtlsrc, srcnames, tiers, tpu  # noqa: E402
+from tpfidb.names import read_names  # noqa: E402
+from tpfidb.tpmap import parse_tpmap  # noqa: E402
+
+DUMP_LINES = 40
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tpsrcnames: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _guard_out(out: Path) -> str | None:
+    """Why --out must not be overwritten, or None."""
+    if not out.exists():
+        return None
+    try:
+        with open(out, newline="") as f:
+            r = csv.reader(f)
+            if next(r, None) != srcnames.HEADER:
+                return f"{out} exists and its header is not {','.join(srcnames.HEADER)}"
+            for n, row in enumerate(r, 2):
+                if len(row) != len(srcnames.HEADER) or row[-1] != "pending":
+                    return (f"{out}:{n} is not a pending row ({row[-1] if row else 'empty'}): "
+                            f"reviewed rows are never overwritten")
+    except (OSError, UnicodeDecodeError) as e:
+        return f"{out}: {e}"
+    return None
+
+
+class Version:
+    """One version's inputs: TPU, block modules, existing names, align rows."""
+
+    def __init__(self, slug, aligns, names_csv, rtl_names, existing, exe, mapf, tpl, rtl):
+        self.slug, self.rtl = slug, rtl
+        self.unit = tpu.read_system_unit(tpl.read_bytes())
+        self.sys_len = sum(b.size for b in self.unit.blocks)
+        pas = rtlalign._find(rtl, "SYSTEM.PAS")
+        if pas is None:
+            raise ValueError(f"no SYSTEM.PAS in {rtl}")
+        self.named = rtlalign.named_entries(slug, self.unit, rtl, names_csv, rtl_names)
+        linked = rtlnames.link_modules(pas.read_bytes().decode("latin-1"), {"MSDOS"})
+        self.mods, _ = rtlalign.block_modules(self.unit, self.named, rtl, linked)
+        self.existing: dict[tuple[str, str], str] = {}
+        fl = tiers.full_link_addresses(self.unit)
+        for k in sorted(fl):
+            if k in self.named:
+                self.existing.setdefault(("System", fl[k]), self.named[k])
+        m = parse_tpmap(mapf.read_bytes().decode("ascii", errors="replace"))
+        self.crt_start, self.crt = rtlalign.crt_segment(exe.read_bytes(), m)
+        self.init = None
+        for path in existing:
+            for r in read_names(path):
+                if r.unit.upper() != "CRT":
+                    continue
+                off = rtlalign._linear(r.address) - self.crt_start
+                if not 0 <= off < len(self.crt):
+                    raise ValueError(f"{path}: Crt row {r.name} at {r.address} is outside CRT")
+                self.existing.setdefault(("Crt", f"0000:{off:04x}"), r.name)
+                if r.name == "@init":
+                    self.init = off
+        cont = self._containing()
+        self._modules: dict = {}
+        self.rows: list[srcnames.AlignRow] = []
+        for path in aligns:
+            with open(path, newline="") as f:
+                first = next(csv.DictReader(f), None)
+            if first is None:
+                continue
+            ulen = self.sys_len if first["unit"] == "System" else len(self.crt)
+            self.rows += srcnames.read_align(path, self.mods, ulen, cont)
+        self.rows = [self._with_extra(r) for r in self.rows]
+
+    def _with_extra(self, r: srcnames.AlignRow) -> srcnames.AlignRow:
+        """The row with `extra` (srcnames.unmatched_code) from its routine's source lines:
+        the label's instruction up to the next non-local, non-data label's instruction."""
+        if r.status not in ("start", "entry") or not r.evidence:
+            return r
+        mod = self._modules.get(r.module)
+        if mod is None:
+            src = rtlalign._find(self.rtl, f"{r.module}.ASM")
+            if src is None:
+                raise ValueError(f"no {r.module}.ASM in {self.rtl}")
+            mod = self._modules[r.module] = rtlsrc.parse_asm(
+                src.read_bytes().decode("latin-1"), r.module)
+        at = rtlalign._instr_index(mod)
+        code_labels = {lab.name for lab in mod.labels if lab.kind not in ("local", "data")}
+        i = at[r.label]
+        j = min((k for n, k in at.items() if n in code_labels and k > i), default=len(mod.instrs))
+        lines = [x.line for x in mod.instrs[i:j]]
+        return dataclasses.replace(r, extra=srcnames.unmatched_code(r.evidence, lines))
+
+    def _containing(self) -> dict[tuple[int, int], str]:
+        """(block, offset) -> `<k> <name|unnamed>` of the entry the offset lies in."""
+        out = {}
+        for b in range(len(self.unit.blocks)):
+            es = sorted((e for e in self.unit.entries if e.block == b),
+                        key=lambda e: (e.offset, e.index))
+            for off in range(self.unit.blocks[b].size):
+                best = None
+                for e in es:
+                    if e.offset > off:
+                        break
+                    if best is None or e.offset > best.offset:
+                        best = e
+                if best is not None:
+                    out[(b, off)] = f"{best.index} {self.named.get(best.index, 'unnamed')}"
+        return out
+
+
+def _layout(slug: str, rtl_names: Path) -> Version:
+    rtl = ROOT / "local" / "round1" / ("rtl01" if slug == "701" else "rtl00")
+    b = ROOT / "local" / "build" / slug / "PROBEUNI"
+    names_csv = None if slug in rtlnames.VERSIONS else ROOT / "reports" / f"names-{slug}.csv"
+    al = ROOT / "local" / "r6" / "align"
+    return Version(slug, [al / f"{slug}-Crt.csv", al / f"{slug}-System.csv"], names_csv,
+                   rtl_names, [b / "NAMES.csv"], b / "PROBEUNI.EXE", b / "PROBEUNI.MAP",
+                   ROOT / "local" / "tp" / slug / "TURBO.TPL", rtl)
+
+
+def _display(path: Path) -> str:
+    tmp = os.environ.get("TMPDIR")
+    s = str(path)
+    if tmp and s.startswith(tmp.rstrip("/") + "/"):
+        return "$TMPDIR/" + s[len(tmp.rstrip("/")) + 1:]
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return path.name
+
+
+def _dump(path: Path, title: str, code: bytes, org: int, src: Path | None, line: int) -> None:
+    left = []
+    for d in rtlalign.disasm(code[org:org + 0x300], org)[:DUMP_LINES]:
+        hx = code[d.offset:d.offset + d.length].hex()
+        left.append(f"{d.offset:04x}  {hx:<14} {d.mnemonic} {d.operands}".rstrip())
+    right = []
+    if src is not None:
+        lines = src.read_bytes().decode("latin-1").splitlines()
+        right = [f"{src.name}:{n}  {lines[n - 1].expandtabs(8)}"
+                 for n in range(line, min(line + DUMP_LINES, len(lines) + 1))]
+    width = max([len(x) for x in left] + [40]) + 2
+    out = [title, ""]
+    for i in range(max(len(left), len(right))):
+        a = left[i] if i < len(left) else ""
+        b = right[i] if i < len(right) else ""
+        out.append(f"{a:<{width}}| {b}".rstrip())
+    path.write_text("\n".join(out) + "\n")
+
+
+def _break_row(v: Version, np: list) -> srcnames.SrcRow | None:
+    pas = rtlalign._find(v.rtl, "CRT.PAS")
+    line = None
+    if pas is not None:
+        for n, t in enumerate(pas.read_bytes().decode("latin-1").splitlines(), 1):
+            if t.strip().lower().startswith("procedure break;"):
+                line = n
+                break
+    row, why = srcnames.break_row(v.crt, v.init, v.existing, line)
+    if why is not None:
+        np.append(("Crt", "Break", why))
+    return row
+
+
+def main(argv) -> int:
+    head = []
+    for ln in Path(__file__).read_text().splitlines()[5:]:
+        if not ln.startswith("#"):
+            break
+        head.append(ln[2:] if ln.startswith("# ") else "")
+    ap = _Parser(prog="tpsrcnames", description="\n".join(head),
+                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--slug", required=True)
+    ap.add_argument("--align", type=Path, action="append", required=True)
+    ap.add_argument("--names-csv", type=Path, help="5.5/6.0: full-link System names")
+    ap.add_argument("--rtl-names", type=Path, required=True, help="inputs/hand-names-7x.csv")
+    ap.add_argument("--existing", type=Path, action="append", required=True,
+                    help="names CSV whose Crt rows are the existing Crt names (PROBEUNI)")
+    ap.add_argument("--exe", type=Path, required=True, help="PROBEUNI.EXE")
+    ap.add_argument("--map", type=Path, required=True, help="PROBEUNI.MAP")
+    ap.add_argument("--tpl", type=Path, required=True)
+    ap.add_argument("--rtl", type=Path, required=True)
+    ap.add_argument("--known", type=Path, required=True)
+    ap.add_argument("--other", action="append", default=[])
+    ap.add_argument("--notes", type=Path, default=ROOT / "inputs" / "rtl-names-notes.csv",
+                    help="hand notes CSV (slug,unit,label,note)")
+    ap.add_argument("--dump-dir", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args(argv)
+    if not a.notes.is_file():
+        ap.error(f"--notes {a.notes}: no such file")
+    why = _guard_out(a.out)
+    if why:
+        print(f"tpsrcnames: refusing: {why}", file=sys.stderr)
+        return 3
+    try:
+        v = Version(a.slug, a.align, a.names_csv, a.rtl_names, a.existing, a.exe, a.map,
+                    a.tpl, a.rtl)
+        other: dict = {}
+        for s in a.other:
+            if s == a.slug:
+                continue
+            o = _layout(s, a.rtl_names)
+            for k, lst in srcnames.other_version_names(s, o.rows, o.existing).items():
+                other.setdefault(k, []).extend(lst)
+        notes = srcnames.read_notes(a.notes, a.slug)
+        known = srcnames.read_known(a.known)
+        rows, np = srcnames.candidates(v.rows, v.existing, known, other_names=other)
+        unit_of = {}
+        for p in v.rows:
+            unit_of.setdefault(p.label, p.unit)
+        np3 = [(unit_of.get(lab, "?"), lab, r) for lab, r in np]
+        if a.slug in rtlnames.VERSIONS:
+            br = _break_row(v, np3)
+            if br is not None:
+                rows.append(br)
+        missing = set(notes) - {(r.unit, r.name) for r in rows}
+        if missing:
+            raise ValueError(f"{a.notes}: notes for rows that are not proposed: "
+                             + ", ".join(f"{u}.{n}" for u, n in sorted(missing)))
+        a.dump_dir.mkdir(parents=True, exist_ok=True)
+        by = {(p.unit, p.address, p.label): p for p in v.rows}
+        out = []
+        for r in rows:
+            dpath = a.dump_dir / f"{r.unit}-{r.address.replace(':', '_')}-{r.name}.txt"
+            off = int(r.address.split(":")[1], 16)
+            if r.kind == "pas":
+                _dump(dpath, f"{a.slug} Crt {r.address} {r.name} ({r.where})", v.crt, off,
+                      rtlalign._find(v.rtl, "CRT.PAS"), int(r.where.split(":")[1]))
+            else:
+                p = by[(r.unit, r.address, r.name)]
+                if r.unit == "System":
+                    code, org = v.unit.blocks[p.block].code, p.offset
+                else:
+                    code, org = v.crt, p.offset
+                _dump(dpath, f"{a.slug} {r.unit} {r.address} {r.name} ({r.where}; "
+                      f"{'block %d offset %04x' % (p.block, p.offset) if p.block is not None else 'Crt offset'})",
+                      code, org, rtlalign._find(v.rtl, f"{p.module}.ASM"), p.line)
+            ev = r.evidence
+            if (r.unit, r.name) in notes:
+                ev += "; " + notes[(r.unit, r.name)]
+            ev += f"; dump {_display(dpath)}"
+            out.append(srcnames.SrcRow(r.unit, r.unit_len, r.address, r.name, r.kind, r.where,
+                                       ev, "pending"))
+        out.sort(key=srcnames.sort_key)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = a.out.with_name(f".{a.out.name}.{os.getpid()}.tmp")
+        try:
+            srcnames.write_rows(out, tmp)
+            srcnames.read_rows(tmp)   # the written file must read back under the schema
+            os.replace(tmp, a.out)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"tpsrcnames: {e}", file=sys.stderr)
+        return 1
+    for u, lab, r in np3:
+        print(f"not proposed {u} {lab}: {r}")
+    c = {k: sum(1 for r in out if r.unit == k) for k in ("Crt", "System")}
+    kinds = {k: sum(1 for r in out if r.kind.split(":")[0] == k)
+             for k in ("internal", "public", "entry", "pas")}
+    print(f"TPSRCNAMES {a.slug}: {len(out)} rows (Crt {c['Crt']}, System {c['System']}; "
+          f"internal {kinds['internal']}, public {kinds['public']}, entry {kinds['entry']}, "
+          f"pas {kinds['pas']}), not proposed {len(np3)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

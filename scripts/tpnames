@@ -30,6 +30,23 @@
 #   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
 #   = the tier. So the seeds' no-return flags cover 6.0 too. Without either flag, System
 #   gets no names (seeds are then all plain).
+# --rtlsrc CSV (any version; with --tiers or --syspas, or alone): inputs/rtl-names-<slug>.csv,
+#   REVIEWED rows only (srcnames.reviewed; pending rows name nothing), source `rtlsrc`
+#   (tpnames.rtlsrc_rows). A System row's full-link address is placed through its TPU block
+#   (a row whose block is not linked is skipped); its unit_len must equal the TPU's System
+#   code size (else exit 1). Crt rows land at the EXE's Crt segment + offset only when that
+#   segment's length equals their unit_len, else every Crt row is skipped. A row on an
+#   address that already has a row: the same name is dropped as a duplicate, another name is
+#   an error (exit 1). FUNCTION-START RULE (a target gets no seeds, so a seed must not cut a
+#   function the target's analysis keeps whole): a row at a placed entry address is named
+#   (no new seed); a row at the target of a direct near CALL in its own segment of this EXE
+#   (tpnames.near_call_targets, decoded with the host ndisasm span by span between known
+#   starts) is named and seeded (with --seeds); any other row is skipped,
+#   reason `no function start (no call target)`. Stdout gains
+#   `rtlsrc skipped <n>; <unit>.<name> (<reason>); ...` and, with --seeds,
+#   `rtlsrc seeds <n>; <name> in <nearest preceding name>; ...` (the seeded rows only); the
+#   TPNAMES line gains
+#   `, rtlsrc <r>`. Without --rtlsrc the output is byte-identical to the round-2 tool's.
 #
 # Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas or tier rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
@@ -43,8 +60,9 @@
 #   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
 #   with --seeds a
 #   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
-#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>][, rtl <r>]), <e> entries
-#   placed, <k>/<m> blocks linked` (tiers only with --tiers, rtl only with --rtl-names).
+#   `TPNAMES <out>: <n> rows (tpmap <a>, syspas <b>[, tiers <c>][, rtl <r>][, rtlsrc <s>]),
+#   <e> entries placed, <k>/<m> blocks linked` (tiers only with --tiers, rtl only with
+#   --rtl-names, rtlsrc only with --rtlsrc).
 #
 # Exit codes: 0 OK; 1 unreadable/malformed input or placement failure; 2 usage error.
 import argparse
@@ -56,7 +74,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tpfidb import names, rtlnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
+from tpfidb import names, rtlnames, srcnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
 
 
 class _Parser(argparse.ArgumentParser):
@@ -114,6 +132,8 @@ def main(argv):
                     help="6.0: full-link tier names CSV (tptiers --out) to name System entries")
     ap.add_argument("--rtl-names", type=Path, help="7.x: inputs/hand-names-7x.csv")
     ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
+    ap.add_argument("--rtlsrc", type=Path,
+                    help="inputs/rtl-names-<slug>.csv: reviewed RTL-source names (any version)")
     ap.add_argument("--int-dir", type=Path, required=True,
                     help="install dir: *.INT, or 5.5's unit *.DOC (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
@@ -171,8 +191,40 @@ def main(argv):
                 raise ValueError(f"map publics and rtl-named System entries share addresses "
                                  f"{sorted(clash)}: placement or map is wrong")
             sys_rows = sys_rows + rtl_rows
-        seeds = tpnames.seed_rows(entries, map_rows + sys_rows) if args.seeds else []
-        _write_all(args.out, map_rows + sys_rows, args.entries, entries, args.seeds, seeds)
+        src_rows: list = []
+        src_seeded: list = []
+        src_skipped: list[str] = []
+        if args.rtlsrc:
+            crts = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "CRT"]
+            if len(crts) > 1:
+                raise ValueError(f"expected at most one Crt CODE segment, found {len(crts)}")
+            crt = None
+            if crts:
+                c = crts[0]
+                crt = (tpnames.ghidra_segment(c.start),
+                       c.stop + 1 - c.start if c.length is None else c.length)
+            crt_unit = next((r.unit for r in map_rows if r.unit.upper() == "CRT"), "Crt")
+            segs = {seg_g: image[seg.start:seg.start + length]}
+            if crts:
+                segs[crt[0]] = image[crts[0].start:crts[0].start + crt[1]]
+            known = [e.address for e in entries] + [r.address for r in map_rows]
+
+            def call_targets(addrs: list[str]) -> set[str]:
+                found: set[str] = set()
+                for g, code in segs.items():
+                    st = [int(a.split(":")[1], 16) for a in known + addrs
+                          if a.split(":")[0] == g]
+                    found |= {f"{g}:{o:04x}" for o in tpnames.near_call_targets(code, st)}
+                return found
+
+            src_rows = tpnames.rtlsrc_rows(
+                srcnames.reviewed(srcnames.read_rows(args.rtlsrc)), unit, placement, seg_g, crt,
+                crt_unit, map_rows + sys_rows, src_skipped, {e.address for e in entries},
+                call_targets, src_seeded)
+        all_rows = map_rows + sys_rows + src_rows
+        seeds = (tpnames.seed_rows(entries, all_rows, [r.address for r in src_seeded])
+                 if args.seeds else [])
+        _write_all(args.out, all_rows, args.entries, entries, args.seeds, seeds)
     except (OSError, ValueError) as e:  # TpMapError, TpuError, PlacementError are ValueErrors
         print(f"tpnames: {e}", file=sys.stderr)
         return 1
@@ -183,11 +235,18 @@ def main(argv):
     if args.rtl_names:
         print(f"rtl skipped (block not linked) {len(rtl_skipped)}"
               + "".join(f"; {k} {n}" for k, n in rtl_skipped))
+    if args.rtlsrc:
+        print(f"rtlsrc skipped {len(src_skipped)}" + "".join(f"; {s}" for s in src_skipped))
+        if args.seeds:
+            print(f"rtlsrc seeds {len(src_seeded)}"
+                  + "".join(f"; {r.name} in {tpnames.containing_name(r, all_rows, entries)}"
+                            for r in src_seeded))
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
     tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
     tiers_part += f", rtl {len(rtl_rows)}" if args.rtl_names else ""
-    print(f"TPNAMES {args.out}: {len(map_rows) + len(sys_rows)} rows (tpmap {len(map_rows)}, "
+    tiers_part += f", rtlsrc {len(src_rows)}" if args.rtlsrc else ""
+    print(f"TPNAMES {args.out}: {len(all_rows)} rows (tpmap {len(map_rows)}, "
           f"syspas {len(sys_rows) - len(tier_rows) - len(rtl_rows)}{tiers_part}), {len(entries)} entries placed, "
           f"{len(placement)}/{len(unit.blocks)} blocks linked")
     return 0

@@ -1,4 +1,5 @@
 import csv
+import shutil
 import struct
 import subprocess
 import sys
@@ -12,6 +13,8 @@ from tpfidb.tpu import Block, Entry, SystemUnit, read_system_unit
 from tpfidb.tpnames import (NORETURN_NAMES, EntryRow, PlacementError, SeedRow,
                             canonical_names, entry_addresses, ghidra_segment, place_blocks,
                             seed_rows, system_rows)
+
+needs_ndisasm = pytest.mark.skipif(shutil.which("ndisasm") is None, reason="host ndisasm absent")
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "tpnames"
@@ -483,3 +486,256 @@ def test_interface_texts_neutral_on_existing_installs(slug):
     ints = {p.stem for p in tp.iterdir() if p.is_file() and p.suffix.upper() == ".INT"}
     assert ints
     assert set(interface_texts(tp)) == ints
+
+
+# --- --rtlsrc (round 3 Task 4) -------------------------------------------------------------
+
+SRCHDR = "unit,unit_len,address,name,kind,where,evidence,reviewer\n"
+REV = "controller+review"
+
+
+# Calls for the function-start rule (written for the tests): A2 = CALL 0003 / CALL 0008 /
+# RETF (offsets 0, 3, 6), linked before C at 1001:0007, so 0003 and 0008 (C's second
+# instruction) are near CALL targets and 0006 is reached only by falling through.
+A2 = bytes([0xE8, 0x00, 0x00, 0xE8, 0x02, 0x00, 0xCB])
+# Crt code: CALL 0004 / RET / CALL 0000 / RET: 0000 and 0004 are call targets, 0003 is not
+CRT_CALLS = bytes([0xE8, 0x01, 0x00, 0xC3, 0xE8, 0xF9, 0xFF, 0xC3])
+
+
+def _crt_inputs(tmp_path, crt_len=0x10, publics="", a=A2):
+    """_synthetic_inputs plus a Crt CODE segment of `crt_len` bytes after System (CRT_CALLS,
+    then RETs), and an entry per block (1: block 0 +0, 2: block 2 +0). System is `a`, B, C."""
+    from test_tpu import _tpu
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [a, B, C], a + C)
+    tpl.write_bytes(_tpu("TPUQ", name=b"System", blocks=[(b, []) for b in (a, B, C)],
+                         entries=[(0, 0), (2, 0)]))
+    sys_len = len(a + C)
+    crt0 = 0x10 + ((sys_len + 15) // 16) * 16
+    image = b"\xCB" * 16 + a + C
+    image += b"\x90" * (crt0 - len(image)) + (CRT_CALLS + b"\xC3" * crt_len)[:crt_len]
+    hdr = bytearray(32)
+    hdr[0:2] = b"MZ"
+    struct.pack_into("<H", hdr, 8, 2)
+    exe.write_bytes(bytes(hdr) + image)
+    mp.write_text(
+        "\n Start  Stop   Length Name               Class\n\n"
+        f" 00000H 0000FH 00010H P                  CODE\n"
+        f" 00010H {0x10 + sys_len - 1:05X}H {sys_len:05X}H System             CODE\n"
+        f" {crt0:05X}H {crt0 + crt_len - 1:05X}H {crt_len:05X}H CRT                CODE\n\n"
+        "  Address         Publics by Value\n\n 0000:0000       Main\n" + publics)
+    return exe, mp, tpl, crt0
+
+
+def _rtlsrc_run(tmp_path, exe, mp, tpl, rows, *extra):
+    src = tmp_path / "rtl-names.csv"
+    src.write_text(SRCHDR + "".join(r + "\n" for r in rows))
+    out = tmp_path / "n.csv"
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--rtlsrc", src,
+             "--out", out, "--entries", tmp_path / "e.csv", "--seeds", tmp_path / "s.csv", *extra)
+    return r, out
+
+
+@needs_ndisasm
+def test_rtlsrc_system_row_placed_through_block(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    # full-link: A 0000-0006, B 0007-000a, C 000b-000f; the EXE links A then C at 1001:0000
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}",
+        f"System,0010,0000:0003,InA,internal,M.ASM:2,e,{REV}"])
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.unit, x.source) for x in read_names(out)] == [
+        ("1001:0008", "InC", "System", "rtlsrc"), ("1001:0003", "InA", "System", "rtlsrc")]
+    assert r.stdout.splitlines()[-1].endswith(
+        "syspas 0, rtlsrc 2), 2 entries placed, 2/3 blocks linked")
+
+
+@needs_ndisasm
+def test_rtlsrc_unlinked_block_skipped(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0008,InB,internal,M.ASM:3,e,{REV}"])
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert "rtlsrc skipped 1; System.InB (block 1 not linked)" in r.stdout.splitlines()
+
+
+@needs_ndisasm
+def test_rtlsrc_system_unit_len_of_another_tpu_is_error(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0011,0000:0003,InA,internal,M.ASM:2,e,{REV}"])
+    assert r.returncode == 1 and "unit_len" in r.stderr
+    assert not out.exists()
+
+
+@needs_ndisasm
+def test_crt_rows_skipped_when_segment_length_differs(tmp_path):
+    exe, mp, tpl, crt0 = _crt_inputs(tmp_path, crt_len=0x10)
+    seg = f"{0x1000 + crt0 // 16:04x}"
+    rows = [f"Crt,0010,0000:0004,CrtOpen,internal,CRT.ASM:5,e,{REV}",
+            f"Crt,0010,0000:0000,Break,pas,CRT.PAS:9,e,{REV}"]
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, rows)
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.unit, x.source) for x in read_names(out)] == [
+        (f"{seg}:0004", "CrtOpen", "Crt", "rtlsrc"), (f"{seg}:0000", "Break", "Crt", "rtlsrc")]
+    exe, mp, tpl, _ = _crt_inputs(tmp_path, crt_len=0x20)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, rows)
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert ("rtlsrc skipped 2; Crt.CrtOpen (Crt segment is 0020 bytes, the rows are for 0010); "
+            "Crt.Break (Crt segment is 0020 bytes, the rows are for 0010)") in r.stdout.splitlines()
+
+
+@needs_ndisasm
+def test_rtlsrc_pending_rows_name_nothing(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        "System,0010,0000:0003,InA,internal,M.ASM:2,e,pending",
+        "Crt,0010,0000:0004,CrtOpen,internal,CRT.ASM:5,e,pending"])
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert "rtlsrc skipped 0" in r.stdout.splitlines()
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:0007,0"]
+
+
+@needs_ndisasm
+def test_rtlsrc_same_name_duplicate_dropped(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0000,HaltError,public,M.ASM:1,e,{REV}"], "--tiers", tiers)
+    assert r.returncode == 0, r.stderr
+    assert [(x.name, x.source) for x in read_names(out)] == [("HaltError", "same-slot")]
+    assert ("rtlsrc skipped 1; System.HaltError (duplicate of the same-slot row at 1001:0000)"
+            in r.stdout.splitlines())
+    assert r.stdout.splitlines()[-1].endswith("tiers 1, rtlsrc 0), 2 entries placed, 2/3 blocks linked")
+
+
+@needs_ndisasm
+def test_rtlsrc_other_name_on_named_address_is_error(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0000,Other,internal,M.ASM:1,e,{REV}"], "--tiers", tiers)
+    assert r.returncode == 1 and "1001:0000" in r.stderr and "HaltError" in r.stderr
+    assert not out.exists()
+
+
+@needs_ndisasm
+def test_rtlsrc_rows_are_seeded_and_report_containing_entry(tmp_path):
+    """Call-target rows are named and seeded (a no-return name flags its seed)."""
+    exe, mp, tpl, crt0 = _crt_inputs(tmp_path, publics=" 0002:0003       CrtPub\n")
+    assert crt0 == 0x20
+    seg = f"{0x1000 + crt0 // 16:04x}"
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0003,RangeError,public,M.ASM:2,e,{REV}",
+        f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}",
+        f"Crt,0010,0000:0004,CrtOpen,internal,CRT.ASM:5,e,{REV}"], "--tiers", tiers)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,1", "1001:0003,1", "1001:0007,0",
+        "1001:0008,0", f"{seg}:0004,0"]
+    assert ("rtlsrc seeds 3; RangeError in HaltError; InC in entry 2; CrtOpen in CrtPub"
+            in r.stdout.splitlines())
+
+
+@needs_ndisasm
+def test_rtlsrc_fall_through_row_neither_seeded_nor_named(tmp_path):
+    """A row reached only by falling through (no near CALL targets it, no entry there) gets
+    no name and no seed; its skip reason says why."""
+    exe, mp, tpl, crt0 = _crt_inputs(tmp_path)
+    seg = f"{0x1000 + crt0 // 16:04x}"
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0006,Fall,internal,M.ASM:2,e,{REV}",
+        f"Crt,0010,0000:0003,CrtFall,internal,CRT.ASM:5,e,{REV}"])
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:0007,0"]
+    assert ("rtlsrc skipped 2; System.Fall (no function start (no call target)); "
+            "Crt.CrtFall (no function start (no call target))") in r.stdout.splitlines()
+    assert "rtlsrc seeds 0" in r.stdout.splitlines()
+    # the same bytes with the row on a CALL target: named and seeded
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"Crt,0010,0000:0004,CrtOpen,internal,CRT.ASM:5,e,{REV}"])
+    assert [(x.address, x.name) for x in read_names(out)] == [(f"{seg}:0004", "CrtOpen")]
+    assert f"{seg}:0004,0" in (tmp_path / "s.csv").read_text().splitlines()
+
+
+@needs_ndisasm
+def test_rtlsrc_row_at_entry_named_without_new_seed(tmp_path):
+    """A row at a placed entry address (a function start already) is named; it adds no
+    rtlsrc seed (the entry's own seed is the only one there)."""
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:000b,AtEntry,entry:2,M.ASM:2,e,{REV}"])
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.source) for x in read_names(out)] == [
+        ("1001:0007", "AtEntry", "rtlsrc")]
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:0007,0"]
+    assert "rtlsrc seeds 0" in r.stdout.splitlines()
+
+
+@needs_ndisasm
+def test_near_call_targets_spans_and_kinds():
+    """Direct near CALLs count; far, indirect calls and jumps do not; decoding restarts at
+    each known start, so a data byte before a start cannot hide the call after it."""
+    from tpfidb.tpnames import near_call_targets
+    code = bytes([0xE8, 0x0A, 0x00,              # 0000 call 000d
+                  0x9A, 0x00, 0x00, 0x00, 0x00,  # 0003 call far
+                  0xFF, 0xD3,                    # 0008 call bx
+                  0xE9, 0x00, 0x00,              # 000a jmp 000d
+                  0xC3,                          # 000d ret
+                  0xE8,                          # 000e stray byte (data)
+                  0xE8, 0x00, 0x00,              # 000f call 0012
+                  0xC3])                         # 0012 ret
+    assert near_call_targets(code, [0x0F]) == {0x0D, 0x12}
+
+
+@needs_ndisasm
+def test_without_rtlsrc_output_unchanged(tmp_path):
+    """A committed-format NAMES/SEEDS pair (6.0 --tiers path) is reproduced byte for byte
+    with no --rtlsrc, and also with an all-pending --rtlsrc CSV."""
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    base = ["--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--tiers", tiers,
+            "--entries", tmp_path / "e.csv"]
+    r = _run(*base, "--out", tmp_path / "n.csv", "--seeds", tmp_path / "s.csv")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "n.csv").read_bytes() == (
+        b"address,name,unit,source\n1001:0000,HaltError,System,same-slot\n")
+    assert (tmp_path / "s.csv").read_bytes() == b"address,noreturn\n1001:0000,1\n1001:0007,0\n"
+    assert r.stdout.splitlines()[-1] == (
+        f"TPNAMES {tmp_path / 'n.csv'}: 1 rows (tpmap 0, syspas 0, tiers 1), 2 entries placed, "
+        f"2/3 blocks linked")
+    assert not any(line.startswith("rtlsrc") for line in r.stdout.splitlines())
+    src = tmp_path / "p.csv"
+    src.write_text(SRCHDR + "System,0010,0000:0003,InA,internal,M.ASM:2,e,pending\n")
+    r2 = _run(*base, "--out", tmp_path / "n2.csv", "--seeds", tmp_path / "s2.csv", "--rtlsrc", src)
+    assert r2.returncode == 0, r2.stderr
+    assert (tmp_path / "n2.csv").read_bytes() == (tmp_path / "n.csv").read_bytes()
+    assert (tmp_path / "s2.csv").read_bytes() == (tmp_path / "s.csv").read_bytes()
+
+
+@needs_ndisasm
+def test_rtlsrc_name_at_another_address_is_error(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0003,HaltError,internal,M.ASM:1,e,{REV}"], "--tiers", tiers)
+    assert r.returncode == 1 and "1001:0000 already names it" in r.stderr, r.stderr
+    assert not out.exists()
+    # one name in two units (System and Crt) is allowed: the guard is per unit
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:0003,Foo,internal,M.ASM:1,e,{REV}",
+        f"Crt,0010,0000:0004,Foo,internal,CRT.ASM:5,e,{REV}"])
+    assert r.returncode == 0, r.stderr   # another unit: fine
+    assert [x.name for x in read_names(out)] == ["Foo", "Foo"]

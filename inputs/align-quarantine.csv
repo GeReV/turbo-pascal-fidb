@@ -1,0 +1,33 @@
+slug,module,anchor,reason
+60-1990,TGPC,,"BP7 rewrote TGPC: the source CALL at TGPC.ASM:86 aligns with a 6.0 call to block offset 0073, which is not InOutProc (TGPC.ASM:264, candidates 0103-0112)"
+60-1991,TGPC,,"BP7 rewrote TGPC: the source CALL at TGPC.ASM:86 aligns with a 6.0 call to block offset 0073, which is not InOutProc (TGPC.ASM:264, candidates 0103-0112)"
+60-1990,SETH,,ZBitMask (SETH.ASM:149): code at the entry (block offset 00ae) does not follow the source (mnemonic alignment lands at 00b4)
+60-1991,SETH,,ZBitMask (SETH.ASM:149): code at the entry (block offset 00ae) does not follow the source (mnemonic alignment lands at 00b4)
+55,SETH,,ZBitMask (SETH.ASM:149): code at the entry (block offset 00ae) does not follow the source (mnemonic alignment lands at 00b4)
+60-1990,DINT,,Int2Str (DINT.ASM:29): code at the entry (block offset 0000) does not follow the source anywhere in the routine (mnemonic alignment lands at 0015)
+60-1991,DINT,,Int2Str (DINT.ASM:29): code at the entry (block offset 0000) does not follow the source anywhere in the routine (mnemonic alignment lands at 0015)
+55,DINT,,Int2Str (DINT.ASM:29): code at the entry (block offset 0000) does not follow the source anywhere in the routine (mnemonic alignment lands at 0015)
+60-1990,LONG,LongMul,LongMul (LONG.ASM:40): the source starts with an 80386 test and branch (LONG.ASM:42-43) that the code at block offset 0004 lacks; the code has only the 16-bit path
+60-1990,LONG,LongDiv,LongDiv (LONG.ASM:76): the source starts with an 80386 test and branch (LONG.ASM:78-79) that the code at block offset 001f lacks; the code has only the 16-bit path
+60-1990,LONG,LongShr,LongShr (LONG.ASM:164): the source starts with an 80386 test and branch (LONG.ASM:166-167) that the code at block offset 008d lacks; the code has only the 16-bit path
+60-1990,LONG,LongShl,LongShl (LONG.ASM:185): the source starts with an 80386 test and branch (LONG.ASM:187-188) that the code at block offset 0099 lacks; the code has only the 16-bit path
+60-1990,STRH,SPos,SPos (STRH.ASM:141): the code at block offset 00b9 does not start with the source's ENTRY frame setup (STRH.ASM:146); it clears the direction flag first and has no frame
+60-1990,TCTL,AssignText,"AssignText (TCTL.ASM:53): the PChar variant AssignTextC (TCTL.ASM:47) is absent, and with it the flag clear at TCTL.ASM:55; the code at block offset 0000 starts at the instruction of TCTL.ASM:56"
+60-1990,FCTL,AssignFile,"AssignFile (FCTL.ASM:49): the PChar variant AssignFileC (FCTL.ASM:43) is absent, and with it the flag clear at FCTL.ASM:51; the code at block offset 0000 starts at the instruction of FCTL.ASM:52"
+60-1990,FDIR,RenameFile,"RenameFile (FDIR.ASM:62): the PChar variant RenameFileC (FDIR.ASM:56) is absent, and with it the flag clear at FDIR.ASM:68; the code at block offset 0017 starts at the frame setup"
+60-1991,LONG,LongMul,LongMul (LONG.ASM:40): the source starts with an 80386 test and branch (LONG.ASM:42-43) that the code at block offset 0004 lacks; the code has only the 16-bit path
+60-1991,LONG,LongDiv,LongDiv (LONG.ASM:76): the source starts with an 80386 test and branch (LONG.ASM:78-79) that the code at block offset 001f lacks; the code has only the 16-bit path
+60-1991,LONG,LongShr,LongShr (LONG.ASM:164): the source starts with an 80386 test and branch (LONG.ASM:166-167) that the code at block offset 008d lacks; the code has only the 16-bit path
+60-1991,LONG,LongShl,LongShl (LONG.ASM:185): the source starts with an 80386 test and branch (LONG.ASM:187-188) that the code at block offset 0099 lacks; the code has only the 16-bit path
+60-1991,STRH,SPos,SPos (STRH.ASM:141): the code at block offset 00b9 does not start with the source's ENTRY frame setup (STRH.ASM:146); it clears the direction flag first and has no frame
+60-1991,TCTL,AssignText,"AssignText (TCTL.ASM:53): the PChar variant AssignTextC (TCTL.ASM:47) is absent, and with it the flag clear at TCTL.ASM:55; the code at block offset 0000 starts at the instruction of TCTL.ASM:56"
+60-1991,FCTL,AssignFile,"AssignFile (FCTL.ASM:49): the PChar variant AssignFileC (FCTL.ASM:43) is absent, and with it the flag clear at FCTL.ASM:51; the code at block offset 0000 starts at the instruction of FCTL.ASM:52"
+60-1991,FDIR,RenameFile,"RenameFile (FDIR.ASM:62): the PChar variant RenameFileC (FDIR.ASM:56) is absent, and with it the flag clear at FDIR.ASM:68; the code at block offset 0017 starts at the frame setup"
+55,LONG,LongMul,LongMul (LONG.ASM:40): the source starts with an 80386 test and branch (LONG.ASM:42-43) that the code at block offset 0004 lacks; the code has only the 16-bit path
+55,LONG,LongDiv,LongDiv (LONG.ASM:76): the source starts with an 80386 test and branch (LONG.ASM:78-79) that the code at block offset 001f lacks; the code has only the 16-bit path
+55,LONG,LongShr,LongShr (LONG.ASM:164): the source starts with an 80386 test and branch (LONG.ASM:166-167) that the code at block offset 008d lacks; the code has only the 16-bit path
+55,LONG,LongShl,LongShl (LONG.ASM:185): the source starts with an 80386 test and branch (LONG.ASM:187-188) that the code at block offset 0099 lacks; the code has only the 16-bit path
+55,STRH,SPos,SPos (STRH.ASM:141): the code at block offset 00b9 does not start with the source's ENTRY frame setup (STRH.ASM:146); it clears the direction flag first and has no frame
+55,TCTL,AssignText,"AssignText (TCTL.ASM:53): the PChar variant AssignTextC (TCTL.ASM:47) is absent, and with it the flag clear at TCTL.ASM:55; the code at block offset 0000 starts at the instruction of TCTL.ASM:56"
+55,FCTL,AssignFile,"AssignFile (FCTL.ASM:49): the PChar variant AssignFileC (FCTL.ASM:43) is absent, and with it the flag clear at FCTL.ASM:51; the code at block offset 0000 starts at the instruction of FCTL.ASM:52"
+55,FDIR,RenameFile,"RenameFile (FDIR.ASM:62): the PChar variant RenameFileC (FDIR.ASM:56) is absent, and with it the flag clear at FDIR.ASM:68; the code at block offset 0017 starts at the frame setup"

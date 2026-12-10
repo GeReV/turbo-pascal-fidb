@@ -34,6 +34,22 @@ every 7.x probe; on a target FID could put InOutProc's name on FlushProc. Named 
 with one hash inside a library are not touched (they have names; FID's own duplicate
 handling and parent/child relations separate them). Rule 3 is independent of rules 1 and 2;
 an exclusion lists every rule that hit it (`rules`).
+
+Rule 4 (`named_twins=True`): within one library, when two or more NAMED functions share a full
+hash under different names, every one of them is excluded (by that hash). The measured case
+(round 3): the four 7-code-unit stubs System.RealAddP/SubP/MulP/DivP share one hash in every
+library, and FID matched BGIDEMO's RealSubP as RealDivP. Excluding one name of a group would
+leave the others free to land on its code, so the whole group goes.
+`twin_names` restricts the rule: when given ({library: set of UPPER names}), a group is
+excluded only if EVERY one of its names is in that library's set, so a name from another
+source is never excluded by this rule. round1-build passes the names a probe took from
+reviewed RTL-source rows (NAMES.csv source `rtlsrc`), because the
+general rule measured a cost: it would also drop the Graph/Turbo3/Drivers sibling groups
+(GetMaxX/GetMaxY, Ellipse/Sector, ...) and with them 15 / 30 / 30 / 9 / 9 rows that round 2
+scored correct (5.5 / 6.0 x2 / 7.0 / 7.01); FID separates those by parent/child relations.
+A mixed group stays: 7.x FlushProc (rtlsrc) and InOutProc (rtl) share a hash; excluding both
+(an "any name listed" reading, measured) cost 60 correct rows per 7.x version (WriteEnd 20
+scored, FlushProc 20 and InOutProc 20 small) and removed no wrong row.
 """
 import csv
 from dataclasses import dataclass
@@ -44,6 +60,7 @@ NAMED = "IMPORTED"
 UNNAMED = "(unnamed)"
 INIT = "(unit initialization block)"
 TWIN = "(unnamed twin in the same library)"
+NAMED_TWIN = "(differently named twin in the same library: {})"
 
 
 @dataclass(frozen=True)
@@ -62,7 +79,7 @@ class Exclusion:
     full_hash: str
     others: tuple[str, ...]          # "<other library>: <name or (unnamed)>", sorted
     programs: tuple[str, ...] = ()   # programs of `library` where the name has this hash
-    rules: tuple[int, ...] = ()      # the rules (1, 2, 3) that exclude it
+    rules: tuple[int, ...] = ()      # the rules (1, 2, 3, 4) that exclude it
 
 
 def read_hashes(path, program: str) -> list[HashRow]:
@@ -75,7 +92,8 @@ def read_hashes(path, program: str) -> list[HashRow]:
 
 
 def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False,
-               unnamed_twins: bool = False) -> list[Exclusion]:
+               unnamed_twins: bool = False, named_twins: bool = False,
+               twin_names: dict[str, set[str]] | None = None) -> list[Exclusion]:
     by_hash: dict[str, dict[str, dict[str, str]]] = {}  # hash -> library -> UPPER -> spelling
     for lib, rows in libs.items():
         for r in rows:
@@ -101,6 +119,12 @@ def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False,
             if unnamed_twins and "" in by_hash[r.full_hash][lib]:
                 others.add(TWIN)
                 rules.add(3)
+            group = {k: n for k, n in by_hash[r.full_hash][lib].items() if k}
+            if (named_twins and len(group) > 1
+                    and (twin_names is None or group.keys() <= twin_names.get(lib, set()))):
+                others.add(NAMED_TWIN.format(", ".join(sorted(
+                    n for k, n in group.items() if k != r.name.upper()))))
+                rules.add(4)
             if others:
                 o, progs, rs = found.setdefault((lib, r.name, r.full_hash), (set(), set(), set()))
                 o |= others
@@ -124,6 +148,26 @@ def write_report(excl: list[Exclusion], path) -> None:
         for e in excl:
             w.writerow([e.library, e.name, e.full_hash, ";".join(e.programs), ";".join(e.others),
                         ";".join(map(str, e.rules))])
+
+
+def source_names(paths: list, source: str) -> set[str]:
+    """UPPER `Unit.name` that the NAMES.csv files at `paths` (the probes of ONE library) take
+    from `source`. A name that one probe takes from `source` and another probe from a
+    different source is an error (ValueError): rule 4's restriction would depend on which
+    probe was read."""
+    got: dict[str, set[str]] = {}
+    for path in paths:
+        with open(path, newline="") as f:
+            r = csv.DictReader(f)
+            if r.fieldnames is None or not {"name", "unit", "source"} <= set(r.fieldnames):
+                raise ValueError(f"{path}: not a NAMES.csv (needs name, unit, source columns)")
+            for x in r:
+                got.setdefault(f"{x['unit']}.{x['name']}".upper(), set()).add(x["source"])
+    mixed = sorted(n for n, s in got.items() if source in s and len(s) > 1)
+    if mixed:
+        raise ValueError(f"names from {source} in one probe and another source in another: "
+                         + ", ".join(f"{n} ({'/'.join(sorted(got[n]))})" for n in mixed))
+    return {n for n, s in got.items() if source in s}
 
 
 def library_dirs(pairs: list[tuple[str, Path]]) -> dict[str, list[HashRow]]:

@@ -1,0 +1,445 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tpprotos — typed prototype rows for the runtime routines a TP FidDb names (round 3, Part B).
+#
+# Why it exists: the FidDb gives a matched routine a name only. Its parameters, return value
+# and calling convention are in Borland's interface texts and RTL assembly source; this tool
+# turns them into one reviewable row per FID name, so later tasks can build a .gdt and a
+# sidecar that apply exact storage. Method, cells and the hand rules: src/tpfidb/protos.py.
+#
+# Usage:
+#   scripts/tpprotos table --slug 70 --listfid local/r6/listfid.tsv --int-dir local/tp/70 \
+#       --review inputs/proto-review-70.csv --out $TMPDIR/prototypes-70.csv \
+#       --structs $TMPDIR/structs-70.csv      (--rtl: derived from the slug)
+#   scripts/tpprotos validate --slug 70 --table reports/prototypes-70.csv \
+#       --project local/ghidra/tpfid6/tpfid6 --work $TMPDIR/v70 \
+#       --out reports/validation-70.csv --checks local/r6/protos/checks-70.csv
+#   scripts/tpprotos gdt-spec --slug 70 --table reports/prototypes-70.csv \
+#       --structs reports/structs-70.csv --validation reports/validation-70.csv \
+#       --fidb dist/r6/turbo-pascal-real-mode.fidb --fidb dist/r6/turbo-pascal-7-real-mode.fidb \
+#       --out $TMPDIR/gdt-spec-70.json
+#   scripts/tpprotos sidecar --slug 70 --table reports/prototypes-70.csv \
+#       --structs reports/structs-70.csv --validation reports/validation-70.csv \
+#       --fidb dist/r6/turbo-pascal-real-mode.fidb --fidb dist/r6/turbo-pascal-7-real-mode.fidb \
+#       --out dist/r6/prototypes-70.json
+#   scripts/tpprotos --help
+# The whole chain, with the BuildTpGdt.java step: reports/round3-rtl.md, "Rebuilding the
+# prototype artifacts".
+#
+# gdt-spec: the JSON ghidra_scripts/BuildTpGdt.java builds TP-RTL-<slug>.gdt from. Rows:
+# reviewed (`controller+review`) `pascal_*` rows whose name has status `pass` for the slug in
+# --validation (header starting `slug,name,status,row_sha`; status pass|fail; row_sha =
+# protos.row_sha: sha256 hex of `params|returns|distance|kind`; further columns ignored;
+# other slugs ignored; an ABSENT file is an error (exit 1), an empty one passes no row; a
+# name not in the table or a stale row_sha is refused), a far/near distance (an empty one is skipped and counted) and a
+# result the 16-bit convention can express (AL, AX, DX:AX or a stack result pointer; others,
+# e.g. Real48 in DX:BX:AX, are skipped as return_not_expressible) and parameter offsets
+# Ghidra's stock convention gives (a 4-byte param at an offset not 4-aligned, and so every
+# later one, is not: storage_not_expressible; protos.ghidra_stack_offsets), and a base name
+# (after the last `.`) no other FID name of the library shares (Apply Function Data Types
+# matches the base name only: base_name_not_unique). Parameters reversed to C
+# order (the lowest stack offset first; a stack result pointer last, as `__result`, and
+# the return void: no source says the pointer also comes back in DX:AX).
+# --fidb: exactly the combined file and the slug's family file (by basename), both directly
+# in dist/r6; their sha256 is recorded. --out under dist/ must be under dist/r6. Last line:
+#   GDTSPEC <slug>: functions=<n> structures=<m> skipped unvalidated=<a> unreviewed=<b> not_pascal=<c> no_distance=<d> return_not_expressible=<e> storage_not_expressible=<f> base_name_not_unique=<g>
+#
+# sidecar: the JSON ghidra_scripts/ApplyTpPrototypes.java applies (protos.sidecar). Every
+# reviewed `pascal_*` / `register` row whose name has status `pass` in --validation (as for
+# gdt-spec), including the rows the .gdt cannot hold; parameters in Pascal order at exact
+# storage (stack entry offset or registers), a string result as the first parameter
+# `__result` with a void return, the stack purge of each pascal row with a distance, and
+# `conventions`: the cspec <prototype> XML of tp_real48, of each other register pattern
+# 3+ rows share, and of tp_reg_far / tp_reg_near (no pentries: the other register rows
+# with a distance); a row with no distance names none (the function keeps its own). Header: slug, library version, the paired FidDbs' sha256 (--fidb as for
+# gdt-spec), the --table file's sha256. Last line:
+#   SIDECAR <slug>: functions=<n> conventions=<c> skipped unvalidated=<a> unreviewed=<b> unknown=<d>
+#
+# validate: checks every reviewed `pascal_*` / `register` row against the compiled probe
+# programs of the slug's folder (/Turbo Pascal/<library>/real-mode) with
+# ghidra_scripts/ValidateTpPrototypes.java (its header states each check's model). The
+# project is never opened in place: its .gpr/.rep are copied into --work (hashed before the
+# copy and after the runs; a change is an error) and the copy is run with -process -readOnly
+# -noanalysis, after the prefs guard. The callee rule (a CALL reads/writes a callee's
+# registers only when the callee has a validated register row) is a FIXED POINT computed
+# here: run 1 counts no callee; each further run counts the register rows that passed the
+# previous one, until the set repeats (at most MAX_ITERATIONS runs; an oscillation is an
+# error). Pass rule: every check passes in every program holding the row, and >= 1 program
+# holds it. Writes --out (`slug,name,status,row_sha,held,failed`; read_validation reads the
+# first four) and --checks (default checks-<slug>.csv beside --out: the last run's lines). Last line:
+#   VALIDATE <slug>: rows=<n> pass=<p> fail=<f> absent=<a> iterations=<k> programs=<m>
+# Exit: 0 written; 1 an input error, a failed prefs guard, a Ghidra run without one OK
+# sentinel per program, or no fixed point; 2 usage; 3 --out or checks-<slug>.csv exists.
+#
+# table: one row per distinct FID name of the slug's library in --listfid (FIDFUNC rows),
+# every row `pending`. Interface texts: --int-dir's .INT (6.0/7.x) / unit .DOC (5.5), else the
+# version's own unit .PAS in --int-dir, else the RTL's .PAS (--rtl; cited as <tree>/X.PAS,
+# e.g. rtl00/MSGBOX.PAS); System from the RTL .ASM only (rtlsrc rows located by the `where` of
+# --inputs/rtl-names-<slug>.csv, others by a label unique among SYSTEM.PAS's real-mode {$L}
+# modules). --structs: FileRec/TextRec/Real48 from --rtl's SE.ASM checked against the
+# version's DOS interface text. Hand rows (Task 9) are filled by convention (a), from
+# --hand (default --inputs/proto-hand-<slug>.csv, if present; basis (b) fills and examined
+# (c) reasons), or left unknown (c); see protos.py. Stdout: `hand convention: <n>`,
+# `hand source: <n>`, `hand unknown <reason>: <n>` lines, `rows citing the RTL .PAS: <n>`,
+# then last:
+#   TPPROTOS <slug>: <n> rows (pas_interface <a>, asm_arg <b>, asm_comment <c>, hand <d>) confirmed=<x> rejected=<y> unknown=<z>
+#   (one line; the counts are the review verdicts confirm / reject / unknown-ok)
+# --review FILE (inputs/proto-review-<slug>.csv): the controller's verdicts, one per table
+# name (confirm | unknown-ok | reject); every row is then `controller+review`, a rejected row
+# becomes an unknown hand row (source `unknown: <reason>`). Without --review every row is
+# `pending` and the counts are 0.
+#
+# Exit codes: 0 written; 1 an input error (SE.ASM disagrees with the DOS record layout, no
+# FID name, a --hand row that does not apply (bad type, flag, register, location), a row
+# failing the read_table cell checks, a review file that does not name every row
+# exactly once, an unknown-ok on a placed row or a confirm on an unknown row); 2 usage; 3 --out holds a reviewed row and
+# --review was not given (a reviewed table is only ever rewritten from its review file).
+# gdt-spec: 0 written; 1 an input error (bad table/structs/validation file, a wrong or
+# FidDb pairing outside dist/r6, a stale or unknown validation row, offsets not increasing
+# in C order, --out in dist/ outside dist/r6); 2 usage; 3 --out exists.
+# sidecar: as gdt-spec (no C-order check; instead stack offsets out of Pascal order or a
+# register location the type does not fill are input errors, exit 1).
+import argparse
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import protos  # noqa: E402
+
+
+def table(a) -> int:
+    want = protos.rtl_tree(a.slug, Path(__file__).resolve().parent.parent)
+    rtl = Path(a.rtl) if a.rtl else want
+    if rtl.name in protos.RTL_TREES and rtl.name != want.name:
+        print(f"tpprotos: --rtl {rtl} contradicts slug {a.slug} (its RTL tree is "
+              f"{want.name})", file=sys.stderr)
+        return 2
+    out = Path(a.out)
+    if out.exists():
+        try:
+            rows = protos.read_table(out)
+        except ValueError as e:
+            print(f"tpprotos: {e}; refusing to overwrite", file=sys.stderr)
+            return 3
+        rev = protos.PROTO_HEADER.index("reviewer")
+        if not a.review and any(r[rev] != "pending" for r in rows):
+            print(f"tpprotos: {out} holds reviewed rows and no --review was given; "
+                  f"refusing to overwrite", file=sys.stderr)
+            return 3
+    names = protos.listfid_names(Path(a.listfid), a.slug)
+    if not names:
+        print(f"tpprotos: no FID name of slug {a.slug} in {a.listfid}", file=sys.stderr)
+        return 1
+    int_dir = Path(a.int_dir)
+    dos = sorted(p for p in int_dir.iterdir()
+                 if p.stem.upper() == "DOS" and p.suffix.upper() in (".INT", ".DOC"))
+    try:
+        st = protos.structs((rtl / "SE.ASM").read_bytes().decode("latin-1"),
+                            dos[0].read_bytes().decode("latin-1"))
+    except (ValueError, IndexError, OSError) as e:
+        print(f"tpprotos: structs: {e}", file=sys.stderr)
+        return 1
+    src = protos.load_sources(a.slug, int_dir, rtl, Path(a.inputs))
+    hand_path = Path(a.hand) if a.hand else Path(a.inputs) / f"proto-hand-{a.slug}.csv"
+    try:
+        hand = protos.read_hand(hand_path) if (a.hand or hand_path.exists()) else {}
+        rows = protos.rows_for(a.slug, names, src, hand)
+    except (ValueError, OSError) as e:
+        print(f"tpprotos: hand: {e}", file=sys.stderr)
+        return 1
+    counts = dict.fromkeys(protos.VERDICTS, 0)
+    if a.review:
+        try:
+            counts = protos.apply_review(rows, protos.read_review(Path(a.review)))
+        except (ValueError, OSError) as e:
+            print(f"tpprotos: review: {e}", file=sys.stderr)
+            return 1
+    col = {h: i for i, h in enumerate(protos.PROTO_HEADER)}
+    for r in rows:   # the same cell checks read_table makes, before anything is written
+        try:
+            protos.check_cells(protos.row_cells(r), col)
+        except ValueError as e:
+            print(f"tpprotos: {r.name}: {e}", file=sys.stderr)
+            return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    protos.write_table(rows, out)
+    protos.write_structs(st, Path(a.structs))
+    hand_rows = [r for r in rows if r.source_kind == "hand"]
+    for basis in ("convention", "source"):
+        print(f"hand {basis}: {sum(r.basis == basis for r in hand_rows)}")
+    reasons = Counter(r.reason for r in hand_rows if r.basis == "unknown")
+    for why, n in sorted(reasons.items()):
+        print(f"hand unknown {why}: {n}")
+    print(f"rows citing the RTL .PAS: {sum(r.rtl_pas for r in rows)}")
+    c = Counter(r.source_kind for r in rows)
+    print(f"TPPROTOS {a.slug}: {len(rows)} rows (pas_interface {c['pas_interface']}, "
+          f"asm_arg {c['asm_arg']}, asm_comment {c['asm_comment']}, hand {c['hand']}) "
+          f"confirmed={counts['confirm']} rejected={counts['reject']} "
+          f"unknown={counts['unknown-ok']}")
+    return 0
+
+
+def gdt_spec(a) -> int:
+    r6 = Path(__file__).resolve().parent.parent / "dist" / "r6"
+    out = Path(a.out)
+    rc = _out_ok(out)
+    if rc:
+        return rc
+    try:
+        # the pairing is with dist/r6 only (checked before any FidDb is read); the
+        # top-level dist/*.fidb and dist/r5/ are the user's files
+        spec = protos.gdt_spec(a.slug, protos.read_table(Path(a.table)),
+                               protos.read_structs(Path(a.structs)),
+                               protos.read_validation(Path(a.validation), a.slug),
+                               [Path(f) for f in a.fidb], r6)
+    except (ValueError, OSError) as e:
+        print(f"tpprotos: gdt-spec: {e}", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "x") as f:
+        json.dump(spec, f, indent=1)
+        f.write("\n")
+    sk = spec["skipped"]
+    print(f"GDTSPEC {a.slug}: functions={len(spec['functions'])} "
+          f"structures={len(spec['structures'])} skipped unvalidated={sk['unvalidated']} "
+          f"unreviewed={sk['unreviewed']} not_pascal={sk['not_pascal']} "
+          f"no_distance={sk['no_distance']} "
+          f"return_not_expressible={sk['return_not_expressible']} "
+          f"storage_not_expressible={sk['storage_not_expressible']} "
+          f"base_name_not_unique={sk['base_name_not_unique']}")
+    return 0
+
+
+def _out_ok(out: Path) -> int:
+    """0, or the exit code refusing --out: 1 under dist/ outside dist/r6, 3 existing."""
+    root = Path(__file__).resolve().parent.parent
+    dist, r6 = root / "dist", root / "dist" / "r6"
+    o = out.resolve()
+    if dist in o.parents and r6 not in o.parents:
+        # nothing in dist/ outside dist/r6 is ever written
+        print(f"tpprotos: {out}: under dist/ but outside dist/r6", file=sys.stderr)
+        return 1
+    if out.exists():
+        print(f"tpprotos: {out} already exists; refusing to overwrite", file=sys.stderr)
+        return 3
+    return 0
+
+
+def sidecar(a) -> int:
+    import hashlib
+    out = Path(a.out)
+    rc = _out_ok(out)
+    if rc:
+        return rc
+    r6 = Path(__file__).resolve().parent.parent / "dist" / "r6"
+    try:
+        table_path = Path(a.table)
+        sc = protos.sidecar(a.slug, protos.read_table(table_path),
+                            protos.read_structs(Path(a.structs)),
+                            protos.read_validation(Path(a.validation), a.slug),
+                            [Path(f) for f in a.fidb], r6,
+                            hashlib.sha256(table_path.read_bytes()).hexdigest())
+    except (ValueError, OSError) as e:
+        print(f"tpprotos: sidecar: {e}", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "x") as f:
+        json.dump(sc, f, indent=1)
+        f.write("\n")
+    sk = sc["skipped"]
+    print(f"SIDECAR {a.slug}: functions={len(sc['functions'])} "
+          f"conventions={len(sc['conventions'])} skipped unvalidated={sk['unvalidated']} "
+          f"unreviewed={sk['unreviewed']} unknown={sk['unknown']}")
+    return 0
+
+
+MAX_ITERATIONS = 6
+
+
+def _tree_sha(root: Path) -> dict[str, str]:
+    import hashlib
+    return {str(f.relative_to(root)): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in sorted(root.rglob("*")) if f.is_file()}
+
+
+def validate(a) -> int:
+    import shutil
+    import subprocess
+    root = Path(__file__).resolve().parent.parent
+    out = Path(a.out)
+    checks_out = Path(a.checks) if a.checks else out.parent / f"checks-{a.slug}.csv"
+    for p in (out, checks_out):
+        if p.exists():
+            print(f"tpprotos: {p} already exists; refusing to overwrite", file=sys.stderr)
+            return 3
+    project = Path(a.project)
+    gpr, rep = project.with_suffix(".gpr"), project.with_suffix(".rep")
+    if not gpr.is_file() or not rep.is_dir():
+        print(f"tpprotos: no Ghidra project {project}", file=sys.stderr)
+        return 1
+    work = Path(a.work)
+    if work.exists() and any(work.iterdir()):
+        print(f"tpprotos: --work {work} is not empty", file=sys.stderr)
+        return 1
+    try:
+        rows = protos.read_table(Path(a.table))
+    except (ValueError, OSError) as e:
+        print(f"tpprotos: validate: {e}", file=sys.stderr)
+        return 1
+    # the probe project is only ever opened as a copy (-readOnly on the copy too); the
+    # original's files are hashed before the copy and after the runs
+    before = _tree_sha(rep)
+    copy = work / "proj"
+    copy.mkdir(parents=True)
+    shutil.copy2(gpr, copy / gpr.name)
+    shutil.copytree(rep, copy / rep.name)
+    if _tree_sha(copy / rep.name) != before:
+        print("tpprotos: the project copy differs from the original", file=sys.stderr)
+        return 1
+    folder = f"/Turbo Pascal/{protos.SLUG_LIBRARY[a.slug]}/real-mode"
+    programs = protos.index_programs(copy / rep.name, folder)
+    if a.program:
+        if a.program not in programs:
+            print(f"tpprotos: no program {a.program} in {folder}", file=sys.stderr)
+            return 1
+        programs = [a.program]
+    if not programs:
+        print(f"tpprotos: no program in {folder}", file=sys.stderr)
+        return 1
+    guard = subprocess.run(["bash", "-c", 'source <(sed -n "/^fid_prefs_check()/,/^}/p" '
+                            'scripts/round1-build); fid_prefs_check '
+                            'local/ghidra-home/.config/ghidra'], cwd=root, timeout=60)
+    if guard.returncode != 0:
+        print("tpprotos: prefs guard failed (a user FidDb is registered)", file=sys.stderr)
+        return 1
+    callees: set[str] = set()
+    history: list[set[str]] = []
+    for it in range(1, MAX_ITERATIONS + 1):
+        spec = work / f"spec-{it}.json"
+        chk = work / f"checks-{it}.csv"
+        try:
+            spec.write_text(json.dumps(protos.validate_spec(a.slug, rows, callees), indent=1)
+                            + "\n")
+        except ValueError as e:
+            print(f"tpprotos: validate: {e}", file=sys.stderr)
+            return 1
+        cmd = [str(root / "scripts/ghidra-headless"), str(copy), f"{project.name}{folder}",
+               "-process", *([a.program] if a.program else []), "-readOnly", "-noanalysis",
+               "-scriptPath", str(root / "ghidra_scripts"),
+               "-postScript", "ValidateTpPrototypes.java", str(spec), str(chk)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
+        except subprocess.TimeoutExpired:
+            print(f"tpprotos: validate: Ghidra run {it} timed out", file=sys.stderr)
+            return 1
+        log = r.stdout + r.stderr
+        (work / f"ghidra-{it}.log").write_text(log)
+        sent = [line[line.find("VALIDATETPPROTOTYPES "):].removesuffix(" (GhidraScript)")
+                for line in log.splitlines() if "VALIDATETPPROTOTYPES " in line]
+        ok = sorted(s.split()[2].removeprefix("program=") for s in sent
+                    if s.startswith("VALIDATETPPROTOTYPES OK "))
+        if len(sent) != len(programs) or ok != sorted(programs):
+            print(f"tpprotos: validate: run {it}: sentinels {sent} for programs {programs} "
+                  f"(log {work / f'ghidra-{it}.log'})", file=sys.stderr)
+            return 1
+        try:
+            vrows = protos.validation_rows(a.slug, rows, protos.read_checks(chk), programs)
+        except (ValueError, OSError) as e:
+            print(f"tpprotos: validate: run {it}: {e}", file=sys.stderr)
+            return 1
+        kind = {r[0]: r[1] for r in rows}
+        nxt = {v[1] for v in vrows if v[2] == "pass" and kind[v[1]] == "register"}
+        print(f"iteration {it}: callees in={len(callees)} out={len(nxt)}")
+        if nxt == callees:
+            break
+        history.append(callees)
+        if nxt in history:
+            print(f"tpprotos: validate: the callee set oscillates (iteration {it})",
+                  file=sys.stderr)
+            return 1
+        callees = nxt
+    else:
+        print(f"tpprotos: validate: no fixed point in {MAX_ITERATIONS} iterations",
+              file=sys.stderr)
+        return 1
+    if _tree_sha(rep) != before:
+        print(f"tpprotos: validate: {rep} CHANGED during the run", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    checks_out.parent.mkdir(parents=True, exist_ok=True)
+    protos.write_validation(vrows, out)
+    shutil.copyfile(chk, checks_out)
+    checks = protos.read_checks(chk)
+    failed = Counter(c["check"] for c in checks if c["result"] == "fail")
+    for name, n in sorted(failed.items()):
+        print(f"failed check {name}: {n}")
+    st = Counter(v[2] for v in vrows)
+    absent = sum(v[4].startswith("0/") for v in vrows)
+    print(f"VALIDATE {a.slug}: rows={len(vrows)} pass={st['pass']} fail={st['fail']} "
+          f"absent={absent} iterations={it} programs={len(programs)}")
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="tpprotos", description="Typed prototype rows for the runtime routines a TP FidDb names; usage and exit codes are in this script's header comment.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    t = sub.add_parser("table", help="write the prototype table and struct CSV of a slug")
+    t.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
+    t.add_argument("--listfid", required=True)
+    t.add_argument("--int-dir", required=True)
+    t.add_argument("--rtl", default="", help="the RTL source tree (default: derived from the "
+                   "slug, local/round1/rtl01 for 701 and rtl00 otherwise; a tree named "
+                   "rtl00/rtl01 that is not the slug's is refused, exit 2)")
+    t.add_argument("--inputs", default=str(Path(__file__).resolve().parent.parent / "inputs"))
+    t.add_argument("--hand", default="", help="hand fills CSV (default: "
+                   "--inputs/proto-hand-<slug>.csv when it exists)")
+    t.add_argument("--review", default="", help="the controller's verdicts CSV "
+                   "(name,verdict,reason)")
+    t.add_argument("--out", required=True)
+    t.add_argument("--structs", required=True)
+    g = sub.add_parser("gdt-spec", help="write the JSON BuildTpGdt.java builds a slug's .gdt "
+                       "from")
+    g.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
+    g.add_argument("--table", required=True, help="reports/prototypes-<slug>.csv")
+    g.add_argument("--structs", required=True, help="reports/structs-<slug>.csv")
+    g.add_argument("--validation", required=True, help="Task 12's validation CSV "
+                   "(slug,name,status...); an absent file passes no row")
+    g.add_argument("--fidb", required=True, action="append",
+                   help="a paired FidDb (give the combined file and the slug's family file)")
+    g.add_argument("--out", required=True)
+    c = sub.add_parser("sidecar", help="write the JSON ApplyTpPrototypes.java applies "
+                       "(every validated reviewed row, exact storage)")
+    c.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
+    c.add_argument("--table", required=True, help="reports/prototypes-<slug>.csv")
+    c.add_argument("--structs", required=True, help="reports/structs-<slug>.csv")
+    c.add_argument("--validation", required=True, help="Task 12's validation CSV "
+                   "(slug,name,status,row_sha...); an absent file passes no row")
+    c.add_argument("--fidb", required=True, action="append",
+                   help="a paired FidDb (give the combined file and the slug's family file)")
+    c.add_argument("--out", required=True)
+    v = sub.add_parser("validate", help="check the reviewed rows against the probe "
+                       "programs (ValidateTpPrototypes.java) and write the validation CSV")
+    v.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
+    v.add_argument("--table", required=True, help="reports/prototypes-<slug>.csv")
+    v.add_argument("--project", required=True, help="the probe Ghidra project (DIR/NAME, "
+                   "e.g. local/ghidra/tpfid6/tpfid6); only a copy of it is opened")
+    v.add_argument("--work", required=True, help="an empty or absent scratch directory "
+                   "(the project copy, specs, Ghidra logs)")
+    v.add_argument("--program", default="", help="only this program of the slug's folder")
+    v.add_argument("--timeout", type=int, default=3600, help="seconds per Ghidra run")
+    v.add_argument("--out", required=True, help="reports/validation-<slug>.csv")
+    v.add_argument("--checks", default="", help="where the last run's check lines go "
+                   "(default: checks-<slug>.csv beside --out)")
+    a = p.parse_args()
+    return {"table": table, "gdt-spec": gdt_spec, "sidecar": sidecar,
+            "validate": validate}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

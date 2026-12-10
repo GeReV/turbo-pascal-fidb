@@ -1,0 +1,81 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# tplabels — index the code labels of the BP/TP RTL source into a CSV.
+#
+# Why it exists: round 3 names RTL routines from Borland's RTL source labels and places them in
+# compiled code. This lists every label of every RTL *.ASM (but SE.ASM, the macro file) as the
+# assembler sees it for real mode (WindowsVersion = DPMIVersion = 0): labels in branches that
+# are false for real mode and labels outside the code segment are not listed. Rule and parser:
+# src/tpfidb/rtlsrc.py. link_pos is the module's 1-based position in the list of object files
+# SYSTEM.PAS links for MSDOS (empty for modules System does not link).
+#
+# Usage:
+#   scripts/tplabels --rtl local/round1/rtl00 --out local/r6/labels-rtl00.csv
+#   scripts/tplabels --help
+#
+# Output: --out (overwritten), columns module,label,kind,directive,order,line,link_pos,skipbyte
+#   skipbyte = 1 for a code entry spelled as a lone DB opcode byte (kind public)
+#   kind = public|internal|data|local; directive = colon|PROC|LABEL|bare (`Name DB ...`); order = 0-based position
+#   among the module's labels. Stdout, last line:
+#   TPLABELS <dir>: <m> modules, <n> labels (public <a>, internal <b>, data <c>, local <d>)
+#
+# Exit codes: 0 written; 1 an input is unreadable or does not parse; 2 usage error.
+import argparse
+import csv
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tpfidb import rtlnames, rtlsrc  # noqa: E402
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"tplabels: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main() -> int:
+    head = []
+    for ln in Path(__file__).read_text().splitlines()[5:]:
+        if not ln.startswith("#"):
+            break
+        head.append(ln[2:] if ln.startswith("# ") else "")
+    ap = _Parser(prog="tplabels", description="\n".join(head),
+                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rtl", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    a = ap.parse_args()
+    try:
+        labels = rtlsrc.label_index(a.rtl)
+        link_pos: dict[str, int] = {}
+        sysp = next((p for p in a.rtl.iterdir() if p.name.upper() == "SYSTEM.PAS"), None)
+        if sysp is None:
+            print("tplabels: no SYSTEM.PAS: link_pos left empty", file=sys.stderr)
+        else:
+            mods = rtlnames.link_modules(sysp.read_bytes().decode("latin-1"), {"MSDOS"})
+            link_pos = {m: i for i, m in reversed(list(enumerate(mods, 1)))}
+        rows = []
+        for lab in labels:
+            rows.append([lab.module, lab.name, lab.kind, lab.directive, lab.order,
+                         lab.line, link_pos.get(lab.module, ""), int(lab.skipbyte)])
+        with open(a.out, "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["module", "label", "kind", "directive", "order", "line", "link_pos", "skipbyte"])
+            w.writerows(rows)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"tplabels: {e}", file=sys.stderr)
+        return 1
+    n = {k: sum(1 for lab in labels if lab.kind == k) for k in ("public", "internal", "data", "local")}
+    print(f"TPLABELS {a.rtl}: {len({lab.module for lab in labels})} modules, {len(labels)} labels "
+          f"(public {n['public']}, internal {n['internal']}, data {n['data']}, local {n['local']})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

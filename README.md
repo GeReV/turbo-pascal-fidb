@@ -5,20 +5,22 @@ unit functions in real-mode DOS binaries are named automatically.
 
 Design: see `docs/superpowers/specs/2026-12-08-tp-fidb-design.md` (§12 is the round-1
 amendment) and its round-2 addenda `docs/superpowers/specs/2026-12-09-tp-fidb-round2-60-1991-design.md`
-and `docs/superpowers/specs/2026-12-09-tp-fidb-round2-55-design.md`. The current measurements
-are in `reports/round2-55.md` (round 2, step 2: TP 5.5 added); step 1's (TP 6.0 (6-11-1991)
-added) are in `reports/round2.md`, and round 1's in `reports/round1.md` (start with its Final
+and `docs/superpowers/specs/2026-12-09-tp-fidb-round2-55-design.md`, and round 3's
+`docs/superpowers/specs/2026-12-09-tp-fidb-round3-rtl-design.md`. The current measurements
+are in `reports/round3-rtl.md` (round 3: RTL-source names and the prototype companion);
+round 2's are in `reports/round2-55.md` (step 2, TP 5.5 added) and `reports/round2.md` (step
+1, TP 6.0 (6-11-1991) added), and round 1's in `reports/round1.md` (start with its Final
 section). The project state is in `notes/STATE.md`.
 
 Borland files are never committed: not the archives, binaries, TPL/TPU/EXE/MAP files, RTL
-source, Ghidra projects, or `dist/*.fidb`. Everything Borland-derived lives under the
-git-ignored `local/`; only names, addresses and hashes are committed, in `reports/` and
-`inputs/hand-names-*.csv`.
+source, Ghidra projects, `dist/*.fidb`, or the `.gdt` and `.json` prototype files. Everything
+Borland-derived lives under the git-ignored `local/` or `dist/`; only names, addresses,
+hashes and reviewed rows are committed, in `reports/` and `inputs/`.
 
-## The database (round 2, step 2)
+## The database (round 3)
 
-`dist/r5/turbo-pascal-real-mode.fidb` (built locally, not committed) is one FidDb for the
-`x86:LE:16:Real Mode` language with five libraries and 2193 functions:
+`dist/r6/turbo-pascal-real-mode.fidb` (built locally, not committed) is one FidDb for the
+`x86:LE:16:Real Mode` language with five libraries and 2481 functions:
 
 | library (family/version/variant) | probes |
 |---|---|
@@ -29,48 +31,73 @@ git-ignored `local/`; only names, addresses and hashes are committed, in `report
 | `Turbo Pascal/7.01/real-mode` | 9 |
 
 Per-version files are built from the same project with the same exclusions; together they
-hold exactly the combined file's functions (308 + 841 + 1044 = 2193):
+hold exactly the combined file's functions (374 + 935 + 1172 = 2481):
 
 | file | libraries | functions |
 |---|---|---|
-| `dist/r5/turbo-pascal-5-real-mode.fidb` | 5.5 (5.0 joins it in a later step) | 308 |
-| `dist/r5/turbo-pascal-6.0-real-mode.fidb` | 6.0 (10-23-1990), 6.0 (6-11-1991) | 841 |
-| `dist/r5/turbo-pascal-7-real-mode.fidb` | 7.0 (1992), 7.01 | 1044 |
+| `dist/r6/turbo-pascal-5-real-mode.fidb` | 5.5 (5.0 joins it in a later step) | 374 |
+| `dist/r6/turbo-pascal-6.0-real-mode.fidb` | 6.0 (10-23-1990), 6.0 (6-11-1991) | 935 |
+| `dist/r6/turbo-pascal-7-real-mode.fidb` | 7.0 (1992), 7.01 | 1172 |
 
-**The `dist/r5/` files are new and not yet promoted.** The top-level `dist/*.fidb` files are
-still step 1's four-library build (`reports/round2.md`: combined 1921, 6.0 867, 7 1054) and
-were not touched. The user decides when the `dist/r5/` files replace them.
+### The `dist/r6/` files
+
+Every round-3 output, with its sha256 (`sha256sum dist/r6/*`). The prototype files are per
+version slug: `55` = 5.5, `60-1990` = 6.0 (10-23-1990), `60-1991` = 6.0 (6-11-1991), `70` =
+7.0 (1992), `701` = 7.01.
+
+| file | sha256 |
+|---|---|
+| `dist/r6/turbo-pascal-real-mode.fidb` | `f14ca80a497dc46791fe358d0368236ddcba7ad2f0b45297b6b2cfe4e4d8c269` |
+| `dist/r6/turbo-pascal-5-real-mode.fidb` | `c1bb3f5818c3b7646912cbc3c104a5594e7f4901c2b8e47ef7489ff59f65f856` |
+| `dist/r6/turbo-pascal-6.0-real-mode.fidb` | `8f7ffb2a75d6ed99d38b99b696917e28032eae50b33bb7914b2a080359fc3683` |
+| `dist/r6/turbo-pascal-7-real-mode.fidb` | `20e29fb6ad1b01383d7df6c7cb710b9eb740a6461551f4e953c7ad0e8dd0342a` |
+| `dist/r6/TP-RTL-55.gdt` | `305b553cf21fb03e765875a437268e28ec458ad5290e645ca73bf6405a1c8397` |
+| `dist/r6/TP-RTL-60-1990.gdt` | `d6c00a11bf455a4340dace93a4104f46c8ff4148653f15412869ac0ca646e8cc` |
+| `dist/r6/TP-RTL-60-1991.gdt` | `35862a9b3b5371afbd50617233f9890740569c05829c80a4122e9d30d8b5cb2c` |
+| `dist/r6/TP-RTL-70.gdt` | `0c103405b484de447430f959634ba32de776fc1c68b3fddc25f20b8f994955c8` |
+| `dist/r6/TP-RTL-701.gdt` | `c28f0bc75a670ba4c8c8f5c54c49be85e05bcf1e4c9364d942a77daa34f7a567` |
+| `dist/r6/prototypes-55.json` | `200dab7aad7262d86235d6fc2e4977d01825960a198d7b2edde4c85df0456b70` |
+| `dist/r6/prototypes-60-1990.json` | `76d58a5e5b8e95f5ed04a3ed32103fadc29318ea26df07996f1f6d088e54cb3f` |
+| `dist/r6/prototypes-60-1991.json` | `f0503d4258ae66124b23c601f7acc0dbc86dec3fcb94e0483bf4ffb0103bfe64` |
+| `dist/r6/prototypes-70.json` | `00e549682dc0a8431310c55642e573bbbc1517b96688e81aa5cb7f2498cb203f` |
+| `dist/r6/prototypes-701.json` | `cac6dbd31669a9e01b45c1357c5239afbf3f9aea79cc41c8b5d3be67db6cccf0` |
+
+**The `dist/r6/` files are not yet promoted: until the user promotes them, they live in
+`dist/r6/`.** The top-level `dist/*.fidb` files are still round 2 step 1's four-library build
+(`reports/round2.md`: combined 1921, 6.0 867, 7 1054), and `dist/r5/` holds round 2 step 2's
+(2193 functions); neither was touched. The user decides when the `dist/r6/` files replace
+them.
 
 ```
-scripts/fidbuild --project local/ghidra/tpfid5/tpfid5 --root / --exclude local/r5/exclude.tsv \
-  --out dist/r5/turbo-pascal-5-real-mode.fidb --units <the 5.5 units> \
+scripts/fidbuild --project local/ghidra/tpfid6/tpfid6 --root / --exclude local/r6/exclude.tsv \
+  --out dist/r6/turbo-pascal-5-real-mode.fidb --units <the 5.5 units> \
   --libraries "Turbo Pascal/5.5/real-mode"
-scripts/fidbuild --project local/ghidra/tpfid5/tpfid5 --root / --exclude local/r5/exclude.tsv \
-  --out dist/r5/turbo-pascal-6.0-real-mode.fidb --units <the 6.0 units> \
+scripts/fidbuild --project local/ghidra/tpfid6/tpfid6 --root / --exclude local/r6/exclude.tsv \
+  --out dist/r6/turbo-pascal-6.0-real-mode.fidb --units <the 6.0 units> \
   --libraries "Turbo Pascal/6.0 (10-23-1990)/real-mode,Turbo Pascal/6.0 (6-11-1991)/real-mode"
-scripts/fidbuild --project local/ghidra/tpfid5/tpfid5 --root / --exclude local/r5/exclude.tsv \
-  --out dist/r5/turbo-pascal-7-real-mode.fidb --units <the 7.x units> \
+scripts/fidbuild --project local/ghidra/tpfid6/tpfid6 --root / --exclude local/r6/exclude.tsv \
+  --out dist/r6/turbo-pascal-7-real-mode.fidb --units <the 7.x units> \
   --libraries "Turbo Pascal/7.0 (1992)/real-mode,Turbo Pascal/7.01/real-mode"
 ```
 
 `--units` per file is `scripts/tpheldout units --own-dir probes` over that file's versions'
-probe NAMES.csv (`local/r5/lib/<slug>/*/NAMES.csv`), because a listed unit with no function
+probe NAMES.csv (`local/r6/lib/<slug>/*/NAMES.csv`), because a listed unit with no function
 fails the build: 6.0 spells `COLORSEL`/`MSGBOX` and has no `Strings`, and 5.5 has no Turbo
-Vision units. The exact lists are in `reports/round2-55.md`. The held-out scores below were
-measured on the combined file only. Use the per-version file when the target's version is
-known; the exclusions were computed across all five versions, so a name kept out of one file
-is also kept out of the others.
+Vision units. The lists are the same as round 2's (`reports/round2-55.md`). The held-out
+scores below were measured on the combined file only. Use the per-version file when the
+target's version is known; the exclusions were computed across all five versions, so a name
+kept out of one file is also kept out of the others.
 
 Names are stored as `Unit.Name` (`System.Write`, `Crt.ClrScr`): FID keeps a bare symbol
-name, so the unit goes into it. Held-out scores per version (`reports/round2-55.md`):
+name, so the unit goes into it. Held-out scores per version (`reports/round3-rtl.md`):
 
 | version | programs | correct (single-library) | wrong | false pos. | missed | wrong fraction | recall |
 |---|---|---|---|---|---|---|---|
-| 5.5 | 16 | 394 (137) | 1 | 0 | 517 | **0.0025** PASS | **0.4320** FAIL |
-| 6.0 (10-23-1990) | 47 | 2430 (195) | 9 | 0 | 2006 | **0.0037** PASS | **0.5467** FAIL |
-| 6.0 (6-11-1991) | 47 | 2429 (86) | 9 | 0 | 2004 | **0.0037** PASS | **0.5468** FAIL |
-| 7.0 (1992) | 23 | 1203 (7) | 0 | 0 | 1153 | **0.0000** PASS | **0.5106** FAIL |
-| 7.01 | 23 | 1211 (16) | 0 | 0 | 1145 | **0.0000** PASS | **0.5140** FAIL |
+| 5.5 | 16 | 512 (212) | 1 | 0 | 574 | **0.0019** PASS | **0.4710** FAIL |
+| 6.0 (10-23-1990) | 47 | 2656 (233) | 9 | 0 | 2016 | **0.0034** PASS | **0.5674** FAIL |
+| 6.0 (6-11-1991) | 47 | 2655 (86) | 9 | 0 | 2014 | **0.0034** PASS | **0.5676** FAIL |
+| 7.0 (1992) | 23 | 1403 (7) | 0 | 0 | 1150 | **0.0000** PASS | **0.5495** FAIL |
+| 7.01 | 23 | 1412 (18) | 0 | 0 | 1143 | **0.0000** PASS | **0.5526** FAIL |
 
 Precision passes the bar (wrong fraction at most 0.01) for every version. Recall fails the
 0.80 bar: about half of the runtime functions in an unseeded target do not exist as Ghidra
@@ -80,14 +107,50 @@ its 52 demo sources are byte-identical to 6.0 (10-23-1990)'s (`reports/round2.md
 functions not marked small (size at least 16 bytes or unknown). A match counts as correct when
 the true version is among those reported.
 
+- **Against round 2** (recall 0.4320 / 0.5467 / 0.5468 / 0.5106 / 0.5140), recall rises in
+  every version and no round-2 correct row is lost. The round-3 names also entered the
+  held-out truth, so on round-2 truth rows alone the gain is +11 / +25 / +25 / +52 / +52
+  (5.5, 6.0 1990, 6.0 1991, 7.0, 7.01). The wrong rows are round 2's.
 - **5.5** is scored on its own demos (24 programs, 16 scored, 8 skipped for a missing `.OBJ`),
   with the units of its own library only: its demos ship their own `Objects`/`Drivers` units,
   which are program code there. Its one wrong row (FIB8087 Check8087) is the right name with
   only the 6.0 libraries reported.
-- **Against step 1**, each existing version lost 2 correct rows, both in BGIDEMO: System.RSin,
-  newly excluded because a 5.5 probe holds its FID hash on an unnamed entry, and
-  System.RealCmp, whose loss is inferred, not measured, to follow from that. Every other row
-  has the same outcome.
+- **Outside check.** On an independent TP 6.0 program that no input was built from, the
+  combined r6 file gives 49 matches against r5's 37: 12 more names that a separate hand
+  analysis had decided, all agreeing, and no name that disagrees with an expected one.
+
+### The prototype companion (`.gdt` and sidecar)
+
+A FidDb gives a matched routine a name only. Round 3 adds its prototype, from the routine's
+interface text and RTL source, reviewed row by row (`reports/prototypes-<slug>.csv`) and
+validated against the compiled probes (`scripts/tpprotos validate`): every return pops the
+row's parameter bytes, register inputs are live and outputs written. Only validated rows go
+into the artifacts.
+
+| slug | validated rows | `TP-RTL-<slug>.gdt` functions | `prototypes-<slug>.json` functions |
+|---|---|---|---|
+| 55 | 201 | 164 | 201 |
+| 60-1990 | 254 | 202 | 254 |
+| 60-1991 | 255 | 203 | 255 |
+| 70 | 233 | 176 | 233 |
+| 701 | 233 | 176 | 233 |
+
+**The sidecar is authoritative.** It carries every validated row with its exact storage. The
+`.gdt` holds only what Ghidra's stock 16-bit conventions (`__stdcall16far`/`__stdcall16near`)
+can express, so it leaves out:
+
+- register-convention routines (values in registers, no stack frame);
+- Real48 results in DX:BX:AX: under `__stdcall16far` Ghidra turns such a return into a
+  hidden return-storage pointer;
+- 4-byte stack parameters at offsets that are 2 mod 4: Ghidra aligns a 4-byte parameter to
+  4 (counted from the first parameter), although TP packs parameters on 2-byte boundaries;
+- routines whose base name (after the last `.`) another unit's routine shares, because
+  Ghidra's apply by name ignores the unit (see "Using it in Ghidra", step 4).
+
+The sidecar adds three calling conventions per version, installed as compiler-spec
+extensions: `tp_real48` (DX:BX:AX in and out, far), `tp_reg_far` and `tp_reg_near` (register
+routines, with the right return-address size, so callers count the stack correctly). Each
+`.gdt` and sidecar records the sha256 of the combined FidDb and of its version's file.
 
 ### Using it in Ghidra
 
@@ -110,12 +173,46 @@ the true version is among those reported.
    A file with `e_cblp` != 0 is left unchanged (`initialized=0`).
    Checked on TP 6.0 PROBE87 (`e_cblp` 0): `MZLASTPAGE OK initialized=512 relocated=0`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
-   FidDb..., choose `dist/turbo-pascal-real-mode.fidb` (or a `dist/r5/` file), then check it is ticked under
-   Tools > Function ID > Choose active FidDbs... (untick the others to see only its names).
+   FidDb..., choose `dist/r6/turbo-pascal-real-mode.fidb` or a `dist/r6/` per-version file
+   (after promotion, the same names under `dist/`), then check it is ticked
+   under Tools > Function ID > Choose active FidDbs... (untick the others to see only its
+   names).
 3. **Run Function ID.** Analysis > One Shot > Function ID (or re-run auto-analysis with the
    Function ID analyzer on). Matches are labelled `Unit.Name`.
+4. **Apply the prototypes (optional), after Function ID.** Pick the files of the target's
+   version slug. Use one of the two:
+   - **The `.gdt`:** in the Data Type Manager, open `dist/r6/TP-RTL-<slug>.gdt` (Open File
+     Archive...), then apply its function types by name (right-click the archive > Apply
+     Function Data Types). The definitions are in `/TP-RTL/<version>/<Unit>/<Name>`.
+     **Base names two units share are left out** of the `.gdt`. The by-name apply compares a
+     definition's `<Name>` with only the part of a function's name after its last `.`, so
+     the unit is ignored. This was read from Ghidra's `ApplyFunctionDataTypesCmd` source and
+     not tested here. So a definition is left out when another FID name of the library has
+     the same base name: Graph/Graph3 Arc and Circle, and Drivers/Graph3 ClearScreen (4 in
+     5.5, 6 in each 6.0, 3 in each 7.x). Use the sidecar for those; it matches the full
+     `Unit.Name` and keeps them.
+   - **The sidecar (authoritative, more rows):** run `ghidra_scripts/ApplyTpPrototypes.java`
+     on the program, with the project closed in the GUI:
 
-`scripts/fidmatch --fidb dist/turbo-pascal-real-mode.fidb --exe TARGET.EXE --out m.csv`
+     ```bash
+     scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -process TARGET.EXE -noanalysis \
+         -scriptPath ghidra_scripts \
+         -postScript ApplyTpPrototypes.java dist/r6/prototypes-<slug>.json LEDGER.csv [SOURCETYPE]
+     ```
+
+     SOURCETYPE is `AI` (the default), `IMPORTED`, `USER_DEFINED` or `ANALYSIS`. The script
+     matches a function by its full name `Unit.Name`, installs the sidecar's conventions,
+     sets every parameter at its exact storage, reads each function back, and writes LEDGER
+     (which must not exist). It is one transaction: any failure rolls everything back. The
+     log must contain `APPLYTPPROTOTYPES OK applied=<n> skipped=<m> conventions=<c>/<t>`
+     (`USAGE:`, `REFUSED:` or `FAILED:` mean nothing changed). A name absent from the target
+     is skipped and ledgered. `--list SIDECAR.json` instead of the two arguments lists what
+     is applied, read-only.
+
+   The sidecar carries every validated row; the `.gdt` only the rows stock Ghidra can express
+   (see "The prototype companion" above for what it leaves out and why).
+
+`scripts/fidmatch --fidb dist/r6/turbo-pascal-real-mode.fidb --exe TARGET.EXE --out m.csv`
 does steps 1-3 in a throwaway project with only this FidDb active and writes the matches
 to a CSV, which is the quickest way to see what the database names in a target.
 
@@ -125,8 +222,8 @@ to a CSV, which is the quickest way to see what the database names in a target.
 step and refusal):
 
 ```bash
-timeout 28800 scripts/round1-build --work local/r5 --project local/ghidra/tpfid5/tpfid5 \
-    --db dist/r5/turbo-pascal-real-mode.fidb    # full run; exit 3 if any output exists
+timeout 28800 scripts/round1-build --work local/r6 --project local/ghidra/tpfid6/tpfid6 \
+    --db dist/r6/turbo-pascal-real-mode.fidb    # full run; exit 3 if any output exists
 scripts/round1-build --rescore --work ... --project ... --db ...   # keep the db, rematch
 ```
 
@@ -137,8 +234,9 @@ It expects the TP installs in `local/tp/<slug>` (`scripts/tpinstall`; slugs `55`
 `reports/names-55.csv` (`scripts/tpxmatch`, with the reviewed rows of
 `inputs/hand-names-55.csv`), `reports/names-60-1990.csv` (`scripts/tptiers`) and
 `reports/names-60-1991.csv` (`scripts/tpcarry`, with the reviewed rows of
-`inputs/hand-names-60-1991.csv`), and the reviewed 7.x RTL names `inputs/hand-names-7x.csv`.
-It writes `reports/accuracy-<slug>.csv` and prints one `ACCURACY` line per version.
+`inputs/hand-names-60-1991.csv`), the reviewed 7.x RTL names `inputs/hand-names-7x.csv`,
+and the reviewed RTL-source rows `inputs/rtl-names-<slug>.csv` of every version (it refuses
+to start without them; they need the host `ndisasm`). It writes `reports/accuracy-<slug>.csv` and prints one `ACCURACY` line per version.
 
 It refuses (exit 1) while the headless Ghidra preferences (`local/ghidra-home`) register a
 user FidDb (a non-blank `FID.USER.ADDED`), checked at the start and before every Ghidra step:
@@ -170,6 +268,7 @@ Expected: `UNARCED …: 9 archives, 110 files` and `INSTALLED local/tp/55: 128 f
 | `same-slot` | 6.0 | different code, same entry index, and called from the same source position in both versions' probes |
 | `hand` | 6.0, 5.5 | no 7.x counterpart; named from a Borland artifact (BP7 RTL source, EM86/EM87.OBJ PUBDEFs), reviewed, evidence in `inputs/hand-names-60.csv`. In 6.0 (6-11-1991): the 6 entries whose code differs from 1990, reviewed, evidence in `inputs/hand-names-60-1991.csv`. In 5.5: the 36 twins of named 6.0 entries whose relocations or callees differ, each reviewed (spec ruling B), evidence in `inputs/hand-names-55.csv` |
 | `carried` | 6.0 (6-11-1991), 5.5 | 6.0 (6-11-1991): the entry's masked TPU bytes equal 6.0 (10-23-1990)'s at the same index, so it takes the 1990 name (150 rows; `reports/carry-60-1991.md`). 5.5: `scripts/tpxmatch` matches the entry to a named 6.0 (10-23-1990) entry by identical code (bytes, fixups, canonical relocations, call targets; never across an undecoded relocation record), 92 rows (`reports/xmatch-55.md`) |
+| `rtlsrc` | all (round 3) | a code label of the version's RTL source (or a CRT.PAS procedure heading) placed in the compiled code by `scripts/tpalign`, every row independently reviewed (`inputs/rtl-names-<slug>.csv`); named and seeded only at the target of a near CALL in its own segment, named without a seed where a function already starts, otherwise skipped |
 
 ### Names kept out of the database (`scripts/fidcollisions`)
 
@@ -179,8 +278,10 @@ FID cannot tell apart two functions with one full hash, so a name is excluded wh
 2. it is a unit initialization block (`Unit.@init`): a precaution with no measured case (the
    case it was added for was a truth bug), kept by ruling; it costs about 18 / 10 / 10
    correct rows (6.0 / 7.0 / 7.01);
-3. a probe of its own version holds its hash on an unnamed function (7.x InOutProc and the
-   unnamed FlushProc after it).
+3. a probe of its own version holds its hash on an unnamed function (round 2's 7.x InOutProc,
+   whose twin FlushProc round 3 named);
+4. differently named functions share one hash in one library, and all of those names came
+   from reviewed `rtlsrc` rows (round 3: System.RealAddP/RealSubP/RealMulP/RealDivP).
 
 Rules and their reasons: `src/tpfidb/collisions.py`.
 
@@ -205,9 +306,13 @@ Every command takes `--help`, exits 2 on a usage error, and runs as `scripts/<na
 | `tpxmatch` | name 5.5 System entries from 6.0 (10-23-1990) by identical code, at any index; list the hand candidates |
 | `tpunarc` | unpack a disk set's `.ARC` archives with its own `UNPACK.COM` under DOSBox-X, CRC-checked |
 | `tprtlnames` | propose names for 7.x System entries past the externals, from the BP7 RTL source |
+| `tplabels` | index the code labels of the BP/TP RTL source into a CSV |
+| `tpalign` | place the RTL source's labels in a version's compiled Crt segment and System blocks, with a grade per label |
+| `tpsrcnames` | turn a version's placed labels into `pending` `rtlsrc` rows for review, with evidence |
+| `tpprotos` | prototype rows per FID name (`table`), their validation on the probes (`validate`), and the `.gdt` spec and sidecar (`gdt-spec`, `sidecar`) |
 | `tpheldout` | list and stage an install's shipped demo programs (held-out set); list library units |
 | `fidimport` | import an EXE into a Ghidra project with seeds and names (MzLastPage first) |
-| `fidcollisions` | list the names to keep out of the FidDb (rules 1-3) |
+| `fidcollisions` | list the names to keep out of the FidDb (rules 1-4) |
 | `fidbuild` | build a .fidb from a Ghidra project of named libraries |
 | `fidmatch` | run Function ID with only the given .fidb on an EXE; export matches |
 | `fidvalidate` | score one program's matches against its truth names |
