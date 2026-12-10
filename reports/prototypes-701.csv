@@ -157,38 +157,38 @@ Graph.SetVisualPage,pascal_far,far,Page:uint16:stack+4,,,,GRAPH.INT:264,pas_inte
 Graph.SetWriteMode,pascal_far,far,WriteMode:int16:stack+4,,,,GRAPH.INT:272,pas_interface,controller+review
 Graph.TextHeight,pascal_far,far,TextString:ptr(pstr[256]):stack+4,uint16:AX,,,GRAPH.INT:337,pas_interface,controller+review
 Graph.TextWidth,pascal_far,far,TextString:ptr(pstr[256]):stack+4,uint16:AX,,,GRAPH.INT:338,pas_interface,controller+review
-Graph3.Arc,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Circle,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.ClearScreen,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.ColorTable,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Draw,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.FillPattern,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.FillScreen,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.FillShape,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Forwd,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.GetDotColor,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.GetPic,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.GraphWindow,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Heading,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.HiRes,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.HideTurtle,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Home,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.NoWrap,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Palette,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Pattern,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Plot,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.PutPic,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.SetHeading,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.SetPenColor,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.SetPosition,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.ShowTurtle,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.TurnLeft,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.TurtleDelay,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.TurtleThere,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.TurtleWindow,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Wrap,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Xcor,unknown,,,,,,unknown: no interface text,hand,controller+review
-Graph3.Ycor,unknown,,,,,,unknown: no interface text,hand,controller+review
+Graph3.Arc,pascal_far,far,X:int16:stack+12;Y:int16:stack+10;Angle:int16:stack+8;Radius:int16:stack+6;Color:int16:stack+4,,,,60-1991/GRAPH3.INT:35,pas_interface_carried,controller+review
+Graph3.Circle,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;Radius:int16:stack+6;Color:int16:stack+4,,,,60-1991/GRAPH3.INT:36,pas_interface_carried,controller+review
+Graph3.ClearScreen,pascal_far,far,,,,,60-1991/GRAPH3.INT:45,pas_interface_carried,controller+review
+Graph3.ColorTable,pascal_far,far,C1:int16:stack+10;C2:int16:stack+8;C3:int16:stack+6;C4:int16:stack+4,,,,60-1991/GRAPH3.INT:34,pas_interface_carried,controller+review
+Graph3.Draw,pascal_far,far,X1:int16:stack+12;Y1:int16:stack+10;X2:int16:stack+8;Y2:int16:stack+6;Color:int16:stack+4,,,,60-1991/GRAPH3.INT:33,pas_interface_carried,controller+review
+Graph3.FillPattern,pascal_far,far,X1:int16:stack+12;Y1:int16:stack+10;X2:int16:stack+8;Y2:int16:stack+6;Color:int16:stack+4,,,,60-1991/GRAPH3.INT:42,pas_interface_carried,controller+review
+Graph3.FillScreen,pascal_far,far,Color:int16:stack+4,,,,60-1991/GRAPH3.INT:40,pas_interface_carried,controller+review
+Graph3.FillShape,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;FillCol:int16:stack+6;BorderCol:int16:stack+4,,,,60-1991/GRAPH3.INT:41,pas_interface_carried,controller+review
+Graph3.Forwd,pascal_far,far,Dist:int16:stack+4,,,,60-1991/GRAPH3.INT:46,pas_interface_carried,controller+review
+Graph3.GetDotColor,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,int16:AX,,,60-1991/GRAPH3.INT:39,pas_interface_carried,controller+review
+Graph3.GetPic,pascal_far,far,Buffer:ptr:stack+12;X1:int16:stack+10;Y1:int16:stack+8;X2:int16:stack+6;Y2:int16:stack+4,,,,60-1991/GRAPH3.INT:37,hand,controller+review
+Graph3.GraphWindow,pascal_far,far,X1:int16:stack+10;Y1:int16:stack+8;X2:int16:stack+6;Y2:int16:stack+4,,,,60-1991/GRAPH3.INT:31,pas_interface_carried,controller+review
+Graph3.Heading,pascal_far,far,,int16:AX,,,60-1991/GRAPH3.INT:47,pas_interface_carried,controller+review
+Graph3.HiRes,pascal_far,far,,,,,60-1991/GRAPH3.INT:27,pas_interface_carried,controller+review
+Graph3.HideTurtle,pascal_far,far,,,,,60-1991/GRAPH3.INT:48,pas_interface_carried,controller+review
+Graph3.Home,pascal_far,far,,,,,60-1991/GRAPH3.INT:49,pas_interface_carried,controller+review
+Graph3.NoWrap,pascal_far,far,,,,,60-1991/GRAPH3.INT:50,pas_interface_carried,controller+review
+Graph3.Palette,pascal_far,far,N:int16:stack+4,,,,60-1991/GRAPH3.INT:29,pas_interface_carried,controller+review
+Graph3.Pattern,pascal_far,far,P:ptr:stack+4,,,,60-1991/GRAPH3.INT:43,hand,controller+review
+Graph3.Plot,pascal_far,far,X:int16:stack+8;Y:int16:stack+6;Color:int16:stack+4,,,,60-1991/GRAPH3.INT:32,pas_interface_carried,controller+review
+Graph3.PutPic,pascal_far,far,Buffer:ptr:stack+8;X:int16:stack+6;Y:int16:stack+4,,,,60-1991/GRAPH3.INT:38,hand,controller+review
+Graph3.SetHeading,pascal_far,far,Angle:int16:stack+4,,,,60-1991/GRAPH3.INT:53,pas_interface_carried,controller+review
+Graph3.SetPenColor,pascal_far,far,Color:int16:stack+4,,,,60-1991/GRAPH3.INT:54,pas_interface_carried,controller+review
+Graph3.SetPosition,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,,,,60-1991/GRAPH3.INT:55,pas_interface_carried,controller+review
+Graph3.ShowTurtle,pascal_far,far,,,,,60-1991/GRAPH3.INT:56,pas_interface_carried,controller+review
+Graph3.TurnLeft,pascal_far,far,Angle:int16:stack+4,,,,60-1991/GRAPH3.INT:57,pas_interface_carried,controller+review
+Graph3.TurtleDelay,pascal_far,far,Delay:int16:stack+4,,,,60-1991/GRAPH3.INT:59,pas_interface_carried,controller+review
+Graph3.TurtleThere,pascal_far,far,,bool8:AL,,,60-1991/GRAPH3.INT:61,pas_interface_carried,controller+review
+Graph3.TurtleWindow,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;W:int16:stack+6;H:int16:stack+4,,,,60-1991/GRAPH3.INT:60,pas_interface_carried,controller+review
+Graph3.Wrap,pascal_far,far,,,,,60-1991/GRAPH3.INT:62,pas_interface_carried,controller+review
+Graph3.Xcor,pascal_far,far,,int16:AX,,,60-1991/GRAPH3.INT:63,pas_interface_carried,controller+review
+Graph3.Ycor,pascal_far,far,,int16:AX,,,60-1991/GRAPH3.INT:64,pas_interface_carried,controller+review
 HistList.ClearHistory,pascal_far,far,,,,,HISTLIST.INT:37,pas_interface,controller+review
 HistList.DoneHistory,pascal_far,far,,,,,HISTLIST.INT:40,pas_interface,controller+review
 HistList.HistoryAdd,pascal_far,far,Id:uint8:stack+8;Str:ptr(pstr[256]):stack+4,,,,HISTLIST.INT:34,pas_interface,controller+review
@@ -225,34 +225,34 @@ Overlay.OvrSetRetry,pascal_far,far,Size:int32:stack+4,,,,OVERLAY.INT:43,pas_inte
 Strings.StrComp,pascal_far,far,Str1:ptr(char):stack+8;Str2:ptr(char):stack+4,int16:AX,,,STRINGS.PAS:64,pas_interface,controller+review
 Strings.StrDispose,pascal_far,far,Str:ptr(char):stack+4,,,,STRINGS.PAS:123,pas_interface,controller+review
 Strings.StrLen,pascal_far,far,Str:ptr(char):stack+4,uint16:AX,,,STRINGS.PAS:20,pas_interface,controller+review
-System.AppendText,unknown,,,,,,unknown: no prototype source (TCTL.ASM:140),hand,controller+review
-System.AssignFile,unknown,far,,,,,unknown: no prototype source (FCTL.ASM:47),hand,controller+review
-System.AssignText,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:51),hand,controller+review
-System.BlockMove,pascal_far,far,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,rtl01/VARH.ASM:23-25;rtl01/VARH.ASM:29-31;rtl01/VARH.ASM:35,hand,controller+review
-System.BufferText,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:109),hand,controller+review
+System.AppendText,pascal_far,far,FileP:ptr:stack+4,,,,TCTL.ASM:140-153;TCTL.ASM:177,hand,controller+review
+System.AssignFile,pascal_far,far,stk8:ptr:stack+8;stk4:ptr:stack+4,,,,FCTL.ASM:47-55;FCTL.ASM:89,hand,controller+review
+System.AssignText,pascal_far,far,stk8:ptr:stack+8;stk4:ptr:stack+4,,,,TCTL.ASM:51-59;TCTL.ASM:107,hand,controller+review
+System.BlockMove,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,rtl01/VARH.ASM:23-25;rtl01/VARH.ASM:29-31;rtl01/VARH.ASM:35,hand,controller+review
+System.BufferText,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,TCTL.ASM:109-124;TCTL.ASM:117-120,hand,controller+review
 System.CalcSer1,unknown,near,,,,,unknown: rejected: register input not listed,hand,controller+review
 System.CalcSer2,unknown,,,,,,unknown: no prototype source (F48F.ASM:551),hand,controller+review
-System.Check8086,unknown,near,,,,,unknown: no prototype source (MAIN.ASM:125),hand,controller+review
+System.Check8086,register,near,,,,,MAIN.ASM:125-151,hand,controller+review
 System.Check8087,register,near,,uint8:AL,,,F87H.ASM:81,asm_comment,controller+review
-System.ClearDSeg,unknown,near,,,,,unknown: no prototype source (LAST.ASM:43),hand,controller+review
-System.CloseFile,unknown,far,,,,,unknown: no prototype source (FCTL.ASM:165),hand,controller+review
-System.CloseText,unknown,,,,,,unknown: no prototype source (TCTL.ASM:186),hand,controller+review
+System.ClearDSeg,register,near,,,,,LAST.ASM:43-56,hand,controller+review
+System.CloseFile,pascal_far,far,stk4:ptr:stack+4,,,,FCTL.ASM:165-170;FCTL.ASM:181,hand,controller+review
+System.CloseText,pascal_far,far,FileP:ptr:stack+4,,,,TCTL.ASM:186-199;TCTL.ASM:215,hand,controller+review
 System.Construct,register,far,DI:uint16:DI;BP:uint16:BP,,ZF,,OBJH.ASM:27,asm_comment,controller+review
-System.CopyObject,unknown,far,,,,,unknown: no prototype source (OBJH.ASM:126),hand,controller+review
+System.CopyObject,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,OBJH.ASM:126-139;OBJH.ASM:145,hand,controller+review
 System.Destruct,register,far,DI:uint16:DI;BP:uint16:BP,,,,OBJH.ASM:83,asm_comment,controller+review
-System.DirCreate,pascal_far,far,StrP:uint32:stack+4,,,,DIRH.ASM:127,asm_arg,controller+review
-System.DirGet,pascal_far,far,Drive:uint8:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,DIRH.ASM:43,asm_arg,controller+review
-System.DirRemove,pascal_far,far,StrP:uint32:stack+4,,,,DIRH.ASM:140,asm_arg,controller+review
-System.DirSet,pascal_far,far,StrP:uint32:stack+4,,,,DIRH.ASM:96,asm_arg,controller+review
-System.DisMemory,register,near,AX:uint16:AX;BX_CX:uint32:BX:CX,,CF,,HEAP.ASM:252,asm_comment,controller+review
-System.DisposePtr,unknown,far,,,,,unknown: no prototype source (HEAP.ASM:55),hand,controller+review
-System.DoFunction,unknown,near,,,,,unknown: no prototype source (TCTL.ASM:217),hand,controller+review
+System.DirCreate,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:127,asm_arg,controller+review
+System.DirGet,pascal_far,far,Drive:uint8:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,DIRH.ASM:43,asm_arg,controller+review
+System.DirRemove,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:140,asm_arg,controller+review
+System.DirSet,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:96,asm_arg,controller+review
+System.DisMemory,register,near,AX:uint16:AX;BX_CX:ptr:BX:CX,,CF,,HEAP.ASM:252,asm_comment,controller+review
+System.DisposePtr,pascal_far,far,stk6:ptr:stack+6;stk4:uint16:stack+4,,,,HEAP.ASM:55-67;HEAP.ASM:252-254,hand,controller+review
+System.DoFunction,register,near,ES_DI:ptr:ES:DI;BX:uint16:BX,,ZF,,TCTL.ASM:217-231;TCTL.ASM:174-175,hand,controller+review
 System.DosPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:180),hand,controller+review
 System.E086_Entry,unknown,,,,,,unknown: no label,hand,controller+review
 System.E086_Shortcut,unknown,,,,,,unknown: no label,hand,controller+review
 System.E087_Entry,unknown,,,,,,unknown: no label,hand,controller+review
 System.E087_Shortcut,unknown,,,,,,unknown: no label,hand,controller+review
-System.EraseFile,unknown,far,,,,,unknown: no prototype source (FDIR.ASM:39),hand,controller+review
+System.EraseFile,pascal_far,far,stk4:ptr:stack+4,,,,FDIR.ASM:39-45;FDIR.ASM:52,hand,controller+review
 System.FExtReal,unknown,far,,,,,unknown: no prototype source (F87H.ASM:500),hand,controller+review
 System.FFrac,unknown,far,,,,,unknown: no prototype source (F87H.ASM:572),hand,controller+review
 System.FInt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:561),hand,controller+review
@@ -260,31 +260,31 @@ System.FRealExt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:474),hand
 System.FRound,unknown,far,,,,,unknown: no prototype source (F87H.ASM:551),hand,controller+review
 System.FTrunc,unknown,far,,,,,unknown: no prototype source (F87H.ASM:538),hand,controller+review
 System.FileAppend,unknown,near,,,,,unknown: no prototype source (TFIO.ASM:84),hand,controller+review
-System.FileClose,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:292),hand,controller+review
+System.FileClose,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:292-305,hand,controller+review
 System.FileData,unknown,near,,,,,unknown: several outputs (FFUN.ASM:79),hand,controller+review
-System.FileOpen,unknown,far,,,,,unknown: no prototype source (TFIO.ASM:28),hand,controller+review
-System.FileRead,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:233),hand,controller+review
-System.FileWrDev,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:274),hand,controller+review
-System.FileWrite,unknown,far,,,,,unknown: no prototype source (TCTL.ASM:254),hand,controller+review
-System.FillMem,pascal_far,far,stk8:uint32:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl01/MEMH.ASM:45-47;rtl01/MEMH.ASM:50-52;rtl01/MEMH.ASM:55,hand,controller+review
+System.FileOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TFIO.ASM:28-34;TFIO.ASM:76-82,hand,controller+review
+System.FileRead,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:233-252,hand,controller+review
+System.FileWrDev,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:274-290,hand,controller+review
+System.FileWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:254-272,hand,controller+review
+System.FillMem,pascal_far,far,stk8:ptr:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl01/MEMH.ASM:45-47;rtl01/MEMH.ASM:50-52;rtl01/MEMH.ASM:55,hand,controller+review
 System.FixDenormal,unknown,near,,,,,unknown: no prototype source (F87H.ASM:369),hand,controller+review
 System.Float2Str,unknown,near,,,,,unknown: comment operand (DF87.ASM:54),hand,controller+review
-System.FlushProc,register,near,ES_BX:uint32:ES:BX,,,,TGPC.ASM:274,asm_comment,controller+review
-System.GetErrorCode,unknown,near,,,,,unknown: no prototype source (F87H.ASM:332),hand,controller+review
-System.GetFEof,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:65),hand,controller+review
-System.GetFPos,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:35),hand,controller+review
-System.GetFSize,unknown,far,,,,,unknown: no prototype source (FFUN.ASM:49),hand,controller+review
+System.FlushProc,register,near,ES_BX:ptr:ES:BX,,,,TGPC.ASM:274,asm_comment,controller+review
+System.GetErrorCode,register,near,AL:uint8:AL,uint16:AX,,,F87H.ASM:332-350,hand,controller+review
+System.GetFEof,pascal_far,far,stk4:ptr:stack+4,bool8:AL,,,FFUN.ASM:65-77;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
+System.GetFPos,pascal_far,far,stk4:ptr:stack+4,uint32:DX:AX,,,FFUN.ASM:35-47;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
+System.GetFSize,pascal_far,far,stk4:ptr:stack+4,uint32:DX:AX,,,FFUN.ASM:49-63;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
 System.GetMethod,register,near,AX:uint16:AX;DI:uint16:DI,uint16:DI,,,DMTH.ASM:57,asm_comment,controller+review
 System.GetParCnt,register,far,,uint16:AX,,,rtl01/PARS.ASM:75-77;rtl01/PARS.ASM:79-82;rtl01/PARS.ASM:84-87,hand,controller+review
 System.GetParStr,pascal_far,far,Index:uint16:stack+4,ptr(pstr[256]):stack+6,,,PARS.ASM:35-36;PARS.ASM:73,hand,controller+review
 System.GetPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:149),hand,controller+review
-System.GetTEof,unknown,,,,,,unknown: no prototype source (TFUN.ASM:48),hand,controller+review
-System.InOutCheck,unknown,far,,,,,unknown: no prototype source (ERRC.ASM:48),hand,controller+review
-System.InOutProc,register,near,ES_BX:uint32:ES:BX,,,,TGPC.ASM:261,asm_comment,controller+review
+System.GetTEof,pascal_far,far,FileP:ptr:stack+4,bool8:AL,,,TFUN.ASM:48-59;TFUN.ASM:62-64,hand,controller+review
+System.InOutCheck,register,far,,,,none,ERRC.ASM:48-55,hand,controller+review
+System.InOutProc,register,near,ES_BX:ptr:ES:BX,,,,TGPC.ASM:261,asm_comment,controller+review
 System.Init8087,register,far,SI:uint16:SI;DI:uint16:DI,,,,F87H.ASM:163,asm_comment,controller+review
 System.InitEM86,unknown,,,,,,unknown: no prototype source (EI86.ASM:43),hand,controller+review
 System.InitEM87,unknown,,,,,,unknown: no prototype source (EI87.ASM:28),hand,controller+review
-System.InitRand,unknown,far,,,,,unknown: no prototype source (RAND.ASM:116),hand,controller+review
+System.InitRand,register,far,,,,,RAND.ASM:116-124,hand,controller+review
 System.InitTurbo,unknown,far,,,,,unknown: no prototype source (MAIN.ASM:43),hand,controller+review
 System.Int2Str,unknown,near,,,,,unknown: several outputs (DINT.ASM:23),hand,controller+review
 System.LongDiv,unknown,far,,,,,unknown: several outputs (LONG.ASM:70),hand,controller+review
@@ -292,43 +292,43 @@ System.LongMul,register,far,DX_AX:uint32:DX:AX;BX_CX:uint32:BX:CX,uint32:DX:AX,,
 System.LongMulOvf,register,far,DX_AX:uint32:DX:AX;BX_CX:uint32:BX:CX,uint32:DX:AX,,,LOVF.ASM:35,asm_comment,controller+review
 System.LongShl,register,far,DX_AX:uint32:DX:AX;CX:uint16:CX,uint32:DX:AX,,,LONG.ASM:183,asm_comment,controller+review
 System.LongShr,register,far,DX_AX:uint32:DX:AX;CX:uint16:CX,uint32:DX:AX,,,LONG.ASM:159,asm_comment,controller+review
-System.MarkPtr,unknown,far,,,,,unknown: no prototype source (HEAP.ASM:71),hand,controller+review
-System.MergeCheck,register,near,BX_CX:uint32:BX:CX;ES_DI:uint32:ES:DI,uint32:ES:DI,,,HEAP.ASM:302,asm_comment,controller+review
-System.MethodCheck,unknown,far,,,,,unknown: no prototype source (OBJH.ASM:147),hand,controller+review
-System.MoveMem,unknown,far,,,,,unknown: no prototype source (MEMH.ASM:23),hand,controller+review
-System.NewMemory,register,near,AX:uint16:AX,uint32:DX:AX,CF,,HEAP.ASM:156,asm_comment,controller+review
-System.NewPtr,unknown,far,,,,,unknown: no prototype source (HEAP.ASM:41),hand,controller+review
+System.MarkPtr,pascal_far,far,stk4:ptr:stack+4,,,,HEAP.ASM:71-76;HEAP.ASM:82,hand,controller+review
+System.MergeCheck,register,near,BX_CX:ptr:BX:CX;ES_DI:ptr:ES:DI,ptr:ES:DI,,,HEAP.ASM:302,asm_comment,controller+review
+System.MethodCheck,register,far,DI:uint16:DI,,,,OBJH.ASM:147-155,hand,controller+review
+System.MoveMem,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,MEMH.ASM:23-31;MEMH.ASM:43,hand,controller+review
+System.NewMemory,register,near,AX:uint16:AX,ptr:DX:AX,CF,,HEAP.ASM:156,asm_comment,controller+review
+System.NewPtr,pascal_far,far,stk4:uint16:stack+4,ptr:DX:AX,,,HEAP.ASM:41-51;HEAP.ASM:156-158,hand,controller+review
 System.Normalize,unknown,near,,,,,unknown: no prototype source (F87H.ASM:447),hand,controller+review
-System.OpenCheck,unknown,near,,,,,unknown: no prototype source (FCTL.ASM:183),hand,controller+review
+System.OpenCheck,register,near,ES_DI:ptr:ES:DI,,ZF,,FCTL.ASM:183-190;FCTL.ASM:155-156;FCTL.ASM:171-172;FCTL.ASM:216-217;FCTL.ASM:259-260;FCTL.ASM:305-306,hand,controller+review
 System.ParStrCnt,unknown,near,,,,,unknown: several outputs (PARS.ASM:84),hand,controller+review
 System.PointerSize,register,near,AX:uint16:AX,uint32:DX:AX,,,HEAP.ASM:355,asm_comment,controller+review
 System.PrintChar,register,near,AL:uint8:AL,,,,MAIN.ASM:383,asm_comment,controller+review
 System.PrintDec,register,near,AL:uint8:AL,,,,MAIN.ASM:344,asm_comment,controller+review
 System.PrintHex,register,,AX:uint16:AX,,,,MAIN.ASM:363,asm_comment,controller+review
-System.PrintString,register,near,CS_BX:uint32:CS:BX,,,,MAIN.ASM:331,asm_comment,controller+review
+System.PrintString,register,near,CS_BX:ptr:CS:BX,,,,MAIN.ASM:331,asm_comment,controller+review
 System.RArcTan,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:427;F48F.ASM:431;F48F.ASM:441-443,hand,controller+review
 System.RCos,register,,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30,hand,controller+review
-System.RDiv,unknown,far,,,,,unknown: no prototype source (F48H.ASM:62),hand,controller+review
+System.RDiv,register,far,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,Real48:DX:BX:AX,,CX;SI;DI,F48H.ASM:62-70;FP48.ASM:293-300,hand,controller+review
 System.RExp,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:350,hand,controller+review
 System.RFrac,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:132-134,hand,controller+review
 System.RInt,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:88-92,hand,controller+review
 System.RLn,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:272-274,hand,controller+review
-System.RRound,unknown,far,,,,,unknown: no prototype source (F48H.ASM:95),hand,controller+review
+System.RRound,register,far,R1:Real48:DX:BX:AX,uint32:DX:AX,,BX;CX,F48H.ASM:95-102;FP48.ASM:432-439,hand,controller+review
 System.RSin,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:210;F48F.ASM:216,hand,controller+review
 System.RSqrt,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:154-156,hand,controller+review
-System.RTrunc,unknown,far,,,,,unknown: no prototype source (F48H.ASM:86),hand,controller+review
+System.RTrunc,register,far,R1:Real48:DX:BX:AX,uint32:DX:AX,,BX;CX,F48H.ASM:86-93;FP48.ASM:432-439,hand,controller+review
 System.RandFloat,unknown,far,,,,,unknown: no prototype source (RAND.ASM:65),hand,controller+review
-System.RandInt,unknown,far,,,,,unknown: no prototype source (RAND.ASM:31),hand,controller+review
-System.RandReal,unknown,far,,,,,unknown: no prototype source (RAND.ASM:47),hand,controller+review
+System.RandInt,pascal_far,far,stk4:uint16:stack+4,uint16:AX,,,RAND.ASM:31-45;RAND.ASM:83-87,hand,controller+review
+System.RandReal,register,far,,Real48:DX:BX:AX,,,RAND.ASM:47-63;RAND.ASM:83-87,hand,controller+review
 System.RangeCheck,register,far,DX_AX:uint32:DX:AX;DI:uint16:DI,,,SI;DI;ES,ERRC.ASM:59-61,hand,controller+review
 System.ReadChar,unknown,far,,,,,unknown: caller-retained argument (TCHR.ASM:39),hand,controller+review
 System.ReadFloat,unknown,,,,,,unknown: caller-retained argument (TF87.ASM:40),hand,controller+review
 System.ReadInt,unknown,,,,,,unknown: caller-retained argument (TINT.ASM:40),hand,controller+review
-System.ReadLine,unknown,,,,,,unknown: distance disagrees with kind (TGPC.ASM:195),hand,controller+review
+System.ReadLine,pascal_far,far,FileP:ptr:stack+4,,,,TGPC.ASM:191-198;TGPC.ASM:206,hand,controller+review
 System.ReadPChar,unknown,,,,,,unknown: caller-retained argument (TPCH.ASM:29),hand,controller+review
 System.ReadReal,unknown,,,,,,unknown: caller-retained argument (TF48.ASM:40),hand,controller+review
 System.ReadStr,unknown,,,,,,unknown: caller-retained argument (TSTR.ASM:29),hand,controller+review
-System.ReadText,register,near,AX:uint16:AX;CX:uint16:CX;DX_DI:uint32:DX:DI;ES_BX:uint32:ES:BX,,ZF,,TGPC.ASM:42,asm_comment,controller+review
+System.ReadText,register,near,AX:uint16:AX;CX:uint16:CX;DX_DI:ptr:DX:DI;ES_BX:ptr:ES:BX,,ZF,,TGPC.ASM:42,asm_comment,controller+review
 System.Real2Dec,unknown,near,,,,,unknown: rejected: register input not listed,hand,controller+review
 System.Real2Str,unknown,near,,,,,unknown: several outputs (DF48.ASM:28),hand,controller+review
 System.RealAdd,register,near,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,Real48:DX:BX:AX,CF,CX;SI;DI,FP48.ASM:40,asm_comment,controller+review
@@ -337,52 +337,52 @@ System.RealDiv,register,,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,Real48:DX:BX:AX,C
 System.RealFloat,register,near,DX_AX:uint32:DX:AX,Real48:DX:BX:AX,,CX,FP48.ASM:395,asm_comment,controller+review
 System.RealMul,register,,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,Real48:DX:BX:AX,CF,CX;SI;DI,FP48.ASM:152,asm_comment,controller+review
 System.RealTrunc,register,near,R1:Real48:DX:BX:AX;CH:uint8:CH,uint32:DX:AX,CF,BX;CX,FP48.ASM:432,asm_comment,controller+review
-System.ReleasePtr,unknown,far,,,,,unknown: no prototype source (HEAP.ASM:84),hand,controller+review
-System.RenameFile,pascal_far,far,FileP:uint32:stack+8;NameP:uint32:stack+4,,,,FDIR.ASM:64,asm_arg,controller+review
-System.ResetFile,unknown,,,,,,unknown: no prototype source (FCTL.ASM:91),hand,controller+review
+System.ReleasePtr,pascal_far,far,stk4:ptr:stack+4,,,,HEAP.ASM:84-89;HEAP.ASM:95,hand,controller+review
+System.RenameFile,pascal_far,far,FileP:ptr:stack+8;NameP:ptr:stack+4,,,,FDIR.ASM:64,asm_arg,controller+review
+System.ResetFile,pascal_far,far,FileP:ptr:stack+6;RecSize:uint16:stack+4,,,,FCTL.ASM:91-98;FCTL.ASM:109-115;FCTL.ASM:147,hand,controller+review
 System.Retry,unknown,near,,,,,unknown: no prototype source (F87H.ASM:356),hand,controller+review
-System.RewriteFile,unknown,,,,,,unknown: no prototype source (FCTL.ASM:100),hand,controller+review
+System.RewriteFile,pascal_far,far,FileP:ptr:stack+6;RecSize:uint16:stack+4,,,,FCTL.ASM:100-115;FCTL.ASM:147,hand,controller+review
 System.SChar,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:213),hand,controller+review
-System.SCompare,pascal_far,far,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF;CF,,STRH.ASM:184-188;STRH.ASM:195-196;STRH.ASM:211,hand,controller+review
+System.SCompare,pascal_far,far,SourceP:ptr(pstr[256]):stack+8;DestP:ptr(pstr[256]):stack+4,,ZF;CF,,STRH.ASM:184-188;STRH.ASM:195-196;STRH.ASM:211,hand,controller+review
 System.SConcat,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:108),hand,controller+review
 System.SCopy,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:69),hand,controller+review
-System.SDelete,pascal_far,far,StrP:uint32:stack+8;Index:uint16:stack+6;Count:uint16:stack+4,,,,STRH.ASM:309,asm_arg,controller+review
-System.SInsert,pascal_far,far,SourceP:uint32:stack+12;DestP:uint32:stack+8;DestLen:uint16:stack+6;Index:uint16:stack+4,,,,STRH.ASM:254,asm_arg,controller+review
+System.SDelete,pascal_far,far,StrP:ptr:stack+8;Index:uint16:stack+6;Count:uint16:stack+4,,,,STRH.ASM:309,asm_arg,controller+review
+System.SInsert,pascal_far,far,SourceP:ptr:stack+12;DestP:ptr:stack+8;DestLen:uint16:stack+6;Index:uint16:stack+4,,,,STRH.ASM:254,asm_arg,controller+review
 System.SLoad,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:24),hand,controller+review
 System.SPacked,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:229),hand,controller+review
-System.SPos,pascal_far,far,SourceP:uint32:stack+8;DestP:uint32:stack+4,uint16:AX,,,STRH.ASM:136-139;STRH.ASM:143-144,hand,controller+review
-System.SStore,pascal_far,far,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67,hand,controller+review
-System.SeekFile,pascal_far,far,FileP:uint32:stack+8;FilePos:uint32:stack+4,,,,FCTL.ASM:300,asm_arg,controller+review
+System.SPos,pascal_far,far,SourceP:ptr:stack+8;DestP:ptr:stack+4,uint16:AX,,,STRH.ASM:136-139;STRH.ASM:143-144,hand,controller+review
+System.SStore,pascal_far,far,SourceP:ptr(pstr[256]):stack+10;DestP:ptr(pstr[256]):stack+6;DestLen:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67,hand,controller+review
+System.SeekFile,pascal_far,far,FileP:ptr:stack+8;FilePos:uint32:stack+4,,,,FCTL.ASM:300,asm_arg,controller+review
 System.StackCheck,register,far,AX:uint16:AX,,,AX,rtl01/ERRC.ASM:93-97;rtl01/ERRC.ASM:102;rtl01/ERRC.ASM:118,hand,controller+review
 System.Str2Float,unknown,near,,,,,unknown: comment operand (DF87.ASM:276),hand,controller+review
 System.Str2Int,unknown,near,,,,,unknown: several outputs (DINT.ASM:61),hand,controller+review
 System.Str2Real,unknown,near,,,,,unknown: several outputs (DF48.ASM:246),hand,controller+review
 System.StrFloat,unknown,far,,,,,unknown: x87 operand ST(0) (SF87.ASM:38),hand,controller+review
 System.StrFloatC,unknown,far,,,,,unknown: x87 operand ST(0) (CF87.ASM:38),hand,controller+review
-System.StrInt,pascal_far,far,Value:uint32:stack+12;Width:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,SINT.ASM:31,asm_arg,controller+review
-System.StrIntC,pascal_far,far,Value:uint32:stack+12;Width:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,CINT.ASM:31,asm_arg,controller+review
-System.StrReal,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,SF48.ASM:28-33;SF48.ASM:37-41,hand,controller+review
-System.StrRealC,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4,,,,CF48.ASM:28-33;CF48.ASM:37-41,hand,controller+review
+System.StrInt,pascal_far,far,Value:uint32:stack+12;Width:uint16:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,SINT.ASM:31,asm_arg,controller+review
+System.StrIntC,pascal_far,far,Value:uint32:stack+12;Width:uint16:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,CINT.ASM:31,asm_arg,controller+review
+System.StrReal,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:ptr(pstr[256]):stack+6;StrLen:uint16:stack+4,,,,SF48.ASM:28-33;SF48.ASM:37-41,hand,controller+review
+System.StrRealC,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,CF48.ASM:28-33;CF48.ASM:37-41,hand,controller+review
 System.Terminate,unknown,far,,,,,unknown: rejected: never returns,hand,controller+review
-System.Times10,unknown,near,,,,,unknown: no prototype source (DF48.ASM:437),hand,controller+review
-System.TruncFile,unknown,far,,,,,unknown: no prototype source (FCTL.ASM:149),hand,controller+review
+System.Times10,register,near,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,none,DF48.ASM:437-440;DF48.ASM:482,hand,controller+review
+System.TruncFile,pascal_far,far,stk4:ptr:stack+4,,,,FCTL.ASM:149-154;FCTL.ASM:163,hand,controller+review
 System.UpperCase,pascal_far,far,stk4:uint8:stack+4,uint8:AL,,,rtl01/CHAR.ASM:23-25;rtl01/CHAR.ASM:28;rtl01/CHAR.ASM:33-34,hand,controller+review
 System.ValFloat,unknown,far,,,,,unknown: x87 operand ST(0) (SF87.ASM:94),hand,controller+review
 System.ValFloatC,unknown,far,,,,,unknown: x87 operand ST(0) (CF87.ASM:95),hand,controller+review
 System.ValInt,unknown,far,,,,,unknown: rejected: result register not listed,hand,controller+review
 System.ValIntC,unknown,far,,,,,unknown: rejected: result register not listed,hand,controller+review
-System.ValReal,pascal_far,far,StrP:uint32:stack+8;ErrPosP:uint32:stack+4,Real48:DX:BX:AX,,,SF48.ASM:90-93;SF48.ASM:97-98,hand,controller+review
-System.ValRealC,pascal_far,far,StrP:uint32:stack+8;ErrPosP:uint32:stack+4,Real48:DX:BX:AX,,,CF48.ASM:91-94;CF48.ASM:98-99,hand,controller+review
-System.WriteBlanks,register,near,DX:uint16:DX;ES_BX:uint32:ES:BX,,ZF,,TGPC.ASM:98,asm_comment,controller+review
-System.WriteBlock,unknown,,,,,,unknown: no prototype source (FCTL.ASM:241),hand,controller+review
+System.ValReal,pascal_far,far,StrP:ptr(pstr[256]):stack+8;ErrPosP:ptr:stack+4,Real48:DX:BX:AX,,,SF48.ASM:90-93;SF48.ASM:97-98,hand,controller+review
+System.ValRealC,pascal_far,far,StrP:ptr:stack+8;ErrPosP:ptr:stack+4,Real48:DX:BX:AX,,,CF48.ASM:91-94;CF48.ASM:98-99,hand,controller+review
+System.WriteBlanks,register,near,DX:uint16:DX;ES_BX:ptr:ES:BX,,ZF,,TGPC.ASM:98,asm_comment,controller+review
+System.WriteBlock,pascal_far,far,FileP:ptr:stack+14;BufferP:ptr:stack+10;Count:uint16:stack+8;ResultP:ptr:stack+4,,,,FCTL.ASM:241-258;FCTL.ASM:268;FCTL.ASM:277;FCTL.ASM:294,hand,controller+review
 System.WriteBool,unknown,far,,,,,unknown: caller-retained argument (TBOL.ASM:40),hand,controller+review
-System.WriteBuffer,register,near,AX:uint16:AX;DX_SI:uint32:DX:SI;ES_BX:uint32:ES:BX,,ZF,,TGPC.ASM:140,asm_comment,controller+review
+System.WriteBuffer,register,near,AX:uint16:AX;DX_SI:ptr:DX:SI;ES_BX:ptr:ES:BX,,ZF,,TGPC.ASM:140,asm_comment,controller+review
 System.WriteChar,unknown,far,,,,,unknown: caller-retained argument (TCHR.ASM:67),hand,controller+review
-System.WriteEnd,pascal_far,far,FileP:uint32:stack+4,,,,TGPC.ASM:250,asm_arg,controller+review
+System.WriteEnd,pascal_far,far,FileP:ptr:stack+4,,,,TGPC.ASM:250,asm_arg,controller+review
 System.WriteFile,unknown,,,,,,unknown: no prototype source (FCTL.ASM:200),hand,controller+review
 System.WriteFloat,unknown,far,,,,,unknown: caller-retained argument (TF87.ASM:90),hand,controller+review
 System.WriteInt,unknown,far,,,,,unknown: caller-retained argument (TINT.ASM:89),hand,controller+review
-System.WriteLine,pascal_far,far,FileP:uint32:stack+4,,,,TGPC.ASM:231,asm_arg,controller+review
+System.WriteLine,pascal_far,far,FileP:ptr:stack+4,,,,TGPC.ASM:231,asm_arg,controller+review
 System.WritePChar,unknown,far,,,,,unknown: caller-retained argument (TPCH.ASM:66),hand,controller+review
 System.WriteReal,unknown,far,,,,,unknown: caller-retained argument (TF48.ASM:90),hand,controller+review
 System.WriteStr,unknown,far,,,,,unknown: caller-retained argument (TSTR.ASM:68),hand,controller+review
@@ -390,23 +390,23 @@ System.ZAddComp,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:68),
 System.ZAddRange,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:89),hand,controller+review
 System.ZBitMask,unknown,far,,,,,unknown: several outputs (SETH.ASM:141),hand,controller+review
 System.ZDifference,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:190),hand,controller+review
-System.ZEqual,pascal_far,far,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF,,SETH.ASM:232-235;SETH.ASM:242-243;SETH.ASM:247,hand,controller+review
+System.ZEqual,pascal_far,far,DestP:ptr:stack+8;SourceP:ptr:stack+4,,ZF,,SETH.ASM:232-235;SETH.ASM:242-243;SETH.ASM:247,hand,controller+review
 System.ZIntersect,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:211),hand,controller+review
 System.ZLoad,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:24),hand,controller+review
-System.ZRelation,pascal_far,far,stk8:uint32:stack+8;stk4:uint32:stack+4,,ZF,,SETH.ASM:250-253;SETH.ASM:260-261;SETH.ASM:269,hand,controller+review
-System.ZStore,pascal_far,far,stk10:uint32:stack+10;stk6:uint32:stack+6;stk4:uint16:stack+4,,,,SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139,hand,controller+review
+System.ZRelation,pascal_far,far,DestP:ptr:stack+8;SourceP:ptr:stack+4,,ZF,,SETH.ASM:250-253;SETH.ASM:260-261;SETH.ASM:269,hand,controller+review
+System.ZStore,pascal_far,far,SourceP:ptr:stack+10;DestP:ptr:stack+6;SetData:uint16:stack+4,,,,SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139,hand,controller+review
 System.ZUnion,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:170),hand,controller+review
 System.ZWordLoad,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:51),hand,controller+review
 TextView.AssignDevice,pascal_far,far,T:ptr(TextRec):stack+8;Screen:ptr:stack+4,,,,TEXTVIEW.INT:55,pas_interface,controller+review
-Turbo3.AssignKbd,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.HighVideo,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.IOresult,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.LongFilePos,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.LongFileSize,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.LongSeek,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.LowVideo,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.MaxAvail,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.MemAvail,unknown,,,,,,unknown: no interface text,hand,controller+review
-Turbo3.NormVideo,unknown,,,,,,unknown: no interface text,hand,controller+review
+Turbo3.AssignKbd,pascal_far,far,F:ptr(TextRec):stack+4,,,,60-1991/TURBO3.INT:23,pas_interface_carried,controller+review
+Turbo3.HighVideo,pascal_far,far,,,,,60-1991/TURBO3.INT:30,pas_interface_carried,controller+review
+Turbo3.IOresult,pascal_far,far,,int16:AX,,,60-1991/TURBO3.INT:32,pas_interface_carried,controller+review
+Turbo3.LongFilePos,pascal_far,far,F:ptr:stack+4,Real48:DX:BX:AX,,,60-1991/TURBO3.INT:27,hand,controller+review
+Turbo3.LongFileSize,pascal_far,far,F:ptr:stack+4,Real48:DX:BX:AX,,,60-1991/TURBO3.INT:26,hand,controller+review
+Turbo3.LongSeek,pascal_far,far,F:ptr:stack+10;Pos:Real48:stack+4,,,,60-1991/TURBO3.INT:28,hand,controller+review
+Turbo3.LowVideo,pascal_far,far,,,,,60-1991/TURBO3.INT:31,pas_interface_carried,controller+review
+Turbo3.MaxAvail,pascal_far,far,,int16:AX,,,60-1991/TURBO3.INT:25,pas_interface_carried,controller+review
+Turbo3.MemAvail,pascal_far,far,,int16:AX,,,60-1991/TURBO3.INT:24,pas_interface_carried,controller+review
+Turbo3.NormVideo,pascal_far,far,,,,,60-1991/TURBO3.INT:29,pas_interface_carried,controller+review
 Views.Message,pascal_far,far,Receiver:ptr:stack+12;What:uint16:stack+10;Command:uint16:stack+8;InfoPtr:ptr(void):stack+4,ptr(void):DX:AX,,,VIEWS.INT:485,pas_interface,controller+review
 Views.RegisterViews,pascal_far,far,,,,,VIEWS.INT:490,pas_interface,controller+review

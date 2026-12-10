@@ -10,23 +10,32 @@ and `docs/superpowers/specs/2026-12-09-tp-fidb-round2-55-design.md`, and round 3
 are in `reports/round3-rtl.md` (round 3: RTL-source names and the prototype companion);
 round 2's are in `reports/round2-55.md` (step 2, TP 5.5 added) and `reports/round2.md` (step
 1, TP 6.0 (6-11-1991) added), and round 1's in `reports/round1.md` (start with its Final
-section). Round 4 (cleanup, the `dist/r7/` candidate) is measured in `reports/round4-cleanup.md`.
+section). Round 4 (cleanup; the current release, at the repo root, built in `dist/r7/`) is measured in `reports/round4-cleanup.md`.
 The project state is in `notes/STATE.md`.
 
 Borland files are never committed: not the archives, binaries, TPL/TPU/EXE/MAP files, RTL
 source, Ghidra projects, `dist/*.fidb`, or the `.gdt` and `.json` prototype files. Everything
-Borland-derived lives under the git-ignored `local/` or `dist/`; only names, addresses,
-hashes and reviewed rows are committed, in `reports/` and `inputs/`.
+Borland-derived lives under the git-ignored `local/` and `dist/`, plus the 14 git-ignored
+release files at the repo root; only names, addresses, hashes and reviewed rows are
+committed, in `reports/` and `inputs/`.
 
-## Round 4: the `dist/r7/` candidate
+## Round 4: the current release
 
-**`dist/r7/` is a candidate, not the current release. `dist/r6/` is still current.** The
-top-level `dist/` files and `dist/r6/` are unchanged by round 4. Whether `dist/r7/` replaces
-`dist/r6/` is the user's decision and is pending. Nothing here is committed (Borland-derived).
+**The 14 files at the repo root are the current release** (round 4 with its follow-up).
+`dist/r7/` is the build tree they are copied from, and `dist/r6/` stays as the previous
+release. The top-level `dist/` files and `dist/r6/` are unchanged by round 4. Nothing here is
+committed (Borland-derived).
 
 `dist/r7/` holds four FidDbs (same five libraries, 2517 functions; round 3: 2481) and, per
-release, a `.gdt` and a prototype sidecar. Every sha256 below was measured with
-`sha256sum dist/r7/*`:
+release, a `.gdt` and a prototype sidecar.
+
+**Where the files live.** The release is the 14 files at the repo root (git-ignored, like
+`dist/`), copied byte-identical from `dist/r7/` with `cpsure`.
+`dist/r7/` stays the build tree: `tpprotos` and the `.gdt` build write there, and the root
+copies are refreshed from it after a rebuild. The two hold the same bytes, so one sha256
+table covers both. Every sha256 below was measured with `sha256sum dist/r7/*` after the
+round-4 follow-up rebuild (`reports/round4-cleanup.md`, "Consumer feedback"), which replaced
+the 10 `.gdt` and sidecar files; the 4 FidDbs are unchanged:
 
 | file | sha256 |
 |---|---|
@@ -34,16 +43,16 @@ release, a `.gdt` and a prototype sidecar. Every sha256 below was measured with
 | `dist/r7/turbo-pascal-5-real-mode.fidb` | `ef93e8e4ad71771e2f5f885d0a917692a7f939126d2ee1ba4353e26092868397` |
 | `dist/r7/turbo-pascal-6.0-real-mode.fidb` | `864c917ed16dddafc8bf81580fc59529e47d651cab8b704961579b2dac892710` |
 | `dist/r7/turbo-pascal-7-real-mode.fidb` | `05aa68a11fccabe10f3acde4668fe7c181c1d28af91547e8c0032c325533b181` |
-| `dist/r7/turbo-pascal-5.5-real-mode.gdt` | `2e5c9f660264031489ef718764a3b4895f2e39b057f1b1bfc790e7e43ac55451` |
-| `dist/r7/turbo-pascal-6.0-1990-real-mode.gdt` | `d3e15495ec85e1498d1b93562b24ff6fe3e737370833dfdf0e71785361eea1cf` |
-| `dist/r7/turbo-pascal-6.0-1991-real-mode.gdt` | `50a30f2ca10e7681d5eb0d92b1743a6db6194bd899042bb0bf42f7e6891fee4c` |
-| `dist/r7/turbo-pascal-7.0-real-mode.gdt` | `0eb6b9963d7c7629786410751516743bf8a65b31831f2f997d1fa4deae87d3fc` |
-| `dist/r7/turbo-pascal-7.01-real-mode.gdt` | `b7b0126c54354b16d42b536e248dfc75ee5dc1f6bb383920be96190060955382` |
-| `dist/r7/turbo-pascal-5.5-real-mode.prototypes.json` | `df3ec406aef30cbc6e60451ac3b0680db76b1e58bd7795d5fb98c47bcd40082e` |
-| `dist/r7/turbo-pascal-6.0-1990-real-mode.prototypes.json` | `9b441998d12b89074fa4c6dfbcfdbd296d307eda87e3d3d2001b6977b54c72e5` |
-| `dist/r7/turbo-pascal-6.0-1991-real-mode.prototypes.json` | `c2361291eede677ebe032be92c1dc9b7044a430c0135cd79521a0d95648b45ab` |
-| `dist/r7/turbo-pascal-7.0-real-mode.prototypes.json` | `d7a9c09385de3d13b9b8d3d9255b450fec4d973238a9ced5c8e86c6204be4949` |
-| `dist/r7/turbo-pascal-7.01-real-mode.prototypes.json` | `a6e5cf68dbabe71f7c721d34fb9f293e81c61ca70aaf1b229a665d961be62880` |
+| `dist/r7/turbo-pascal-5.5-real-mode.gdt` | `13e6835580e9a065299316f1ce3a6c6115400d9f4355228d741f4d80dfdb301a` |
+| `dist/r7/turbo-pascal-6.0-1990-real-mode.gdt` | `6f0ec6ab2e619c13c5de3671ec135b74ebcba26f2ddb4ac2048c78bac0bc7092` |
+| `dist/r7/turbo-pascal-6.0-1991-real-mode.gdt` | `ccc6b68a3218096b6e08b2af8a98882cbe269231f884085e0a6985fbf8582cab` |
+| `dist/r7/turbo-pascal-7.0-real-mode.gdt` | `0ee1ad64961353c84cf4d696f357a8a9766da405b2de5a9d326cf126a21dab42` |
+| `dist/r7/turbo-pascal-7.01-real-mode.gdt` | `c5fdd2f6074d383b0607f0484dfb05f118f8456abadd94dcac0a04a66ff6d172` |
+| `dist/r7/turbo-pascal-5.5-real-mode.prototypes.json` | `bfa311889621e274233159d1c8af6bae624f6c5ab104dfcfad92ef6bc64c3853` |
+| `dist/r7/turbo-pascal-6.0-1990-real-mode.prototypes.json` | `651796ab7aa9e934ce899d6ec2566925b12147a01719082ba23d6560118f9a31` |
+| `dist/r7/turbo-pascal-6.0-1991-real-mode.prototypes.json` | `daa15175d3e4a6dd641d9a67191b97780a483379668b2dc1b57818974b7ba661` |
+| `dist/r7/turbo-pascal-7.0-real-mode.prototypes.json` | `d2912e004219ddac93c95d41b9d29c1c3e53398fb7716c097246f5b82b9695a0` |
+| `dist/r7/turbo-pascal-7.01-real-mode.prototypes.json` | `43da5ccefe5a467608ccf183c303af3af1df4c5fea2624f74e110a8adaaa70be` |
 
 The per-version FidDbs hold 374 (5.5) + 953 (6.0, both releases) + 1190 (7.x, both releases)
 = 2517 functions. The FidDb names are unchanged from round 3.
@@ -75,9 +84,11 @@ Held-out scores (`reports/round4-cleanup.md`), same measure as round 3's table b
   `scripts/tpattribute` explains every one of the 32 changed rows.
 - **Outside check:** on an independent TP 6.0 program, r7 matches exactly what r6 does (49
   matches, no disagreeing name).
-- **Prototypes:** validated / failed per slug 206/16, 262/16, 263/16, 239/15, 239/15 (5.5,
-  6.0 1990, 6.0 1991, 7.0, 7.01); 29 new hand rows and the 6.0 PrintStr and SetMemTop all pass.
-  `.gdt` functions 166 / 206 / 207 / 178 / 178; sidecar functions 206 / 262 / 263 / 239 / 239.
+- **Prototypes** (after the round-4 follow-up, `reports/round4-cleanup.md`, "Consumer
+  feedback"): validated / failed per slug 230/20, 290/21, 291/21, 312/24, 313/24 (5.5,
+  6.0 1990, 6.0 1991, 7.0, 7.01). `.gdt` functions 176 / 219 / 220 / 228 / 228; sidecar
+  functions 230 / 290 / 291 / 312 / 313. Apply check on PROBEUNI `applied=200 / 205 / 206 /
+  218 / 218`; 7.0 end-to-end on an unnamed import `applied=144`.
 - **The `.gdt` base-name rule stays** (measured in round 4): a definition is left out when
   another FID name of the library shares its base name.
 
@@ -241,8 +252,8 @@ routines, with the right return-address size, so callers count the stack correct
    Checked on TP 6.0 PROBE87 (`e_cblp` 0): `MZLASTPAGE OK initialized=512 relocated=0`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
    FidDb..., choose `dist/r6/turbo-pascal-real-mode.fidb` or a `dist/r6/` per-version file
-   (current; after promotion, the same names under `dist/`), or the same file names in
-   `dist/r7/` (the round-4 candidate, see "Round 4"). Do not mix generations: attach only
+   (the previous release), or the same file names at the repo root (the current release,
+   byte-identical to `dist/r7/`, see "Round 4"). Do not mix generations: attach only
    one of `dist/r6/` and `dist/r7/`, and with `dist/r7/` use step 4's `dist/r7/` files. Then
    check it is ticked
    under Tools > Function ID > Choose active FidDbs... (untick the others to see only its
@@ -250,7 +261,7 @@ routines, with the right return-address size, so callers count the stack correct
 3. **Run Function ID.** Analysis > One Shot > Function ID (or re-run auto-analysis with the
    Function ID analyzer on). Matches are labelled `Unit.Name`.
 4. **Apply the prototypes (optional), after Function ID.** Pick the files of the target's
-   release. Names below are the round-4 ones (`dist/r7/`, a candidate): `<stem>.gdt` and
+   release. Names below are the round-4 ones (the repo root, = `dist/r7/`): `<stem>.gdt` and
    `<stem>.prototypes.json`, with `<stem>` = `turbo-pascal-<R>-real-mode` (see "Round 4").
    The round-3 files in `dist/r6/` are `TP-RTL-<slug>.gdt` and `prototypes-<slug>.json`;
    this branch's `ApplyTpPrototypes.java` refuses those names, so apply an `r6` sidecar with
@@ -263,7 +274,8 @@ routines, with the right return-address size, so callers count the stack correct
      the unit is ignored. This was read from Ghidra's `ApplyFunctionDataTypesCmd` source and
      not tested here. So a definition is left out when another FID name of the library has
      the same base name: Graph/Graph3 Arc and Circle, and Drivers/Graph3 ClearScreen (4 in
-     5.5, 6 in each 6.0, 3 in each 7.x). Use the sidecar for those; it matches the full
+     5.5, 6 in each 6.0 and each 7.x; 7.x has Graph3 rows since the round-4 follow-up
+     carries its interface from 6.0). Use the sidecar for those; it matches the full
      `Unit.Name` and keeps them.
    - **The sidecar (authoritative, more rows):** run `ghidra_scripts/ApplyTpPrototypes.java`
      on the program, with the project closed in the GUI:
@@ -282,6 +294,13 @@ routines, with the right return-address size, so callers count the stack correct
      (`USAGE:`, `REFUSED:` or `FAILED:` mean nothing changed). A name absent from the target
      is skipped and ledgered. `--list SIDECAR.json` instead of the two arguments lists what
      is applied, read-only.
+
+     Some setups run Ghidra scripts only from a packaged user-script directory (for example
+     a bridge whose `run_script` accepts nothing else). For those, copy
+     `ApplyTpPrototypes.java` into a package folder of such a directory and add the matching
+     `package` line as its first line: in `<script dir>/tpfidb/`, the line is
+     `package tpfidb;`, and the script is then run as `tpfidb/ApplyTpPrototypes.java`. The
+     script's arguments, log lines and ledger are unchanged.
 
    The sidecar carries every validated row; the `.gdt` only the rows stock Ghidra can express
    (see "The prototype companion" above for what it leaves out and why).

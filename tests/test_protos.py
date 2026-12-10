@@ -200,6 +200,85 @@ def test_byte_pair_arg_is_one_byte_in_a_word_slot():
     assert row.distance == "far"
 
 
+def test_dword_arg_loaded_by_les_or_lds_is_a_far_pointer():
+    # Synthetic: Gauge's RecP is loaded by name (LES); its Mark only read as words, and the
+    # next routine's load of a same-named ARG does not count for Gauge (spans are per
+    # routine). Other's Mark is loaded by name in lower case; its Span by frame slot [BP+6]
+    # (entry offset 4 + 2) inside the frameless near helper Help that Other CALLs. Framed,
+    # a helper with its own BP would not count (Owned).
+    mod = rtlsrc.parse_asm(_asm(
+        "Gauge:\n\tARG\tRecP,DWORD,1\n\tARG\tMark,DWORD,1\n\tENTRY\tFAR\n"
+        "\tLES\tDI,RecP\n\tMOV\tAX,Mark.w0\n\tEXIT\n"
+        "Other:\n\tARG\tMark,DWORD,1\n\tARG\tSpan,DWORD,1\n\tENTRY\tFAR\n"
+        "\tlds\tsi,mark\n\tCALL\tHelp\n\tCALL\tOwned\n\tEXIT\n"
+        "Third:\n\tARG\tTag,DWORD,1\n\tENTRY\tFAR\n\tCALL\tOwned\n\tEXIT\n"
+        "Help:\n\tLES\tDI,[BP+6]\n\tRET\n"
+        "Owned:\n\tPUSH\tBP\n\tMOV\tBP,SP\n\tLES\tDI,[BP+6]\n\tPOP\tBP\n\tRET\n"),
+        "SYN")
+    gauge, other, third = mod.procs[0], mod.procs[1], mod.procs[2]
+    assert set(protos.pointer_args(mod, gauge)) == {"RecP"}
+    got = protos.pointer_args(mod, other)
+    assert set(got) == {"Mark", "Span"}
+    assert got["Span"] == next(i.line for i in mod.instrs if "Help" in i.labels)
+    assert protos.pointer_args(mod, third) == {}     # Owned has its own frame
+    row = protos.asm_row(gauge, "SYN.ASM", PSEUDO, mod)
+    assert row.params == "RecP:ptr:stack+8;Mark:uint32:stack+4"
+    assert protos.asm_row(other, "SYN.ASM", PSEUDO, mod).params == \
+        "Mark:ptr:stack+8;Span:ptr:stack+4"
+    # without the module (no span to read) the width rule alone applies
+    assert protos.arg_proto(gauge, "SYN.ASM").params == "RecP:uint32:stack+8;Mark:uint32:stack+4"
+
+
+def test_pointer_args_frame_slots_halves_and_framed_helpers():
+    # Synthetic. Near frame: entry offset 2, so the first slot is [BP+4] (Close's Hook, via
+    # the frameless helper Peek). SS:[BP+k] is the same slot (Far's Ref at [BP+6]). Halves:
+    # Halfs' Rec is read as .ofs and .seg (a pointer); its Count only as .w0/.w2 (a number);
+    # Slot's Box is read as [BP+6].seg in the frameless helper Nib. Alone's Tag would be
+    # [BP+6] in Boxed, but Boxed sets up its own frame, so nothing counts.
+    mod = rtlsrc.parse_asm(_asm(
+        "Close:\n\tARG\tHook,DWORD,1\n\tENTRY\tNEAR\n\tCALL\tPeek\n\tEXIT\n"
+        "Far:\n\tARG\tRef,DWORD,1\n\tENTRY\tFAR\n\tLDS\tSI,SS:[BP+6]\n\tEXIT\n"
+        "Halfs:\n\tARG\tRec,DWORD,1\n\tARG\tCount,DWORD,1\n\tENTRY\tFAR\n"
+        "\tPUSH\tRec.seg\n\tMOV\tAX,Rec.ofs\n\tMOV\tCX,Count.w0\n\tMOV\tDX,Count.w2\n\tEXIT\n"
+        "Slot:\n\tARG\tBox,DWORD,1\n\tENTRY\tFAR\n\tCALL\tNib\n\tEXIT\n"
+        "Alone:\n\tARG\tTag,DWORD,1\n\tENTRY\tFAR\n\tCALL\tBoxed\n\tEXIT\n"
+        "Peek:\n\tLES\tDI,[BP+4]\n\tRET\n"
+        "Nib:\n\tMOV\tAX,[BP+6].seg\n\tRET\n"
+        "Boxed:\n\tPUSH\tBP\n\tMOV\tBP,SP\n\tLES\tDI,[BP+6]\n\tPOP\tBP\n\tRET\n"),
+        "SYN")
+    close, far, halfs, slot, alone = mod.procs[:5]
+    line = {lab: next(i.line for i in mod.instrs if lab in i.labels)
+            for lab in ("Peek", "Nib")}
+    assert protos.pointer_args(mod, close) == {"Hook": line["Peek"]}
+    assert set(protos.pointer_args(mod, far)) == {"Ref"}
+    assert set(protos.pointer_args(mod, halfs)) == {"Rec"}
+    assert protos.pointer_args(mod, slot) == {"Box": line["Nib"]}
+    assert protos.pointer_args(mod, alone) == {}
+
+
+def test_pair_pointer_override():
+    row = protos.ProtoRow("System.ReadText", "register", "AX:uint16:AX;DX_DI:uint32:DX:DI",
+                          source="X.ASM:4", source_kind="asm_comment", distance="near")
+    assert protos._pair_pointer(row).params == "AX:uint16:AX;DX_DI:ptr:DX:DI"
+    with pytest.raises(ValueError):          # already ptr, or gone: the override is stale
+        protos._pair_pointer(row)
+
+
+def test_register_pair_named_a_pointer_is_ptr():
+    # Synthetic: a pair whose role phrase ends in "pointer" is a far pointer; "Pointer size"
+    # is a size; a single register named a pointer keeps its word type
+    mod = rtlsrc.parse_asm(_asm(
+        "; In\tAX    = Callback pointer\n;\tES:BX = Record pointer\n"
+        ";\tDX:SI = Pointer\n;\tBX:CX = Pointer size\n; Out\tDX:AX = Block pointer\n"
+        "Take:\n\tRET\n"), "SYN")
+    row = protos.register_proto(mod.procs[0], PSEUDO, "SYN.ASM")
+    assert row.params == ("AX:uint16:AX;ES_BX:ptr:ES:BX;DX_SI:ptr:DX:SI;"
+                          "BX_CX:uint32:BX:CX")
+    assert row.returns == "ptr:DX:AX"
+    protos.check_cells(protos.row_cells(row), {h: i for i, h in enumerate(protos.PROTO_HEADER)})
+    assert protos._storage("ES_BX", "ptr", "ES:BX") == {"registers": ["ES", "BX"]}
+
+
 def test_return_distance_far_near_empty():
     mod = rtlsrc.parse_asm(_asm(
         "Far1:\n\tTEST\tAX,AX\n\tJZ\t@@1\n\tRETF\n@@1:\tRETF\t2\n"    # all RETF
@@ -550,6 +629,89 @@ def test_read_hand_header_and_duplicates(tmp_path):
         protos.read_hand(p)
 
 
+def test_hand_distance_column_and_empty_register_row(tmp_path):
+    # the distance column is optional: a file without it, or a row that stops before it,
+    # reads as before (distance empty); a row with it may set a fall-through's distance
+    p = tmp_path / "h.csv"
+    head = ",".join(protos.HAND_HEADER)
+    p.write_text(head + "\nS.A,,,,,unknown: x\n")
+    assert protos.read_hand(p)["S.A"]["distance"] == ""
+    p.write_text(head + ",distance\nS.A,,,,,unknown: x\nS.B,,,,,X.ASM:2,near\n")
+    got = protos.read_hand(p)
+    assert got["S.A"]["distance"] == "" and got["S.B"]["distance"] == "near"
+    for bad in (head + ",distance\nS.B,,,,,X.ASM:2,middle\n",       # not far/near
+                head + ",distance\nS.B,,,,,X.ASM:2,near,x\n",        # a cell too many
+                head + ",distance\nS.B,,,,X.ASM:2\n",                # a cell too few
+                head + "\nS.B,,,,,X.ASM:2,near\n"):                  # no column in the header
+        p.write_text(bad)
+        with pytest.raises(ValueError):
+            protos.read_hand(p)
+
+    def h(name, params="", returns="", flags="", clob="", source="X.ASM:2-4", dist=""):
+        return {name: dict(zip(protos.HAND_HEADER_DIST,
+                               (name, params, returns, flags, clob, source, dist)))}
+    rows = _hand_rows()
+    protos.apply_hand(rows, {**h("S.Ret", "P:ptr:stack+4", dist="far"),     # fall-through
+                             **h("S.Reg", clob="none", dist="far")})        # nothing in or out
+    by = {r.name: r for r in rows}
+    assert (by["S.Ret"].kind, by["S.Ret"].distance) == ("pascal_far", "far")
+    assert (by["S.Reg"].kind, by["S.Reg"].distance) == ("register", "far")
+    assert by["S.Reg"].params == by["S.Reg"].returns == ""
+    for bad in (h("S.Arg", "A:uint16:stack+4", dist="near"),   # contradicts its own far
+                h("S.Ret", source="unknown: x", dist="far")):   # unknown with a distance
+        with pytest.raises(ValueError):
+            protos.apply_hand(_hand_rows(), bad)
+    # a row whose ENTRY gave pascal_far but whose span has no return: the hand distance
+    # must agree with the ENTRY
+    def ent():
+        return _hand_rows() + [protos.ProtoRow("S.Ent", "pascal_far", distance="",
+                                               source="X.ASM:50", reason="exit mismatch")]
+    rows = ent()
+    protos.apply_hand(rows, h("S.Ent", "A:uint16:stack+4", dist="far"))
+    assert rows[-1].distance == "far"
+    with pytest.raises(ValueError, match="ENTRY"):
+        protos.apply_hand(ent(), h("S.Ent", "A:uint16:stack+4", dist="near"))
+    # blank lines are skipped, as csv.DictReader did
+    p.write_text(head + ",distance\n\nS.A,,,,,unknown: x\n\n")
+    assert set(protos.read_hand(p)) == {"S.A"}
+
+    # an empty register row is a table row only as a hand row with a distance
+    def check(dist, kind="hand"):
+        t = tmp_path / "t.csv"
+        with open(t, "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(protos.PROTO_HEADER)
+            w.writerow(["U.X", "register", dist, "", "", "", "", "X.ASM:3", kind, "pending"])
+        return protos.read_table(t)
+    assert check("near")
+    for args in (("",), ("far", "asm_comment")):
+        with pytest.raises(ValueError):
+            check(*args)
+
+
+def test_carry_reads_another_release_interface(tmp_path):
+    # Synthetic: the release `70` has no OLDU.INT; CARRY points it at `60-1991`'s
+    (rel, units), = [protos.CARRY["70"]]
+    assert units == ("GRAPH3", "TURBO3")
+    own, other = tmp_path / "70", tmp_path / rel
+    own.mkdir()
+    other.mkdir()
+    with pytest.raises(ValueError):
+        protos.carry_files("70", own)                       # the carry source is missing
+    for u in units:
+        (other / f"{u}.INT").write_text(
+            f"unit {u};\ninterface\nprocedure Paint(X, Y: Integer);\nimplementation\nend.\n")
+    got = protos.carry_files("70", own)
+    assert {u: (pre, p.name) for u, (pre, p) in got.items()} == \
+        {"GRAPH3": (rel, "GRAPH3.INT"), "TURBO3": (rel, "TURBO3.INT")}
+    assert protos.carry_files("60-1991", other) == {}       # not a carrying release
+    rtl = tmp_path / "rtl"
+    rtl.mkdir()
+    src = protos.load_sources("70", own, rtl, tmp_path, got)
+    assert src.interfaces["GRAPH3"].carried
+    assert src.interfaces["GRAPH3"].file == f"{rel}/GRAPH3.INT"
+
+
 def test_read_table_hand_states(tmp_path):
     def check(kind, dist, params, returns, src, flags=""):
         p = tmp_path / "t.csv"
@@ -630,6 +792,16 @@ def test_review_missing_name_raises(tmp_path):
             "U.Placed,confirm,", "U.Regs,confirm,", "U.Gone,unknown-ok,", "U.Extra,confirm,"]))
 
 
+def test_review_pending_is_read_and_refused(tmp_path):
+    # a changed row awaits the controller's verdict: the review file may say so, and the
+    # table is refused until it is replaced by a real verdict
+    rev = _review(tmp_path, ["U.Placed,pending,", "U.Regs,confirm,", "U.Gone,unknown-ok,"])
+    assert rev["U.Placed"] == ("pending", "")
+    with pytest.raises(ValueError, match=r"pending \['U.Placed'\] \(1\)"):
+        protos.apply_review(_reviewed_rows(), rev)
+    assert "pending" not in protos.VERDICTS   # never counted as a verdict
+
+
 def test_review_duplicate_name_raises(tmp_path):
     with pytest.raises(ValueError, match="twice"):
         _review(tmp_path, ["U.Placed,confirm,", "U.Placed,reject,rejected: x"])
@@ -693,6 +865,10 @@ def test_cli_bad_hand_type_exits_1(tmp_path):
     rtl.mkdir()
     (idir / "DOS.INT").write_text(_DOS)
     (rtl / "SE.ASM").write_text(_SE)
+    carry = tmp_path / protos.CARRY["70"][0]       # 7.0 carries interface text from here
+    carry.mkdir()
+    for u in protos.CARRY["70"][1]:
+        (carry / f"{u}.INT").write_text(f"unit {u};\ninterface\nimplementation\nend.\n")
     hand = tmp_path / "h.csv"
     hand.write_text(",".join(protos.HAND_HEADER) + "\nSystem.Foo,A:uint99:AX,,,,X.ASM:3\n")
     r = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "table", "--slug", "70",

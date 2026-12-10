@@ -17,16 +17,24 @@ Row cells (`PROTO_HEADER`):
 - `flags_out`, `clobbers`: `;`-joined flag / register names.
 - `source`: `FILE:line` (an interface heading, the first `ARG` line, or the first line of the
   comment block); empty when nothing was found.
-- `source_kind`: `pas_interface` | `asm_arg` | `asm_comment` | `hand`.
+- `source_kind`: `pas_interface` | `pas_interface_carried` (another release's interface
+  text, `CARRY`) | `asm_arg` | `asm_comment` | `hand`.
 
 Types are fixed-width names: `uint8 int8 char bool8 uint16 int16 bool16 int32 uint32 bool32
 Real48 float32 float64 float80 comp64`, `pstr[N]` (a length-prefixed string of N bytes in
 all), `TextRec`, `FileRec`, `ptr(T)` (a 4-byte far pointer to T; `ptr(void)` for `Pointer`),
 and for ASM `ARG`s of a count above 1, `T[n]`. **A `var` parameter, a `const` parameter over
 4 bytes and a value parameter over 4 bytes are passed as a far pointer and typed `ptr(T)`:
-`ptr(...)` is how the table marks a by-reference parameter.** ASM types are by width only
-(`DWORD` is `uint32`, never a pointer). Only the FP48 pseudo-registers R1/R2 are typed
-`Real48` (FP48.ASM:23-26: R1 = DX:BX:AX, R2 = DI:SI:CX, the 6-byte real kernel's operands).
+`ptr(...)` is how the table marks a by-reference parameter.** ASM types are by width
+(`DWORD` is `uint32`), with two far-pointer rules, both giving the bare `ptr` (the ASM states
+no pointee): a count-1 `DWORD` `ARG` is `ptr` when an LES or LDS inside the routine's own
+span (`_span`) loads it by name or frame slot, or reads its `.ofs` / `.seg` half, also
+inside a frameless near helper the routine calls, which reads the routine's frame
+(`pointer_args`); a two-word register pair of a `; In` / `; Out` line is `ptr` when the
+line's role phrase ends in the word `pointer` ("File pointer", "Pointer"; not "Pointer
+size"), or when `PAIR_POINTERS` names it (ReadText's `DX:DI`, used as a pointer though no
+comment says so). Only the FP48 pseudo-registers R1/R2 are typed `Real48` (FP48.ASM:23-26:
+R1 = DX:BX:AX, R2 = DI:SI:CX, the 6-byte real kernel's operands).
 
 Pascal passing rule (spec Part B, ruling 1): value parameters over 4 bytes, `var` and `const`
 are far pointers; a byte-sized value parameter takes a word; the first parameter is at the
@@ -58,9 +66,10 @@ A `hand` row (Task 9) ends in one of three states; `source` says which:
 **A slot the callee leaves on the stack is never in `params`** (Task 12 compares the sum of
 `params` with `RETF n`): a string result pointer is written in `returns` as
 `<type>:stack+<K>`, where K is the entry offset just above the popped parameters
-(`param_bytes`). Comment prose of the ASM never reaches a row: a register parameter is named
-by its register, a stack slot of an ASM helper without `ARG` names by its entry offset
-(`stk<n>`).
+(`param_bytes`). Comment prose of the ASM never reaches a mapped row: a register parameter is
+named by its register, a stack slot of an ASM helper without `ARG` names by its entry offset
+(`stk<n>`). A hand row (b) may instead name a slot by the role its `; In` comment gives it,
+spelled as the RTL's own `ARG`s spell that role (`SourceP`, `DestP`, `DestLen`, `StrP`).
 """
 import csv
 import re
@@ -70,7 +79,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import rtlnames
-from .rtlsrc import AsmModule, AsmProc, parse_asm
+from .rtlsrc import AsmModule, AsmProc, SrcInstr, parse_asm
 from .tiers import REVIEWERS
 from .tpnames import interface_texts, unit_heading
 
@@ -78,7 +87,14 @@ PROTO_HEADER = ["name", "kind", "distance", "params", "returns", "flags_out", "c
                 "source_kind", "reviewer"]
 KINDS = ("pascal_far", "pascal_near", "register", "unknown")   # unknown: hand rows only
 DISTANCES = ("far", "near", "")
-SOURCE_KINDS = ("pas_interface", "asm_arg", "asm_comment", "hand")
+SOURCE_KINDS = ("pas_interface", "pas_interface_carried", "asm_arg", "asm_comment", "hand")
+# Units a release ships without interface text, carried from another release's .INT (round 4
+# follow-up ruling): slug -> (the release slug whose install supplies it, units). 7.x ships
+# GRAPH3.TPU and TURBO3.TPU but no GRAPH3.INT / TURBO3.INT; the 6.0 (6-11-1991) texts are
+# byte-identical to the 10-23-1990 ones. A carried declaration's row is
+# `pas_interface_carried` and cites `<slug>/<FILE>:<line>`; validation on the release's
+# own probes is its gate.
+CARRY = {"70": ("60-1991", ("GRAPH3", "TURBO3")), "701": ("60-1991", ("GRAPH3", "TURBO3"))}
 STRUCT_HEADER = ["struct", "field", "offset", "size"]
 # FP48.ASM:23-26 names the 6-byte real kernel's pseudo-registers
 PSEUDO = {"R1": "DX:BX:AX", "R2": "DI:SI:CX"}
@@ -486,6 +502,13 @@ def _reg(spec: str, pseudo: dict[str, str]) -> tuple[str, str] | None:
     return None
 
 
+def _names_pointer(role: str) -> bool:
+    """A comment's role phrase names a pointer: its last word is `pointer` ("File pointer",
+    "Pointer"). "Pointer size" names a size, so it does not."""
+    words = role.split()
+    return bool(words) and words[-1].lower() == "pointer"
+
+
 def _comment(proc: AsmProc, pseudo: dict[str, str]):
     """(ins, outs, flags, clobbers) from the In/Out/Uses block, or (None, reason)."""
     ins: list[tuple[str, str, str]] = []
@@ -504,6 +527,8 @@ def _comment(proc: AsmProc, pseudo: dict[str, str]):
             r = _reg(lhs, pseudo)
             if r is None:
                 return None, "comment operand"
+            if r[0] == "uint32" and _names_pointer(ln.split("=", 1)[1]):
+                r = ("ptr", r[1])
             if which == "in":
                 if any(i[0] == lhs.replace(":", "_") for i in ins):
                     return None, "comment unparsed"
@@ -584,22 +609,96 @@ def arg_proto(proc: AsmProc, file: str = "", pseudo: dict[str, str] = PSEUDO) ->
                     ";".join(clob), src, "asm_arg")
 
 
+def _span(mod: AsmModule, proc: AsmProc) -> list[SrcInstr]:
+    """The routine's own instructions in the canonical stream: from the instruction carrying
+    its label to the next instruction carrying another non-local label (empty when the label
+    carries no instruction)."""
+    names = {lab.name for lab in mod.labels if lab.kind != "local"}
+    start = next((i for i, ins in enumerate(mod.instrs) if proc.label in ins.labels), None)
+    if start is None:
+        return []
+    out = []
+    for i in range(start, len(mod.instrs)):
+        ins = mod.instrs[i]
+        if i > start and any(n in names and n != proc.label for n in ins.labels):
+            break
+        out.append(ins)
+    return out
+
+
+def _label_span(mod: AsmModule, label: str) -> list[SrcInstr]:
+    return _span(mod, AsmProc(label, 0))
+
+
+_BP_SLOT = re.compile(r"(?:SS:)?\[BP\+(\d+)\]")
+# an `ARG` (by name or frame slot) read as one half of a pointer: the `.ofs` / `.seg` fields
+_HALF = re.compile(r"(?:(?<![\w.\]])([A-Z_]\w*)|(?:SS:)?\[BP\+(\d+)\])\.(?:OFS|SEG)\b")
+
+
+def pointer_args(mod: AsmModule, proc: AsmProc) -> dict[str, int]:
+    """The count-1 `DWORD` `ARG`s used as a segment:offset pair (the far-pointer rule of
+    round 4's consumer feedback), each mapped to the source line of the first such use.
+    A use is an LES or LDS whose source operand is the `ARG`'s name (case-insensitive) or
+    its frame slot `[BP+k]` (k = entry offset + 2: the frame's BP sits just below the
+    return address), or any operand reading the name or slot's `.ofs` or `.seg` half (the
+    RTL's pointer fields; a 4-byte number is read as `.w0` / `.w2`), either in the routine's
+    own span (`_span`) or in a frameless near
+    helper of the same module that the span CALLs (the helper reads the caller's frame,
+    e.g. GetPath for DirSet, DIRH.ASM:151-154). A helper that pushes or sets BP has its own
+    frame and is not read. Only a routine with an `ENTRY` frame has slots to map."""
+    if proc.frame is None:
+        return {}
+    off = 4 if proc.frame == "far" else 2
+    slots: dict[str, str] = {}          # upper name or `BP+k` -> the ARG's name
+    for name, ty, count, _ in reversed(proc.arg_decls):
+        if ty == "DWORD" and count == 1:
+            slots[name.upper()] = name
+            slots[f"BP+{off + 2}"] = name
+        off += _ASM_TYPE[ty][1] * count
+    labels = {lab.name.upper(): lab.name for lab in mod.labels if lab.kind != "local"}
+    framed = {p.label.upper() for p in mod.procs if p.frame is not None}
+    own = _span(mod, proc)
+    spans = [own]
+    for ins in own:
+        if ins.mnemonic != "CALL":
+            continue
+        target = ins.operands.split()[-1].upper() if ins.operands.split() else ""
+        if target not in labels or target in framed or target == proc.label.upper():
+            continue
+        helper = _label_span(mod, labels[target])
+        if any(i.mnemonic == "PUSH" and i.operands.strip().upper() == "BP" or
+               i.mnemonic == "MOV" and i.operands.replace(" ", "").upper().startswith("BP,")
+               for i in helper):
+            continue
+        spans.append(helper)
+    out: dict[str, int] = {}
+    for span in spans:
+        for ins in span:
+            ops = ins.operands.upper().replace(" ", "")
+            keys = [h[1] or f"BP+{h[2]}" for h in _HALF.finditer(ops)]
+            if ins.mnemonic in ("LES", "LDS") and "," in ops:
+                src = ops.split(",", 1)[1]
+                m = _BP_SLOT.fullmatch(src)
+                keys.append(f"BP+{m[1]}" if m else src)
+            for key in keys:
+                if key in slots and slots[key] not in out:
+                    out[slots[key]] = ins.line
+    return out
+
+
+def _retype_pointers(params: str, names: set[str]) -> str:
+    items = []
+    for n, t, loc in split_items(params):
+        items.append(f"{n}:{'ptr' if n in names and t == 'uint32' else t}:{loc}")
+    return ";".join(items)
+
+
 def return_distance(mod: AsmModule, proc: AsmProc) -> str:
     """`far` / `near` / '' from the routine's own returns in the canonical stream: the span
     runs from the instruction carrying the label to the next instruction carrying another
     non-local label. Every return RETF (an `EXIT` of `ENTRY FAR` expands to RETF) -> far;
     every return RET -> near; mixed returns, or none (a fall-through, a JMP out) -> ''."""
-    names = {lab.name for lab in mod.labels if lab.kind != "local"}
-    start = next((i for i, ins in enumerate(mod.instrs) if proc.label in ins.labels), None)
-    if start is None:
-        return ""
-    rets = set()
-    for i in range(start, len(mod.instrs)):
-        ins = mod.instrs[i]
-        if i > start and any(n in names and n != proc.label for n in ins.labels):
-            break
-        if ins.mnemonic in ("RET", "RETF"):
-            rets.add(ins.mnemonic)
+    rets = {ins.mnemonic for ins in _span(mod, proc) if ins.mnemonic in ("RET", "RETF")}
     if rets == {"RETF"}:
         return "far"
     if rets == {"RET"}:
@@ -620,6 +719,8 @@ def asm_row(proc: AsmProc, file: str, pseudo: dict[str, str],
         # stopped the table on real data, so the row goes to hand instead (controller to rule)
         return ProtoRow(row.name, source=row.source, reason="distance disagrees with kind",
                         distance=row.distance)
+    if row.source_kind == "asm_arg" and mod is not None:
+        row.params = _retype_pointers(row.params, pointer_args(mod, proc))
     return row
 
 
@@ -715,6 +816,7 @@ class Interface:
     decls: list[PasDecl]
     aliases: dict[str, str]
     from_rtl: bool = False
+    carried: bool = False   # from another release's install (CARRY)
 
 
 @dataclass
@@ -728,6 +830,24 @@ class Sources:
 
 
 RTL_TREES = ("rtl00", "rtl01")
+
+
+def carry_files(slug: str, int_dir: Path) -> dict[str, tuple[str, Path]]:
+    """The `load_sources` carry of a slug: for each `CARRY` unit, the supplying release's
+    `.INT` in the install directory beside `int_dir` (`<parent>/<slug>/`). Raises
+    ValueError when one is missing."""
+    if slug not in CARRY:
+        return {}
+    src, units = CARRY[slug]
+    base = int_dir.parent / src
+    out = {}
+    for u in units:
+        hits = [p for p in base.iterdir() if p.name.upper() == f"{u}.INT"] \
+            if base.is_dir() else []
+        if len(hits) != 1:
+            raise ValueError(f"carry: no {u}.INT in {base}")
+        out[u] = (src, hits[0])
+    return out
 
 
 def rtl_tree(slug: str, root: Path) -> Path:
@@ -845,18 +965,33 @@ def param_bytes(kind: str, params: str, returns: str = "") -> int:
 
 
 HAND_HEADER = ["name", "params", "returns", "flags_out", "clobbers", "source"]
+# the optional last column (round 4 follow-up): `far` | `near` | empty, for a row whose own
+# span gives no distance (a fall-through entry into a shared body); a file without it reads
+# as before, and a row may stop before it (read as empty)
+HAND_HEADER_DIST = HAND_HEADER + ["distance"]
 
 
 def read_hand(path: Path) -> dict[str, dict[str, str]]:
     """name -> row of an `inputs/proto-hand-<slug>.csv` (basis (b) fills and (c) reasons)."""
     with open(path, newline="") as f:
-        r = csv.DictReader(f)
-        if r.fieldnames != HAND_HEADER:
-            raise ValueError(f"{path}: header is not {','.join(HAND_HEADER)}")
+        r = csv.reader(f)
+        head = next(r, None)
+        if head not in (HAND_HEADER, HAND_HEADER_DIST):
+            raise ValueError(f"{path}: header is not {','.join(HAND_HEADER)}[,distance]")
         out: dict[str, dict[str, str]] = {}
-        for n, row in enumerate(r, 2):
+        for n, cells in enumerate(r, 2):
+            if not cells:
+                continue        # a blank line, skipped as csv.DictReader does
+            # a row may leave out the trailing `distance` (so the rows that predate the
+            # column stay as they were); any other cell count is refused
+            if len(cells) not in (len(HAND_HEADER), len(head)):
+                raise ValueError(f"{path}:{n}: the row does not have the header's columns")
+            row = dict(zip(head, cells))
             if row["name"] in out:
                 raise ValueError(f"{path}:{n}: {row['name']} given twice")
+            row.setdefault("distance", "")
+            if row["distance"] not in ("far", "near", ""):
+                raise ValueError(f"{path}:{n}: distance {row['distance']!r} not allowed")
             out[row["name"]] = row
     return out
 
@@ -867,14 +1002,23 @@ def apply_hand(rows: list[ProtoRow], hand: dict[str, dict[str, str]]) -> None:
     that is not an unfilled `hand` row, a cell without a location, a citation that is not
     `FILE:line[-line]`, register and stack parameters mixed, or stack slots that do not add
     up (`param_bytes`). Kind: a stack slot -> `pascal_<distance>` (the row's own kind or
-    return distance, which must agree), else `register`."""
+    return distance, which must agree), else `register`. A hand `distance` sets the
+    distance of a row whose own is empty (a fall-through entry) and must equal it
+    otherwise; a register row with no parameter, result or flag needs a distance."""
     by = {r.name: r for r in rows}
     for name, h in hand.items():
         row = by.get(name)
         if row is None or row.source_kind != "hand" or row.basis:
             raise ValueError(f"{name}: not an unfilled hand row of this table")
+        hd = h.get("distance", "")
+        if hd and row.distance and hd != row.distance:
+            raise ValueError(f"{name}: hand distance {hd!r} contradicts the span's "
+                             f"{row.distance!r}")
+        if hd and row.kind.startswith("pascal_") and hd != row.kind.removeprefix("pascal_"):
+            raise ValueError(f"{name}: hand distance {hd!r} contradicts the {row.kind} "
+                             f"its ENTRY implies")
         if h["source"].startswith(UNKNOWN):
-            if any(h[c] for c in ("params", "returns", "flags_out", "clobbers")):
+            if hd or any(h[c] for c in ("params", "returns", "flags_out", "clobbers")):
                 raise ValueError(f"{name}: an unknown row has cells")
             row.reason, row.basis = h["source"][len(UNKNOWN):].strip(), "unknown"
             continue
@@ -891,7 +1035,7 @@ def apply_hand(rows: list[ProtoRow], hand: dict[str, dict[str, str]]) -> None:
             if not all(s for s, (_, _, loc) in zip(on_stack, items)):
                 raise ValueError(f"{name}: register and stack parameters mixed")
             dist = row.kind.removeprefix("pascal_") if row.kind.startswith("pascal_") \
-                else row.distance
+                else (row.distance or hd)
             if dist not in ("far", "near") or (row.distance and row.distance != dist):
                 raise ValueError(f"{name}: kind {row.kind!r} and distance {row.distance!r} "
                                  f"give no pascal kind")
@@ -902,6 +1046,8 @@ def apply_hand(rows: list[ProtoRow], hand: dict[str, dict[str, str]]) -> None:
                 raise ValueError(f"{name}: {e}") from None
         else:
             kind = "register"
+        if hd:
+            row.distance = hd
         row.kind, row.params, row.returns = kind, h["params"], h["returns"]
         row.flags_out, row.clobbers, row.source = h["flags_out"], h["clobbers"], h["source"]
         row.basis = "source"
@@ -913,13 +1059,16 @@ def apply_hand(rows: list[ProtoRow], hand: dict[str, dict[str, str]]) -> None:
 
 REVIEW_HEADER = ["name", "verdict", "reason"]
 VERDICTS = ("confirm", "unknown-ok", "reject")
+# a row whose cells changed since its last verdict and that awaits a new independent review:
+# read_review accepts it, apply_review refuses the whole table while any row is pending
+PENDING = "pending"
 REVIEWED = "controller+review"
 
 
 def read_review(path: Path) -> dict[str, tuple[str, str]]:
     """name -> (verdict, reason) of an `inputs/proto-review-<slug>.csv` (the controller's
-    verdicts after the independent review). Raises on a bad header, an unknown verdict, a
-    name given twice, or a `reject` without a reason."""
+    verdicts after the independent review, or `pending` for a row awaiting one). Raises on
+    a bad header, an unknown verdict, a name given twice, or a `reject` without a reason."""
     with open(path, newline="") as f:
         r = csv.DictReader(f)
         if r.fieldnames != REVIEW_HEADER:
@@ -928,7 +1077,7 @@ def read_review(path: Path) -> dict[str, tuple[str, str]]:
         for n, row in enumerate(r, 2):
             if row["name"] in out:
                 raise ValueError(f"{path}:{n}: {row['name']} given twice")
-            if row["verdict"] not in VERDICTS:
+            if row["verdict"] not in VERDICTS + (PENDING,):
                 raise ValueError(f"{path}:{n}: verdict {row['verdict']!r} not allowed")
             if row["verdict"] == "reject" and not row["reason"].strip():
                 raise ValueError(f"{path}:{n}: a reject needs a reason")
@@ -940,12 +1089,17 @@ def apply_review(rows: list[ProtoRow], review: dict[str, tuple[str, str]]) -> di
     """Apply the verdicts; every row ends `controller+review`. `confirm` keeps the row;
     `unknown-ok` requires an unknown hand row; `reject` makes the row an unknown hand row
     (cells empty, `source` = `unknown: <reason>`, distance kept). Raises ValueError unless the
-    review names every row exactly once (no missing, no extra names). Returns the counts."""
+    review names every row exactly once (no missing, no extra names), and while any verdict
+    is `pending`. Returns the counts."""
     names = {r.name for r in rows}
     missing, extra = sorted(names - review.keys()), sorted(review.keys() - names)
     if missing or extra:
         raise ValueError(f"missing {missing[:5]} ({len(missing)}), "
                          f"not in the table {extra[:5]} ({len(extra)})")
+    pending = sorted(n for n, (v, _) in review.items() if v == PENDING)
+    if pending:
+        raise ValueError(f"pending {pending[:5]} ({len(pending)}): these rows await the "
+                         f"controller's verdict")
     counts = dict.fromkeys(VERDICTS, 0)
     for r in rows:
         verdict, reason = review[r.name]
@@ -983,6 +1137,24 @@ def rows_for(slug: str, names: list[str], src: Sources,
     return out
 
 
+# Register pairs no comment calls a pointer but the code uses as one (round 4 review ruling):
+# name -> (parameter, evidence). ReadText hands DX:DI to its callback as an ES:DI
+# segment:offset pair (TGPC.ASM:59-71) and its callers fill DX:DI from a pointer's
+# `.ofs`/`.seg` halves (TPCH.ASM:39-40). Applied to the `asm_comment` row only; a row that
+# does not hold the parameter as `uint32` raises (the override went stale).
+PAIR_POINTERS = {"System.ReadText": ("DX_DI", "TGPC.ASM:59-71;TPCH.ASM:39-40")}
+
+
+def _pair_pointer(row: ProtoRow) -> ProtoRow:
+    param, _ = PAIR_POINTERS[row.name]
+    items = split_items(row.params)
+    if not any(n == param and t == "uint32" for n, t, _ in items):
+        raise ValueError(f"{row.name}: PAIR_POINTERS names {param}, which the row "
+                         f"({row.params!r}) does not hold as uint32")
+    row.params = ";".join(f"{n}:{'ptr' if n == param else t}:{loc}" for n, t, loc in items)
+    return row
+
+
 def _rows(slug: str, names: list[str], src: Sources) -> list[ProtoRow]:
     del slug  # the sources are already the slug's
     out = []
@@ -990,7 +1162,10 @@ def _rows(slug: str, names: list[str], src: Sources) -> list[ProtoRow]:
         unit, _, base = name.partition(".")
         u = unit.upper()
         if u == "SYSTEM":
-            out.append(_asm_lookup(name, base, src.system_modules, src))
+            row = _asm_lookup(name, base, src.system_modules, src)
+            if name in PAIR_POINTERS and row.source_kind == "asm_comment":
+                row = _pair_pointer(row)
+            out.append(row)
             continue
         iface = src.interfaces.get(u)
         decl = None
@@ -1000,6 +1175,8 @@ def _rows(slug: str, names: list[str], src: Sources) -> list[ProtoRow]:
         if decl is not None:
             row = pas_row(name, decl, iface.file, iface.aliases)
             row.rtl_pas = iface.from_rtl
+            if iface.carried and row.source_kind == "pas_interface":
+                row.source_kind = "pas_interface_carried"
             out.append(row)
         elif u == "CRT" and src.crt_module:
             out.append(_asm_lookup(name, base, [src.crt_module], src))
@@ -1009,7 +1186,11 @@ def _rows(slug: str, names: list[str], src: Sources) -> list[ProtoRow]:
     return out
 
 
-def load_sources(slug: str, int_dir: Path, rtl: Path, inputs: Path) -> Sources:
+def load_sources(slug: str, int_dir: Path, rtl: Path, inputs: Path,
+                 carry: dict[str, tuple[str, Path]] | None = None) -> Sources:
+    """`carry`: UNIT (upper) -> (citation prefix, interface file) for a unit the release
+    ships no interface text for (`CARRY`, `carry_files`); used only when neither the
+    install nor the RTL tree gives that unit an interface."""
     interfaces: dict[str, Interface] = {}
     files = {p.name.upper(): p.name for p in int_dir.iterdir()} if int_dir.is_dir() else {}
     for stem, text in (interface_texts(int_dir) if int_dir.is_dir() else {}).items():
@@ -1035,6 +1216,12 @@ def load_sources(slug: str, int_dir: Path, rtl: Path, inputs: Path) -> Sources:
                 continue
             interfaces[u] = Interface(prefix + p.name, parse_interface(text, p.stem),
                                       type_aliases(text), from_rtl)
+    for u, (prefix, path) in (carry or {}).items():
+        if u in interfaces:
+            continue
+        text = path.read_bytes().decode("latin-1")
+        interfaces[u] = Interface(f"{prefix}/{path.name}", parse_interface(text, path.stem),
+                                  type_aliases(text), carried=True)
     asm: dict[str, AsmModule] = {}
     linked: list[str] = []
     sysp = rtl / "SYSTEM.PAS"
@@ -1116,7 +1303,10 @@ def check_cells(row: list[str], col: dict[str, int]) -> None:
     if kind == "register":
         if any(loc.startswith("stack+") for _, _, loc in items) or rloc.startswith("stack+"):
             raise ValueError("a register row has a stack location")
-        if not (items or returns or flags):
+        if not (items or returns or flags) and not (
+                row[col["source_kind"]] == "hand" and row[col["distance"]] in ("far", "near")):
+            # a hand row may state a routine that takes and returns nothing (its distance
+            # given); any other empty register row says nothing
             raise ValueError("a register row has no param, result or flag")
     if kind.startswith("pascal_"):
         param_bytes(kind, params, returns)   # params on the stack; the result either
@@ -1592,7 +1782,8 @@ def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, 
                                    for p in params),
                        (returns["size"], ":".join(returns["storage"]["registers"]))
                        if returns else None)
-            members.setdefault(pattern, []).append(len(functions))
+            if params or returns:   # nothing in or out: the plain convention is all of it
+                members.setdefault(pattern, []).append(len(functions))
         for t in [p["type"] for p in params] + [rty]:
             pstr |= _pstrings(t)
         functions.append({

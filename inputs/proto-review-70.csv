@@ -157,38 +157,38 @@ Graph.SetVisualPage,confirm,
 Graph.SetWriteMode,confirm,
 Graph.TextHeight,confirm,
 Graph.TextWidth,confirm,
-Graph3.Arc,unknown-ok,
-Graph3.Circle,unknown-ok,
-Graph3.ClearScreen,unknown-ok,
-Graph3.ColorTable,unknown-ok,
-Graph3.Draw,unknown-ok,
-Graph3.FillPattern,unknown-ok,
-Graph3.FillScreen,unknown-ok,
-Graph3.FillShape,unknown-ok,
-Graph3.Forwd,unknown-ok,
-Graph3.GetDotColor,unknown-ok,
-Graph3.GetPic,unknown-ok,
-Graph3.GraphWindow,unknown-ok,
-Graph3.Heading,unknown-ok,
-Graph3.HiRes,unknown-ok,
-Graph3.HideTurtle,unknown-ok,
-Graph3.Home,unknown-ok,
-Graph3.NoWrap,unknown-ok,
-Graph3.Palette,unknown-ok,
-Graph3.Pattern,unknown-ok,
-Graph3.Plot,unknown-ok,
-Graph3.PutPic,unknown-ok,
-Graph3.SetHeading,unknown-ok,
-Graph3.SetPenColor,unknown-ok,
-Graph3.SetPosition,unknown-ok,
-Graph3.ShowTurtle,unknown-ok,
-Graph3.TurnLeft,unknown-ok,
-Graph3.TurtleDelay,unknown-ok,
-Graph3.TurtleThere,unknown-ok,
-Graph3.TurtleWindow,unknown-ok,
-Graph3.Wrap,unknown-ok,
-Graph3.Xcor,unknown-ok,
-Graph3.Ycor,unknown-ok,
+Graph3.Arc,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Circle,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.ClearScreen,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.ColorTable,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Draw,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.FillPattern,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.FillScreen,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.FillShape,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Forwd,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.GetDotColor,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.GetPic,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.GraphWindow,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Heading,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.HiRes,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.HideTurtle,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Home,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.NoWrap,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Palette,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Pattern,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Plot,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.PutPic,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.SetHeading,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.SetPenColor,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.SetPosition,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.ShowTurtle,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.TurnLeft,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.TurtleDelay,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.TurtleThere,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.TurtleWindow,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Wrap,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Xcor,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Graph3.Ycor,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 HistList.ClearHistory,confirm,
 HistList.DoneHistory,confirm,
 HistList.HistoryAdd,confirm,
@@ -225,34 +225,34 @@ Overlay.OvrSetRetry,confirm,
 Strings.StrComp,confirm,
 Strings.StrDispose,confirm,
 Strings.StrLen,confirm,
-System.AppendText,unknown-ok,
-System.AssignFile,unknown-ok,
-System.AssignText,unknown-ok,
-System.BlockMove,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
-System.BufferText,unknown-ok,
+System.AppendText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.AssignFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.AssignText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.BlockMove,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.BufferText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.CalcSer1,reject,rejected: register input not listed
 System.CalcSer2,unknown-ok,
-System.Check8086,unknown-ok,
+System.Check8086,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Check8087,confirm,
-System.ClearDSeg,unknown-ok,
-System.CloseFile,unknown-ok,
-System.CloseText,unknown-ok,
+System.ClearDSeg,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.CloseFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.CloseText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Construct,confirm,
-System.CopyObject,unknown-ok,
+System.CopyObject,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Destruct,confirm,
-System.DirCreate,confirm,
-System.DirGet,confirm,
-System.DirRemove,confirm,
-System.DirSet,confirm,
-System.DisMemory,confirm,
-System.DisposePtr,unknown-ok,
-System.DoFunction,unknown-ok,
+System.DirCreate,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DirGet,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DirRemove,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DirSet,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DisMemory,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DisposePtr,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DoFunction,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.DosPath,unknown-ok,
 System.E086_Entry,unknown-ok,
 System.E086_Shortcut,unknown-ok,
 System.E087_Entry,unknown-ok,
 System.E087_Shortcut,unknown-ok,
-System.EraseFile,unknown-ok,
+System.EraseFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.FExtReal,unknown-ok,
 System.FFrac,unknown-ok,
 System.FInt,unknown-ok,
@@ -260,29 +260,29 @@ System.FRealExt,unknown-ok,
 System.FRound,unknown-ok,
 System.FTrunc,unknown-ok,
 System.FileAppend,unknown-ok,
-System.FileClose,unknown-ok,
+System.FileClose,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.FileData,unknown-ok,
-System.FileOpen,unknown-ok,
-System.FileRead,unknown-ok,
-System.FileWrDev,unknown-ok,
-System.FileWrite,unknown-ok,
-System.FillMem,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
+System.FileOpen,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.FileRead,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.FileWrDev,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.FileWrite,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.FillMem,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Float2Str,unknown-ok,
-System.FlushProc,confirm,
-System.GetFEof,unknown-ok,
-System.GetFPos,unknown-ok,
-System.GetFSize,unknown-ok,
+System.FlushProc,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.GetFEof,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.GetFPos,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.GetFSize,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.GetMethod,confirm,
 System.GetParCnt,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.GetParStr,confirm,
 System.GetPath,unknown-ok,
-System.GetTEof,unknown-ok,
-System.InOutCheck,unknown-ok,
-System.InOutProc,confirm,
+System.GetTEof,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.InOutCheck,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.InOutProc,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Init8087,confirm,
 System.InitEM86,unknown-ok,
 System.InitEM87,unknown-ok,
-System.InitRand,unknown-ok,
+System.InitRand,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.InitTurbo,unknown-ok,
 System.Int2Str,unknown-ok,
 System.LongDiv,unknown-ok,
@@ -290,43 +290,43 @@ System.LongMul,confirm,
 System.LongMulOvf,confirm,
 System.LongShl,confirm,
 System.LongShr,confirm,
-System.MarkPtr,unknown-ok,
-System.MergeCheck,confirm,
-System.MethodCheck,unknown-ok,
-System.MoveMem,unknown-ok,
-System.NewMemory,confirm,
-System.NewPtr,unknown-ok,
+System.MarkPtr,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.MergeCheck,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.MethodCheck,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.MoveMem,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.NewMemory,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.NewPtr,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Normalize,unknown-ok,
-System.OpenCheck,unknown-ok,
+System.OpenCheck,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.ParStrCnt,unknown-ok,
 System.PointerSize,confirm,
 System.PrintChar,confirm,
 System.PrintDec,confirm,
 System.PrintHex,confirm,
-System.PrintString,confirm,
+System.PrintString,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.RArcTan,confirm,
 System.RCos,confirm,
-System.RDiv,unknown-ok,
+System.RDiv,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.RExp,confirm,
 System.RFrac,confirm,
 System.RInt,confirm,
 System.RLn,confirm,
-System.RRound,unknown-ok,
+System.RRound,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.RSin,confirm,
 System.RSqrt,confirm,
-System.RTrunc,unknown-ok,
+System.RTrunc,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.RandFloat,unknown-ok,
-System.RandInt,unknown-ok,
-System.RandReal,unknown-ok,
+System.RandInt,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.RandReal,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.RangeCheck,confirm,
 System.ReadChar,unknown-ok,
 System.ReadFloat,unknown-ok,
 System.ReadInt,unknown-ok,
-System.ReadLine,unknown-ok,
+System.ReadLine,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.ReadPChar,unknown-ok,
 System.ReadReal,unknown-ok,
 System.ReadStr,unknown-ok,
-System.ReadText,confirm,
+System.ReadText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Real2Dec,reject,rejected: register input not listed
 System.Real2Str,unknown-ok,
 System.RealAdd,confirm,
@@ -335,52 +335,52 @@ System.RealDiv,confirm,
 System.RealFloat,confirm,
 System.RealMul,confirm,
 System.RealTrunc,confirm,
-System.ReleasePtr,unknown-ok,
-System.RenameFile,confirm,
-System.ResetFile,unknown-ok,
+System.ReleasePtr,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.RenameFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.ResetFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Retry,unknown-ok,
-System.RewriteFile,unknown-ok,
+System.RewriteFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.SChar,unknown-ok,
-System.SCompare,confirm,
+System.SCompare,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.SConcat,unknown-ok,
 System.SCopy,unknown-ok,
-System.SDelete,confirm,
-System.SInsert,confirm,
+System.SDelete,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.SInsert,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.SLoad,unknown-ok,
 System.SPacked,unknown-ok,
-System.SPos,confirm,
-System.SStore,confirm,
-System.SeekFile,confirm,
+System.SPos,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.SStore,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.SeekFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.StackCheck,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.Str2Float,unknown-ok,
 System.Str2Int,unknown-ok,
 System.Str2Real,unknown-ok,
 System.StrFloat,unknown-ok,
 System.StrFloatC,unknown-ok,
-System.StrInt,confirm,
-System.StrIntC,confirm,
-System.StrReal,confirm,
-System.StrRealC,confirm,
+System.StrInt,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.StrIntC,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.StrReal,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.StrRealC,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Terminate,reject,rejected: never returns
-System.Times10,unknown-ok,
-System.TruncFile,unknown-ok,
+System.Times10,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.TruncFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.UpperCase,confirm,round 4 hand fill reviewed (proto-verdicts-r4)
 System.ValFloat,unknown-ok,
 System.ValFloatC,unknown-ok,
 System.ValInt,reject,rejected: result register not listed
 System.ValIntC,reject,rejected: result register not listed
-System.ValReal,confirm,
-System.ValRealC,confirm,
-System.WriteBlanks,confirm,
-System.WriteBlock,unknown-ok,
+System.ValReal,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.ValRealC,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.WriteBlanks,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.WriteBlock,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.WriteBool,unknown-ok,
-System.WriteBuffer,confirm,
+System.WriteBuffer,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.WriteChar,unknown-ok,
-System.WriteEnd,confirm,
+System.WriteEnd,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.WriteFile,unknown-ok,
 System.WriteFloat,unknown-ok,
 System.WriteInt,unknown-ok,
-System.WriteLine,confirm,
+System.WriteLine,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.WritePChar,unknown-ok,
 System.WriteReal,unknown-ok,
 System.WriteStr,unknown-ok,
@@ -388,23 +388,23 @@ System.ZAddComp,unknown-ok,
 System.ZAddRange,unknown-ok,
 System.ZBitMask,unknown-ok,
 System.ZDifference,unknown-ok,
-System.ZEqual,confirm,
+System.ZEqual,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.ZIntersect,unknown-ok,
 System.ZLoad,unknown-ok,
-System.ZRelation,confirm,
-System.ZStore,confirm,
+System.ZRelation,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.ZStore,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.ZUnion,unknown-ok,
 System.ZWordLoad,unknown-ok,
 TextView.AssignDevice,confirm,
-Turbo3.AssignKbd,unknown-ok,
-Turbo3.HighVideo,unknown-ok,
-Turbo3.IOresult,unknown-ok,
-Turbo3.LongFilePos,unknown-ok,
-Turbo3.LongFileSize,unknown-ok,
-Turbo3.LongSeek,unknown-ok,
-Turbo3.LowVideo,unknown-ok,
-Turbo3.MaxAvail,unknown-ok,
-Turbo3.MemAvail,unknown-ok,
-Turbo3.NormVideo,unknown-ok,
+Turbo3.AssignKbd,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.HighVideo,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.IOresult,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.LongFilePos,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.LongFileSize,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.LongSeek,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.LowVideo,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.MaxAvail,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.MemAvail,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+Turbo3.NormVideo,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 Views.Message,confirm,
 Views.RegisterViews,confirm,

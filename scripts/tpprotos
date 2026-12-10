@@ -89,10 +89,13 @@
 # (c) reasons), or left unknown (c); see protos.py. Stdout: `hand convention: <n>`,
 # `hand source: <n>`, `hand unknown <reason>: <n>` lines, `rows citing the RTL .PAS: <n>`,
 # then last:
-#   TPPROTOS <slug>: <n> rows (pas_interface <a>, asm_arg <b>, asm_comment <c>, hand <d>) confirmed=<x> rejected=<y> unknown=<z>
+#   TPPROTOS <slug>: <n> rows (pas_interface <a>, pas_interface_carried <e>, asm_arg <b>, asm_comment <c>, hand <d>) confirmed=<x> rejected=<y> unknown=<z>
+#   (pas_interface_carried: a unit the install ships no interface text for, read from another
+#   release's, protos.CARRY: 7.x Graph3 and Turbo3 from 6.0 (6-11-1991))
 #   (one line; the counts are the review verdicts confirm / reject / unknown-ok)
 # --review FILE (inputs/proto-review-<slug>.csv): the controller's verdicts, one per table
-# name (confirm | unknown-ok | reject); every row is then `controller+review`, a rejected row
+# name (confirm | unknown-ok | reject, or pending for a changed row awaiting its review, which
+# makes the table refuse with exit 1); every row is then `controller+review`, a rejected row
 # becomes an unknown hand row (source `unknown: <reason>`). Without --review every row is
 # `pending` and the counts are 0.
 #
@@ -169,7 +172,12 @@ def table(a) -> int:
     except (ValueError, IndexError, OSError) as e:
         print(f"tpprotos: structs: {e}", file=sys.stderr)
         return 1
-    src = protos.load_sources(a.slug, int_dir, rtl, Path(a.inputs))
+    try:
+        carry = protos.carry_files(a.slug, int_dir)
+    except (ValueError, OSError) as e:
+        print(f"tpprotos: {e}", file=sys.stderr)
+        return 1
+    src = protos.load_sources(a.slug, int_dir, rtl, Path(a.inputs), carry)
     hand_path = Path(a.hand) if a.hand else Path(a.inputs) / f"proto-hand-{a.slug}.csv"
     try:
         hand = protos.read_hand(hand_path) if (a.hand or hand_path.exists()) else {}
@@ -203,6 +211,7 @@ def table(a) -> int:
     print(f"rows citing the RTL .PAS: {sum(r.rtl_pas for r in rows)}")
     c = Counter(r.source_kind for r in rows)
     print(f"TPPROTOS {a.slug}: {len(rows)} rows (pas_interface {c['pas_interface']}, "
+          f"pas_interface_carried {c['pas_interface_carried']}, "
           f"asm_arg {c['asm_arg']}, asm_comment {c['asm_comment']}, hand {c['hand']}) "
           f"confirmed={counts['confirm']} rejected={counts['reject']} "
           f"unknown={counts['unknown-ok']}")
