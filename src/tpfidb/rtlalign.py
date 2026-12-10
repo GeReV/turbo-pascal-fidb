@@ -106,6 +106,7 @@ class Placement:
     evidence: str = ""                            # per-routine differences (start/boundary)
     grade: str = ""                               # quarantined: the status it had
     quarantine: str = ""                          # quarantined: reason and covered failures
+    module: str = ""                              # inserted module (`insert_placements`)
 
 
 def disasm(code: bytes, org: int = 0) -> list[DisInstr]:
@@ -1010,4 +1011,114 @@ def system_csv(placements: list[Placement], block_start: list[int]) -> str:
                     p.total, p.prev_anchor, p.next_anchor, cand,
                     " ".join(f"{t:04x}" for t in p.call_target), "; ".join(p.call_mismatch),
                     p.evidence, p.grade, p.quarantine])
+    return f.getvalue()
+
+
+# --- modules linked inside another module's block ----------------------------------------
+#
+# A version's TPU may hold a module's code inside another module's block: 5.5 and 6.0 have no
+# TFIO block, and the code of 7.x's TFIO.ASM (FileOpen, FileAppend) sits in the TCTL block
+# between DoFunction and FileRead. inputs/align-inserts.csv lists each such case (INSERT_HEADER:
+# slug, into = the block's module, module = the inserted one, start = the block offset where
+# the inserted code begins, before = the into-module label that follows it, reason); the
+# inserted module is aligned alone in [start, placed offset of `before`) with no anchors, as
+# `place` aligns any span, and its rows carry their own module.
+
+INSERT_HEADER = ["slug", "into", "module", "start", "before", "reason"]
+
+
+@dataclass(frozen=True)
+class Insert:
+    slug: str
+    into: str
+    module: str
+    start: int
+    before: str
+    reason: str
+
+
+def read_inserts(path) -> list[Insert]:
+    """inputs/align-inserts.csv. Raises on a bad header, an empty field, a start that is not
+    hex, or a (slug, module) listed twice."""
+    with open(path, newline="") as f:
+        r = csv.reader(f)
+        if next(r, None) != INSERT_HEADER:
+            raise AlignError(f"{path}: header is not {','.join(INSERT_HEADER)}")
+        out: list[Insert] = []
+        seen: set[tuple[str, str]] = set()
+        for n, row in enumerate(r, 2):
+            if len(row) != len(INSERT_HEADER) or not all(x.strip() for x in row):
+                raise AlignError(f"{path}:{n}: expected {','.join(INSERT_HEADER)}")
+            if not re.fullmatch(r"[0-9a-fA-F]{1,4}", row[3].strip()):
+                raise AlignError(f"{path}:{n}: start {row[3]!r} is not a hex offset")
+            key = (row[0].strip(), row[2].strip().upper())
+            if key in seen:
+                raise AlignError(f"{path}:{n}: {key[0]} {key[1]} listed twice")
+            seen.add(key)
+            out.append(Insert(row[0].strip(), row[1].strip().upper(), row[2].strip().upper(),
+                              int(row[3], 16), row[4].strip(), row[5].strip()))
+        return out
+
+
+def insert_placements(unit: SystemUnit, modules: dict[int, str], placements: list[Placement],
+                      ins: Insert, rtl: Path, gate: list[str] | None = None
+                      ) -> tuple[int, int, list[Placement]]:
+    """(block, end, placements) of `ins.module`'s labels in the block that `ins.into` maps to,
+    over [ins.start, end), end = the placed offset of the into-module label `ins.before`.
+    Refused (AlignError): `into` maps to no block or to several, `before` is not placed
+    (clean, start or entry) in that block, start >= end, the code before `start` does not
+    end in a near return (the into-module's last routine before the insert must end there), or
+    `start` is neither a direct near CALL target nor a stored far-pointer offset in the block
+    (tpnames.near_call_targets / stored_far_targets on the block's own bytes: a CS segment
+    half; own_para -1, so no relocated SEG counts), so a hand-typed start must be a real entry.
+    Rows get block, module and, for start/boundary rows, routine evidence; a call-gate
+    failure is appended to `gate` as `call gate: block <b> <MODULE> <label>: ...`."""
+    if gate is None:
+        gate = []
+    blocks = [b for b, m in modules.items() if m.upper() == ins.into]
+    if len(blocks) != 1:
+        raise AlignError(f"insert {ins.module}: {ins.into} maps to {len(blocks)} blocks")
+    b = blocks[0]
+    code = unit.blocks[b].code
+    bp = [p for p in placements if p.block == b and p.label == ins.before
+          and p.status in ("clean", "start", "entry") and p.offset is not None]
+    if len(bp) != 1:
+        raise AlignError(f"insert {ins.module}: {ins.before} is not placed in block {b}")
+    end = bp[0].offset
+    s0 = ins.start
+    if not 0 < s0 < end:
+        raise AlignError(f"insert {ins.module}: start {s0:04x} is not before {ins.before} at {end:04x}")
+    if not (code[s0 - 1] == 0xC3 or (s0 >= 3 and code[s0 - 3] == 0xC2)):
+        raise AlignError(f"insert {ins.module}: the code before {s0:04x} does not end in a near return")
+    from .tpnames import near_call_targets, stored_far_targets
+    cuts = sorted({e.offset for e in unit.entries if e.block == b}
+                  | {p.offset for p in placements if p.block == b and p.offset is not None})
+    if s0 not in near_call_targets(code, cuts) | stored_far_targets(code, cuts, -1):
+        raise AlignError(f"insert {ins.module}: start {s0:04x} is neither a near call target nor "
+                         f"a stored far-pointer offset in block {b}")
+    asm = _find(rtl, f"{ins.module}.ASM")
+    if asm is None:
+        raise AlignError(f"insert: no {ins.module}.ASM in {rtl}")
+    module = parse_asm(asm.read_bytes().decode("latin-1"), ins.module)
+    es = {e.offset for e in unit.entries if e.block == b}
+    dfail: list[tuple[str, str]] = []
+    pl = place(module, code, {}, s0, end, es, dfail)
+    gate += [f"data: block {b} {ins.module} span {a}: {t}" for a, t in dfail]
+    for p in pl:
+        p.block, p.module = b, ins.module
+        gate += [f"call gate: block {b} {ins.module} {p.label}: {c}" for c in p.call_mismatch]
+        if p.status in ("start", "boundary") or (p.status == "unplaced" and p.call_target):
+            p.evidence = routine_evidence(module, code, pl, p.label, end)
+    return b, end, pl
+
+
+def insert_csv(placements: list[Placement], block_start: list[int]) -> str:
+    """`system_csv` plus a last column `module` (srcnames.read_align reads a row's module from
+    it instead of from its block)."""
+    rows = list(csv.reader(io.StringIO(system_csv(placements, block_start))))
+    f = io.StringIO()
+    w = csv.writer(f, lineterminator="\n")
+    w.writerow(rows[0] + ["module"])
+    for row, p in zip(rows[1:], placements):
+        w.writerow(row + [p.module])
     return f.getvalue()

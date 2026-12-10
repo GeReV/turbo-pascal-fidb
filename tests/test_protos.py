@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RTL00 = ROOT / "local/round1/rtl00"
 RTL01 = ROOT / "local/round1/rtl01"
 TP = ROOT / "local/tp"
-LISTFID = ROOT / "local/r7/listfid.tsv"
+LISTFID = ROOT / "local/r8/listfid.tsv"
 SLUGS = ("55", "60-1990", "60-1991", "70", "701")
 
 
@@ -1258,15 +1258,20 @@ R7 = ROOT / "dist" / "r7"
 R7_FIDBS = [R7 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
 
 
-def test_gdt_spec_cli_refuses_fidb_outside_r6_r7(tmp_path):
-    # top level and r5, a scratch pair, and a pair split between r6 and r7: all refused
+R8 = ROOT / "dist" / "r8"
+R8_FIDBS = [R8 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
+
+
+def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
+    # top level and r5, a scratch pair, and pairs split between r6/r7 and r7/r8: all refused
     # before any FidDb is read
     mixed = [R6 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
+    mixed78 = [R7 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
     for bad in ([ROOT / "dist" / "turbo-pascal-real-mode.fidb",
                  ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path),
-                mixed):
+                mixed, mixed78):
         r = _gdt_cli(tmp_path, tmp_path / "spec.json", bad)
-        assert r.returncode == 1 and "dist/r6 or both in dist/r7" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8" in r.stderr, r.stderr
         assert not (tmp_path / "spec.json").exists()
 
 
@@ -1281,26 +1286,38 @@ def test_gdt_spec_cli_pairs_with_dist_r7(tmp_path):
                             for p in R7_FIDBS]
 
 
-def test_gdt_spec_cli_refuses_out_in_dist_outside_r7(tmp_path):
-    # dist/r6 is read (its FidDbs pair) but never written, like dist/ and dist/r5
-    for out in (ROOT / "dist" / "gdt-spec-test.json", ROOT / "dist" / "r5" / "gdt-spec-test.json",
-                ROOT / "dist" / "r6" / "gdt-spec-test.json"):
-        assert not out.exists()
-        r = _gdt_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
-        assert not out.exists()
+@pytest.mark.skipif(not all(f.exists() for f in R8_FIDBS), reason="dist/r8 FidDbs absent")
+def test_gdt_spec_cli_pairs_with_dist_r8(tmp_path):
+    out = tmp_path / "spec.json"
+    r = _gdt_cli(tmp_path, out, R8_FIDBS)   # read only, for their sha256
+    assert r.returncode == 0, r.stderr
+    assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R8_FIDBS]
 
 
-@pytest.mark.skipif(not (R7 / protos.COMBINED_FIDB).exists(), reason="dist/r7 FidDbs absent")
-def test_cli_out_in_dist_r7_passes_the_dist_rule(tmp_path):
-    # an existing dist/r7 file is refused as existing (3), not as outside dist/r7 (1): the
-    # directory rule lets dist/r7 through without the test writing there; an existing
-    # dist/r6 file is refused by the directory rule first
+def test_gdt_spec_cli_refuses_out_in_dist_outside_r8(tmp_path):
+    # dist/r6 and dist/r7 are read (their FidDbs pair) but never written, like dist/ and r5
     for cli in (_gdt_cli, _sidecar_cli):
-        r = cli(tmp_path, R7 / protos.COMBINED_FIDB, _fidbs(tmp_path))
+        for out in (ROOT / "dist" / "gdt-spec-test.json",
+                    ROOT / "dist" / "r5" / "gdt-spec-test.json",
+                    ROOT / "dist" / "r6" / "gdt-spec-test.json",
+                    ROOT / "dist" / "r7" / "gdt-spec-test.json"):
+            assert not out.exists()
+            r = cli(tmp_path, out, _fidbs(tmp_path))
+            assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
+            assert not out.exists()
+
+
+@pytest.mark.skipif(not (R8 / protos.COMBINED_FIDB).exists(), reason="dist/r8 FidDbs absent")
+def test_cli_out_in_dist_r8_passes_the_dist_rule(tmp_path):
+    # an existing dist/r8 file is refused as existing (3), not as outside dist/r8 (1): the
+    # directory rule lets dist/r8 through without the test writing there; an existing
+    # dist/r7 or dist/r6 file is refused by the directory rule first
+    for cli in (_gdt_cli, _sidecar_cli):
+        r = cli(tmp_path, R8 / protos.COMBINED_FIDB, _fidbs(tmp_path))
         assert r.returncode == 3 and "already exists" in r.stderr, r.stderr
-        r = cli(tmp_path, R6 / protos.COMBINED_FIDB, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
+        for old in (R7, R6):
+            r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
+            assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
 
 
 # --- the prototype sidecar (Task 11) -----------------------------------------------------
@@ -1531,17 +1548,18 @@ def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_sidecar_cli_refuses_out_in_dist_outside_r7_and_fidb_outside_r6_r7(tmp_path):
+def test_sidecar_cli_refuses_out_in_dist_outside_r8_and_fidb_outside_r6_r7_r8(tmp_path):
     for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json",
-                ROOT / "dist" / "r6" / "sidecar-test.json"):
+                ROOT / "dist" / "r6" / "sidecar-test.json", ROOT / "dist" / "r7" / "sidecar-test.json"):
         assert not out.exists()
         r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r7" in r.stderr, r.stderr
+        assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
         assert not out.exists()
     mixed = [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]
-    for bad in (_fidbs(tmp_path), mixed):
+    mixed78 = [R8 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
+    for bad in (_fidbs(tmp_path), mixed, mixed78):
         r = _sidecar_cli(tmp_path, tmp_path / "sc.json", bad)
-        assert r.returncode == 1 and "dist/r6 or both in dist/r7" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8" in r.stderr, r.stderr
         assert not (tmp_path / "sc.json").exists()
 
 
@@ -2390,3 +2408,119 @@ def test_measure_gdt_apply_bare_name_matching(tmp_path):
     assert m["U.Far1"]["definition_applied"] == "none (multiple definitions)"
     assert m["V.Far1"]["definition_applied"] == "none (multiple definitions)"
     assert m["U.Near1"]["definition_applied"] == f"{cat}/U/Near1"
+
+
+def test_asm_results_override_sets_a_result_and_refuses_when_stale():
+    row = protos.ProtoRow("Crt.CrtRead", "pascal_far", "FileP:ptr:stack+4", source="CRT.ASM:578",
+                          source_kind="asm_arg", distance="far")
+    got = protos._asm_result(row)
+    assert (got.returns, got.source) == ("uint16:AX", "CRT.ASM:578;CRT.ASM:649-653")
+    col = {h: i for i, h in enumerate(protos.PROTO_HEADER)}
+    protos.check_cells(protos.row_cells(got), col)
+    with pytest.raises(ValueError, match="ASM_RESULTS"):
+        protos._asm_result(protos.ProtoRow("Crt.CrtRead", "pascal_far", "FileP:ptr:stack+4",
+                                           "uint16:AX", source="CRT.ASM:578",
+                                           source_kind="asm_arg", distance="far"))
+    with pytest.raises(ValueError, match="ASM_RESULTS"):
+        protos._asm_result(protos.ProtoRow("Crt.CrtRead", source_kind="hand"))
+
+
+# --- ruling C1: INT 21h with a constant DOS file-handle function writes AX ----------------
+
+# a test-local Ghidra script: disassemble and create a function (with its flow body) per
+# "OFFSET:NAME" argument
+MKFLOWFUNCS_JAVA = """\
+import ghidra.app.script.GhidraScript;
+import ghidra.program.model.address.Address;
+
+public class MkFlowFuncs extends GhidraScript {
+	@Override
+	public void run() throws Exception {
+		for (String a : getScriptArgs()) {
+			String[] p = a.split(":", 2);
+			Address at = currentProgram.getMinAddress().add(Integer.parseInt(p[0], 16));
+			disassemble(at);
+			if (createFunction(at, p[1]) == null) {
+				throw new IllegalStateException("no function at " + at);
+			}
+		}
+		println("MKFLOWFUNCS OK n=" + getScriptArgs().length);
+	}
+}
+"""
+
+# name -> (offset, code). Every function ends in a far return and returns AX (pascal_far, no
+# parameters), except T.Live, a register row reading BL after the INT.
+DOS_FUNCS = {
+    "T.AhImm": (0x00, "b43f" "cd21" "cb"),          # AH := 3Fh (read); INT 21h
+    "T.AxImm": (0x10, "b8023d" "cd21" "cb"),        # AX := 3D02h (AH = 3Dh, open)
+    "T.AhReg": (0x20, "88dc" "cd21" "cb"),          # AH := BL: not a constant
+    "T.OtherBlock": (0x30, "b43f" "eb00" "cd21" "cb"),  # the INT starts a new block
+    "T.NotHandle": (0x40, "b409" "cd21" "cb"),      # AH := 09h: not a handle function
+    "T.Int16": (0x50, "b43f" "cd16" "cb"),          # INT 16h, not 21h
+    "T.Live": (0x60, "b43f" "cd21" "88d8" "cb"),    # BL read after the INT
+    "T.AhAdd": (0x70, "b43f" "80c400" "cd21" "cb"),  # AH := 3Fh, then ADD AH, 0: not a copy
+    "T.CallBetween": (0x80, "b43f" "e80600" "cd21" "cb"),  # a CALL (to a RETF) in between
+}
+
+
+@pytest.mark.ghidra
+def test_dos_handle_int21_writes_ax_for_must_write_only(tmp_path):
+    _prefs_guard()
+    code = bytearray(b"\xcb" * 0x90)
+    for off, hexcode in DOS_FUNCS.values():
+        b = bytes.fromhex(hexcode)
+        code[off:off + len(b)] = b
+    (tmp_path / "raw.bin").write_bytes(bytes(code))
+    (tmp_path / "MkFlowFuncs.java").write_text(MKFLOWFUNCS_JAVA)
+    rows = [{"name": n, "kind": "pascal_far", "distance": "far", "bytes": 0, "in": [],
+             "out": ["AX"]} for n in DOS_FUNCS if n != "T.Live"]
+    rows.append({"name": "T.Live", "kind": "register", "distance": "far", "bytes": 0,
+                 "in": ["BL"], "out": ["AX"]})
+    spec = {"format": protos.VALIDATE_FORMAT, "slug": "70",
+            "library": protos.SLUG_LIBRARY["70"], "callees": {}, "rows": rows}
+    (tmp_path / "spec.json").write_text(json.dumps(spec))
+    (tmp_path / "pm").mkdir()
+    folder = f"p/Turbo Pascal/{protos.SLUG_LIBRARY['70']}/real-mode"
+    # import and make the functions; then validate the saved program (the validator reads
+    # its project folder, which an import in progress does not have yet)
+    r = subprocess.run(
+        [str(ROOT / "scripts/ghidra-headless"), str(tmp_path / "pm"), folder,
+         "-import", str(tmp_path / "raw.bin"), "-loader", "BinaryLoader",
+         "-processor", "x86:LE:16:Real Mode", "-noanalysis",
+         "-scriptPath", f"{ROOT / 'ghidra_scripts'};{tmp_path}",
+         "-postScript", "MkFlowFuncs.java",
+         *[f"{off:x}:{n}" for n, (off, _) in DOS_FUNCS.items()]],
+        capture_output=True, text=True, timeout=600)
+    text = r.stdout + r.stderr
+    assert f"MKFLOWFUNCS OK n={len(DOS_FUNCS)}" in text, text[-4000:]
+    r = subprocess.run(
+        [str(ROOT / "scripts/ghidra-headless"), str(tmp_path / "pm"), folder,
+         "-process", "raw.bin", "-readOnly", "-noanalysis",
+         "-scriptPath", str(ROOT / "ghidra_scripts"),
+         "-postScript", "ValidateTpPrototypes.java", str(tmp_path / "spec.json"),
+         str(tmp_path / "out.csv")],
+        capture_output=True, text=True, timeout=600)
+    text = r.stdout + r.stderr
+    assert "VALIDATETPPROTOTYPES OK program=raw.bin rows=9 pass=2 fail=7" in text, text[-4000:]
+    c = {(x["name"], x["check"]): x for x in protos.read_checks(tmp_path / "out.csv")}
+    for n in ("T.AhImm", "T.AxImm"):
+        assert c[(n, "result_written")]["result"] == "pass", c[(n, "result_written")]
+        assert c[(n, "result_written")]["detail"] == "AX at 1 return point"
+    for n in ("T.AhReg", "T.OtherBlock", "T.NotHandle", "T.Int16", "T.AhAdd", "T.CallBetween"):
+        d = c[(n, "result_written")]
+        assert d["result"] == "fail", d
+        assert d["detail"].startswith("not written: AX at ") and \
+            d["detail"].endswith("(body has INT)"), d
+    # liveness is unchanged: the credited INT still clobbers, so BL read after it is not live
+    assert c[("T.Live", "in_live")]["detail"] == "not live at entry: BL"
+    assert c[("T.Live", "out_written")]["result"] == "pass"
+
+
+def test_dos_handle_functions_documented():
+    j = VALIDATE_JAVA.read_text()
+    header = j.split("//@category")[0]
+    for f in ("3Ch", "3Dh", "3Eh", "3Fh", "40h", "41h", "42h", "44h", "45h", "46h", "56h",
+              "57h", "5Ah", "5Bh", "68h"):
+        assert f in header, f
+        assert f"0x{f[:-1].lower()}" in j, f

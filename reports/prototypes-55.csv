@@ -3,7 +3,10 @@ Crt.AssignCrt,pascal_far,far,F:ptr(TextRec):stack+4,,,,CRT.DOC:74,pas_interface,
 Crt.BreakCheck,unknown,near,,,,,unknown: no prototype source (CRT.ASM:234),hand,controller+review
 Crt.ClrEol,pascal_far,far,,,,,CRT.DOC:83,pas_interface,controller+review
 Crt.ClrScr,pascal_far,far,,,,,CRT.DOC:82,pas_interface,controller+review
+Crt.CrtOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:549-555;CRT.ASM:570-572,hand,controller+review
+Crt.CrtRead,pascal_far,far,FileP:ptr:stack+4,uint16:AX,,,CRT.ASM:578;CRT.ASM:649-653,asm_arg,controller+review
 Crt.CrtSetup,unknown,near,,,,,unknown: no prototype source (CRT.ASM:170),hand,controller+review
+Crt.CrtWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:655-660;CRT.ASM:674-675,hand,controller+review
 Crt.DelLine,pascal_far,far,,,,,CRT.DOC:85,pas_interface,controller+review
 Crt.Delay,pascal_far,far,MS:uint16:stack+4,,,,CRT.DOC:91,pas_interface,controller+review
 Crt.DirectWrite,unknown,near,,,,,unknown: rejected: two params share one register,hand,controller+review
@@ -201,7 +204,13 @@ System.FInt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:491),hand,con
 System.FRealExt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:404),hand,controller+review
 System.FRound,unknown,far,,,,,unknown: no prototype source (F87H.ASM:481),hand,controller+review
 System.FTrunc,unknown,far,,,,,unknown: no prototype source (F87H.ASM:468),hand,controller+review
+System.FileAppend,unknown,near,,,,,unknown: no prototype source (TFIO.ASM:84),hand,controller+review
+System.FileClose,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:292-305,hand,controller+review
 System.FileData,unknown,near,,,,,unknown: several outputs (FFUN.ASM:79),hand,controller+review
+System.FileOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TFIO.ASM:28-34;TFIO.ASM:76-82,hand,controller+review
+System.FileRead,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:233-252,hand,controller+review
+System.FileWrDev,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:274-290,hand,controller+review
+System.FileWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:254-272,hand,controller+review
 System.FillMem,pascal_far,far,stk8:ptr:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl00/MEMH.ASM:45-47;rtl00/MEMH.ASM:50-52;rtl00/MEMH.ASM:55,hand,controller+review
 System.Float2Str,unknown,near,,,,,unknown: comment operand (DF87.ASM:54),hand,controller+review
 System.GetFEof,pascal_far,far,stk4:ptr:stack+4,bool8:AL,,,FFUN.ASM:65-77;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review

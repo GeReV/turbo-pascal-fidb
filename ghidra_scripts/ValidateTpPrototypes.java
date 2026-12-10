@@ -80,6 +80,23 @@
 //     the instruction's address, not from the register). INT is a computed call: for
 //     must-write it writes nothing beyond its own p-code, so a result an INT alone delivers
 //     fails (the detail notes `body has INT`); for liveness it clobbers (ruling I3).
+//   * DOS handle calls (ruling C1, the one exception to the line above): an `INT 21h` WRITES
+//     AX for must-write when AH holds a constant DOS file-handle function number, set in the
+//     same basic block before the INT (Ghidra's SimpleBlockModel block; no CALL or INT in
+//     between). The constant must come from a copy of an immediate into AH, AX or EAX; AH
+//     set from a register, or changed by anything else after the copy, does not qualify.
+//     The functions: 3Ch create, 3Dh open, 3Eh close, 3Fh read, 40h write, 41h delete,
+//     42h seek, 44h IOCTL, 45h dup, 46h force-dup, 56h rename, 57h file date/time, 5Ah
+//     create temporary, 5Bh create new, 68h commit (DOS_HANDLE_FUNCTIONS). Why: the DOS
+//     interface for these handle functions (MS-DOS Programmer's Reference, the INT 21h
+//     function entries; also Ralf Brown's Interrupt List) reports failure by returning with
+//     the carry flag set and an error code in AX, so on the error path AX is DOS's write.
+//     On success several of them document no value in AX: 3Eh, 41h, 56h and 68h, and
+//     (from memory of the references, not re-checked here) 44h for some subfunctions, 46h,
+//     and 57h may leave AX undefined too. The rule says AX is overwritten by DOS, which is
+//     what a TP routine returning the DOS result relies on, not that AX is meaningful on
+//     every path. Liveness is unchanged: the INT
+//     still clobbers (ruling I3). A credited INT does not add `body has INT` to a detail.
 //   * Callee rule (ruling 3): a CALL, or an EXIT, whose target is a function named in
 //     `callees` reads that callee's `in` registers and writes its `out` registers.
 //
@@ -141,6 +158,7 @@ public class ValidateTpPrototypes extends GhidraScript {
 		String ret;         // null, "RET", "RETF" or "IRET"
 		long pops;          // the return's operand
 		boolean unresolved, isInt, uncondJump;
+		boolean dosAx;                   // ruling C1: an INT 21h credited with writing AX
 		boolean callExits;               // its exits are a CALL's fall-through, not a jump
 		List<Address> succ = new ArrayList<>();
 		List<Address> exits = new ArrayList<>();
@@ -549,6 +567,10 @@ public class ValidateTpPrototypes extends GhidraScript {
 		Insn base = cache.get(a);
 		if (base == null) {
 			base = pcode(ins);
+			if (base.isInt && dosHandleCall(ins)) {
+				base.def.or(bytesOf("AX"));
+				base.dosAx = true;
+			}
 			cache.put(a, base);
 		}
 		n.use = base.use;
@@ -556,6 +578,7 @@ public class ValidateTpPrototypes extends GhidraScript {
 		n.ret = base.ret;
 		n.pops = base.pops;
 		n.isInt = base.isInt;
+		n.dosAx = base.dosAx;
 		List<Address> calls = new ArrayList<>();
 		List<Address> succ = successors(ins, calls);
 		FlowType ft = ins.getFlowType();
@@ -590,6 +613,57 @@ public class ValidateTpPrototypes extends GhidraScript {
 		// the entry
 		n.liveDef = clobber ? or(n.def, clobbered()) : n.def;
 		return n;
+	}
+
+	/** Ruling C1: DOS file-handle functions (INT 21h, AH), which return an error code in AX
+	 *  with the carry flag set. */
+	static final Set<Integer> DOS_HANDLE_FUNCTIONS = Set.of(0x3c, 0x3d, 0x3e, 0x3f, 0x40,
+		0x41, 0x42, 0x44, 0x45, 0x46, 0x56, 0x57, 0x5a, 0x5b, 0x68);
+
+	private ghidra.program.model.block.SimpleBlockModel blockModel;
+
+	/** Ruling C1: `ins` is INT 21h, and AH holds a constant DOS handle function number set in
+	 *  the same basic block before it, by a copy of an immediate into AH, AX or EAX. */
+	private boolean dosHandleCall(Instruction ins) throws Exception {
+		byte[] b = ins.getBytes();
+		if (b.length != 2 || (b[0] & 0xff) != 0xcd || (b[1] & 0xff) != 0x21) {
+			return false;
+		}
+		if (blockModel == null) {
+			blockModel = new ghidra.program.model.block.SimpleBlockModel(currentProgram);
+		}
+		ghidra.program.model.block.CodeBlock blk =
+			blockModel.getFirstCodeBlockContaining(ins.getAddress(), monitor);
+		if (blk == null || blk.getMinAddress().equals(ins.getAddress())) {
+			return false;
+		}
+		Register ah = currentProgram.getRegister("AH");
+		long ahOff = ah.getAddress().getOffset();
+		Integer val = null;
+		Instruction p = getInstructionAt(blk.getMinAddress());
+		while (p != null && p.getAddress().compareTo(ins.getAddress()) < 0) {
+			FlowType ft = p.getFlowType();
+			if (ft.isCall() || p.getMnemonicString().toUpperCase().startsWith("INT")) {
+				val = null;
+			}
+			for (PcodeOp op : p.getPcode()) {
+				Varnode o = op.getOutput();
+				if (o == null || !o.isRegister() || ahOff < o.getOffset() ||
+					ahOff >= o.getOffset() + o.getSize()) {
+					continue;
+				}
+				Varnode in = op.getInput(0);
+				if (op.getOpcode() == PcodeOp.COPY && in != null && in.isConstant()) {
+					val = (int) ((in.getOffset() >> (8 * (ahOff - o.getOffset()))) & 0xff);
+				}
+				else {
+					val = null;
+				}
+			}
+			p = p.getNext();
+		}
+		return p != null && p.getAddress().equals(ins.getAddress()) && val != null &&
+			DOS_HANDLE_FUNCTIONS.contains(val);
 	}
 
 	private BitSet clobberSet;
@@ -846,7 +920,7 @@ public class ValidateTpPrototypes extends GhidraScript {
 			}
 		}
 		for (Insn n : g.values()) {
-			mw.hasInt |= n.isInt;
+			mw.hasInt |= n.isInt && !n.dosAx;
 			BitSet here = in.get(n.addr);
 			if (here == null) {
 				continue;

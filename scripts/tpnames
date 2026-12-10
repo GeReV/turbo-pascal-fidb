@@ -41,10 +41,15 @@
 #   function the target's analysis keeps whole): a row at a placed entry address is named
 #   (no new seed); a row at the target of a direct near CALL in its own segment of this EXE
 #   (tpnames.near_call_targets, decoded with the host ndisasm span by span between known
-#   starts) is named and seeded (with --seeds); any other row is skipped,
+#   starts) is named and seeded (with --seeds); with --offset-src, so is a row at a STORED
+#   OFFSET (tpnames.stored_far_targets: the offset half of a far pointer to its own segment,
+#   CS or its relocated SEG as the other half, written to memory) whose label the RTL source
+#   takes the OFFSET of (rtlsrc.offset_operands), else it is skipped, reason `stored offset,
+#   but the RTL source takes no OFFSET of it`; any other row is skipped,
 #   reason `no function start (no call target)`. Stdout gains
 #   `rtlsrc skipped <n>; <unit>.<name> (<reason>); ...` and, with --seeds,
-#   `rtlsrc seeds <n>; <name> in <nearest preceding name>; ...` (the seeded rows only); the
+#   `rtlsrc seeds <n>; <name> in <nearest preceding name>; ...` (the seeded rows only; a
+#   stored-offset seed ends ` [stored offset]`); the
 #   TPNAMES line gains
 #   `, rtlsrc <r>`. Without --rtlsrc the output is byte-identical to the round-2 tool's.
 #
@@ -74,7 +79,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tpfidb import names, rtlnames, srcnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
+from tpfidb import names, rtlnames, rtlsrc, srcnames, syspas, tiers, tpmap, tpnames, tpu  # noqa: E402
 
 
 class _Parser(argparse.ArgumentParser):
@@ -95,6 +100,15 @@ def _image(exe: bytes) -> bytes:
     if exe[:2] not in (b"MZ", b"ZM") or len(exe) < 0x1C:
         raise ValueError("not an MZ executable")
     return exe[struct.unpack_from("<H", exe, 8)[0] * 16:]
+
+
+def _relocs(exe: bytes) -> set[int]:
+    """Load-image offsets of the MZ relocation items (the words the loader relocates)."""
+    n, table = struct.unpack_from("<H", exe, 6)[0], struct.unpack_from("<H", exe, 0x18)[0]
+    if table + 4 * n > len(exe):
+        raise ValueError("MZ relocation table runs past the end of the file")
+    return {s * 16 + o for o, s in (struct.unpack_from("<HH", exe, table + 4 * i)
+                                    for i in range(n))}
 
 
 def _write_csv(path: Path, header, rows) -> None:
@@ -134,6 +148,8 @@ def main(argv):
     ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
     ap.add_argument("--rtlsrc", type=Path,
                     help="inputs/rtl-names-<slug>.csv: reviewed RTL-source names (any version)")
+    ap.add_argument("--offset-src", type=Path,
+                    help="with --rtlsrc: the RTL source tree; enables the stored-offset rule")
     ap.add_argument("--int-dir", type=Path, required=True,
                     help="install dir: *.INT, or 5.5's unit *.DOC (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
@@ -144,10 +160,13 @@ def main(argv):
         ap.error("--tiers and --syspas are exclusive (6.0 uses --tiers, 7.x --syspas)")
     if bool(args.rtl_names) != bool(args.rtl_version) or (args.rtl_names and not args.syspas):
         ap.error("--rtl-names needs --rtl-version and --syspas")
+    if args.offset_src and not args.rtlsrc:
+        ap.error("--offset-src needs --rtlsrc")
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
         seg = _system_segment(m)
-        image = _image(args.exe.read_bytes())
+        exe_bytes = args.exe.read_bytes()
+        image = _image(exe_bytes)
         length = seg.stop + 1 - seg.start
         if seg.start + length > len(image):
             raise ValueError(f"EXE image ({len(image):#x} bytes) ends before System's segment "
@@ -194,6 +213,7 @@ def main(argv):
         src_rows: list = []
         src_seeded: list = []
         src_skipped: list[str] = []
+        src_stored: list = []
         if args.rtlsrc:
             crts = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "CRT"]
             if len(crts) > 1:
@@ -217,10 +237,28 @@ def main(argv):
                     found |= {f"{g}:{o:04x}" for o in tpnames.near_call_targets(code, st)}
                 return found
 
+            stored_targets = offset_names = None
+            if args.offset_src:
+                offset_names = rtlsrc.offset_operands(args.offset_src)
+                seg_at = {seg_g: seg.start}
+                if crts:
+                    seg_at[crt[0]] = crts[0].start
+                rel = _relocs(exe_bytes)
+
+                def stored_targets(addrs: list[str]) -> set[str]:
+                    found: set[str] = set()
+                    for g, code in segs.items():
+                        st = [int(a.split(":")[1], 16) for a in known + addrs
+                              if a.split(":")[0] == g]
+                        base = seg_at[g]
+                        rr = {x - base for x in rel if base <= x < base + len(code)}
+                        found |= {f"{g}:{o:04x}" for o in
+                                  tpnames.stored_far_targets(code, st, base // 16, rr)}
+                    return found
             src_rows = tpnames.rtlsrc_rows(
                 srcnames.reviewed(srcnames.read_rows(args.rtlsrc)), unit, placement, seg_g, crt,
                 crt_unit, map_rows + sys_rows, src_skipped, {e.address for e in entries},
-                call_targets, src_seeded)
+                call_targets, src_seeded, stored_targets, offset_names, src_stored)
         all_rows = map_rows + sys_rows + src_rows
         seeds = (tpnames.seed_rows(entries, all_rows, [r.address for r in src_seeded])
                  if args.seeds else [])
@@ -240,6 +278,7 @@ def main(argv):
         if args.seeds:
             print(f"rtlsrc seeds {len(src_seeded)}"
                   + "".join(f"; {r.name} in {tpnames.containing_name(r, all_rows, entries)}"
+                            + (" [stored offset]" if r in src_stored else "")
                             for r in src_seeded))
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")

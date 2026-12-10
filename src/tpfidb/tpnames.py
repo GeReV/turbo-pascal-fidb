@@ -332,6 +332,7 @@ RTLSRC = "rtlsrc"
 
 
 NO_START = "no function start (no call target)"
+STORED_NO_OFFSET = "stored offset, but the RTL source takes no OFFSET of it"
 _NEAR_DIRECT = re.compile(r"^0X([0-9A-F]+)$")
 
 
@@ -355,10 +356,186 @@ def near_call_targets(code: bytes, starts) -> set[int]:
     return out
 
 
+# --- stored-offset targets (file-routines work) ---------------------------------------------
+#
+# Some RTL routines are never CALLed: their offset is stored, with the code segment, into a
+# far-pointer field (a text-file record's open, in-out, flush and close procedures, the
+# HeapError variable) and they run only through it. `stored_far_targets` finds them from bytes:
+# a far pointer to the segment itself written to memory as two words, offset word then
+# segment word at +2 (`MOV mem,x` / `MOV mem+2,y`, or two STOSWs with only the segment load
+# between them), where the segment word is CS or an immediate whose MZ relocation item gives
+# this segment's own paragraph, and the offset word is an unrelocated 16-bit immediate, either
+# written directly or carried in a register from a `MOV reg,imm16`. Registers are followed
+# by a small forward data-flow pass over one decode span (from a known start to the next),
+# path-merged at jumps inside the span; any instruction not in _KNOWN_WRITES (an INT, a CALL,
+# a string or multiply instruction, ...) forgets every register, so a value is only ever
+# carried where the code shows it unchanged. A handler passed to DOS in DX is not a store and
+# is not found.
+
+_REG16 = ("AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI")
+_REG_OF = {r: r for r in _REG16} | {"AL": "AX", "AH": "AX", "CL": "CX", "CH": "CX",
+                                    "DL": "DX", "DH": "DX", "BL": "BX", "BH": "BX"}
+# mnemonics whose only register write is their first operand (none for CMP/TEST/PUSH/jumps)
+_KNOWN_WRITES = {"MOV", "ADD", "SUB", "ADC", "SBB", "AND", "OR", "XOR", "INC", "DEC", "NEG",
+                 "NOT", "SHL", "SHR", "SAL", "SAR", "ROL", "ROR", "RCL", "RCR", "LEA"}
+_NO_WRITES = {"CMP", "TEST", "PUSH", "CLD", "STD", "CLC", "STC", "CMC", "CLI", "STI", "NOP"}
+_SEGVAL = "SEG"   # abstract value: this segment's own paragraph (CS, or SEG <own label>)
+_JUMP = re.compile(r"^(?:SHORT |NEAR )?0X([0-9A-F]+)$")
+_MEM = re.compile(r"^(?:(?:BYTE|WORD|DWORD) )?\[(?:[CDES]S:)?([^\]]+)\]$")
+
+
+def _mem_key(operand: str) -> tuple[frozenset, int] | None:
+    """(base registers, displacement) of a memory operand as ndisasm writes it, else None."""
+    m = _MEM.match(operand.strip().upper())
+    if m is None:
+        return None
+    regs, disp = set(), 0
+    for sign, tok in re.findall(r"([+-]?)([^+-]+)", m[1].replace(" ", "")):
+        if tok in _REG16:
+            regs.add(tok)
+        else:
+            try:
+                v = int(tok, 0)
+            except ValueError:
+                return None
+            disp += -v if sign == "-" else v
+    return frozenset(regs), disp & 0xFFFF
+
+
+def stored_far_targets(code: bytes, starts, own_para: int, relocs=frozenset()) -> set[int]:
+    """Offsets in `code` (one code segment, offset 0 = segment start) stored to memory as the
+    offset half of a far pointer to this same segment (see the section comment). `starts` cut
+    the decode spans as in `near_call_targets`; `own_para` is the segment's paragraph in the
+    load image (its unrelocated `SEG` immediate) and `relocs` the offsets in `code` where an
+    MZ relocation item points."""
+    from .rtlalign import disasm
+    cuts = sorted({0, *(s for s in starts if 0 <= s < len(code))})
+    out: set[int] = set()
+    for a, b in zip(cuts, cuts[1:] + [len(code)]):
+        out |= _span_stores(disasm(code[a:b], a), code, own_para, relocs)
+    return {t for t in out if 0 <= t < len(code)}
+
+
+def _imm_value(d, code: bytes, own_para: int, relocs):
+    """The abstract value of a 16-bit immediate ending instruction `d`: an int (unrelocated),
+    _SEGVAL (relocated to this segment's own paragraph) or None (relocated elsewhere)."""
+    at = d.offset + d.length - 2
+    v = code[at] | code[at + 1] << 8
+    if at in relocs:
+        return _SEGVAL if v == own_para else None
+    return v
+
+
+def _span_stores(dis, code: bytes, own_para: int, relocs) -> set[int]:
+    idx = {d.offset: i for i, d in enumerate(dis)}
+    n = len(dis)
+    states: list[dict | None] = [None] * n   # register -> frozenset of values, at entry
+    stores: dict[int, tuple] = {}            # instruction index -> (mem key | "STOS", values)
+    work: list[int] = []
+    guard = 0
+    first = 0
+    while True:
+        if not work:
+            # code no flow reaches yet (the span start, or after a return or a jump):
+            # a new entry with nothing known
+            while first < n and states[first] is not None:
+                first += 1
+            if first == n:
+                break
+            states[first] = {}
+            work.append(first)
+            continue
+        guard += 1
+        if guard > 50 * n + 100:
+            raise ValueError("stored_far_targets: data-flow pass did not converge")
+        i = work.pop()
+        st = dict(states[i])
+        d = dis[i]
+        mn = d.mnemonic
+        ops = [o.strip() for o in d.operands.split(",")] if d.operands else []
+        dst = ops[0].upper() if ops else ""
+        src = ops[1].upper() if len(ops) > 1 else ""
+        nxt: list[int] = []
+        terminal = False
+        if mn == "MOV" and len(ops) == 2:
+            mem = _mem_key(ops[0])
+            if dst.startswith("BYTE") or dst in _REG_OF and dst not in _REG16:
+                val = None
+            elif src == "CS":
+                val = frozenset({_SEGVAL})
+            elif src in _REG16:
+                val = st.get(src)
+            elif src in _REG_OF or src.startswith("[") or "[" in src or src in ("DS", "ES", "SS"):
+                val = None
+            else:
+                v = _imm_value(d, code, own_para, relocs) if d.length >= 3 else None
+                val = None if v is None else frozenset({v})
+            if mem is not None:
+                stores[i] = (mem, val)
+            elif dst in _REG16:
+                if val is None:
+                    st.pop(dst, None)
+                else:
+                    st[dst] = val
+            elif dst in _REG_OF:
+                st.pop(_REG_OF[dst], None)
+        elif mn == "STOSW":
+            stores[i] = ("STOS", st.get("AX"))
+            st.pop("DI", None)
+        elif mn in _KNOWN_WRITES:
+            if dst in _REG_OF:
+                st.pop(_REG_OF[dst], None)
+        elif mn in _NO_WRITES:
+            pass
+        elif mn.startswith("J"):
+            m = _JUMP.match(d.operands.strip().upper())
+            if m is not None and int(m[1], 16) in idx:
+                nxt.append(idx[int(m[1], 16)])
+            if mn == "JMP":
+                terminal = True
+        elif mn in ("RET", "RETF", "IRET"):
+            terminal = True
+        else:
+            st = {}
+        if not terminal and i + 1 < n:
+            nxt.append(i + 1)
+        for j in nxt:
+            old = states[j]
+            if old is None:
+                states[j] = dict(st)
+                work.append(j)
+                continue
+            merged = {r: old[r] | st[r] for r in old.keys() & st.keys()}
+            if merged != old:
+                states[j] = merged
+                work.append(j)
+    out: set[int] = set()
+    for i, (key, val) in stores.items():
+        if not val or _SEGVAL in val:
+            continue
+        if key == "STOS":
+            # STOSW, at most one non-store instruction loading AX, STOSW of the segment
+            for j in (i + 1, i + 2):
+                if j < n and j in stores:
+                    k2, v2 = stores[j]
+                    if k2 == "STOS" and v2 == frozenset({_SEGVAL}):
+                        out |= {v for v in val if isinstance(v, int)}
+                    break
+            continue
+        if i + 1 in stores:
+            k2, v2 = stores[i + 1]
+            if (k2 != "STOS" and v2 == frozenset({_SEGVAL}) and k2[0] == key[0]
+                    and k2[1] == (key[1] + 2) & 0xFFFF):
+                out |= {v for v in val if isinstance(v, int)}
+    return out
+
+
 def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: str,
                 crt: tuple[str, int] | None, crt_unit: str, taken: list[NameRow],
                 skipped: list[str], entry_addrs: set[str] = frozenset(),
-                call_targets=None, seeded: list[NameRow] | None = None) -> list[NameRow]:
+                call_targets=None, seeded: list[NameRow] | None = None,
+                stored_targets=None, offset_names=None,
+                stored_seeded: list[NameRow] | None = None) -> list[NameRow]:
     """Names CSV rows for the REVIEWED rows of an inputs/rtl-names-<slug>.csv
     (`srcnames.reviewed`; pending rows name nothing), source `rtlsrc`.
 
@@ -379,6 +556,14 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
     appended to `seeded`; anywhere else it is skipped with reason NO_START. `call_targets`
     is called once with the candidate addresses (Ghidra `seg:off`) and returns the set of
     call-target addresses; None means no call targets.
+    STORED-OFFSET RULE (file-routines work): a routine reached only through a far pointer
+    stored in memory is a function start too. `stored_targets` (like `call_targets`; None
+    means none) returns the candidate addresses that `stored_far_targets` finds; a row there
+    is named and seeded (appended to `seeded` and to `stored_seeded`) only when `offset_names`
+    (rtlsrc.offset_operands: the RTL source's `OFFSET <label>` operands, by UPPER label) holds
+    its name, so both the bytes and the source say the label's offset is taken; a stored
+    target the source never takes the OFFSET of is skipped with reason STORED_NO_OFFSET. A row
+    that is also a call target counts as a call target.
     Skipped rows are appended to `skipped` as `<unit>.<name> (<reason>)`, in row order.
     """
     starts, pos = [], 0
@@ -414,6 +599,9 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
             cand.append((s, f"{crt[0]}:{off:04x}", crt_unit, None))
     targets = (call_targets([c[1] for c in cand if c[1] is not None])
                if call_targets is not None else set())
+    stored = (stored_targets([c[1] for c in cand if c[1] is not None])
+              if stored_targets is not None else set())
+    offset_names = offset_names or {}
     out: list[NameRow] = []
     for s, addr, name_unit, why in cand:
         if addr is None:
@@ -430,15 +618,23 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
         if twin is not None:
             raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, but the "
                              f"{twin.source} row at {twin.address} already names it")
+        by_store = False
         if addr not in entry_addrs and addr not in targets:
-            skipped.append(f"{s.unit}.{s.name} ({NO_START})")
-            continue
+            if addr not in stored:
+                skipped.append(f"{s.unit}.{s.name} ({NO_START})")
+                continue
+            if s.name.upper() not in offset_names:
+                skipped.append(f"{s.unit}.{s.name} ({STORED_NO_OFFSET})")
+                continue
+            by_store = True
         row = NameRow(addr, s.name, name_unit, RTLSRC)
         by_addr[addr] = row
         by_name[(name_unit.upper(), s.name)] = row
         out.append(row)
         if addr not in entry_addrs and seeded is not None:
             seeded.append(row)
+        if by_store and stored_seeded is not None:
+            stored_seeded.append(row)
     return out
 
 

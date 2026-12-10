@@ -1145,6 +1145,25 @@ def rows_for(slug: str, names: list[str], src: Sources,
 PAIR_POINTERS = {"System.ReadText": ("DX_DI", "TGPC.ASM:59-71;TPCH.ASM:39-40")}
 
 
+# Results an `asm_arg` row cannot read from the source's ARG/ENTRY/EXIT lines (file-routines
+# review ruling): name -> (returns cell, citation appended to `source`). CrtRead zeroes AX
+# before its EXIT, which leaves AX alone (CRT.ASM:649-653), and DoFunction keeps a non-zero
+# AX of a text-file procedure as InOutRes (TCTL.ASM:225-228): the contract of CrtOpen and
+# CrtWrite. Applied to the `asm_arg` row only; a row that is not `asm_arg` or already has a
+# result raises (the override went stale).
+ASM_RESULTS = {"Crt.CrtRead": ("uint16:AX", "CRT.ASM:649-653")}
+
+
+def _asm_result(row: ProtoRow) -> ProtoRow:
+    returns, cite = ASM_RESULTS[row.name]
+    if row.source_kind != "asm_arg" or row.returns:
+        raise ValueError(f"{row.name}: ASM_RESULTS gives it {returns}, but the row is "
+                         f"{row.source_kind} with returns {row.returns!r}")
+    row.returns = returns
+    row.source = f"{row.source};{cite}"
+    return row
+
+
 def _pair_pointer(row: ProtoRow) -> ProtoRow:
     param, _ = PAIR_POINTERS[row.name]
     items = split_items(row.params)
@@ -1179,7 +1198,10 @@ def _rows(slug: str, names: list[str], src: Sources) -> list[ProtoRow]:
                 row.source_kind = "pas_interface_carried"
             out.append(row)
         elif u == "CRT" and src.crt_module:
-            out.append(_asm_lookup(name, base, [src.crt_module], src))
+            row = _asm_lookup(name, base, [src.crt_module], src)
+            if name in ASM_RESULTS:
+                row = _asm_result(row)
+            out.append(row)
         else:
             out.append(ProtoRow(name, reason="not in interface" if iface else
                                 "no interface text"))
@@ -1266,7 +1288,8 @@ def read_table(path: Path) -> list[list[str]]:
 
 def check_cells(row: list[str], col: dict[str, int]) -> None:
     """A row's cells agree with its state: an `unknown: ` source iff kind unknown, and then no
-    cells; otherwise a `FILE:line` citation (`;`-joined for a hand row), a location on every
+    cells; otherwise a `FILE:line` citation (`;`-joined for a hand row or an ASM_RESULTS
+    row), a location on every
     parameter and the result, a `ptr` type on a stack result, and stack slots that add up
     (`param_bytes`)."""
     kind, src = row[col["kind"]], row[col["source"]]
@@ -1277,7 +1300,8 @@ def check_cells(row: list[str], col: dict[str, int]) -> None:
             raise ValueError("an unknown row must have kind unknown, an `unknown: ` source "
                              "and no cells")
         return
-    cites = src.split(";") if row[col["source_kind"]] == "hand" else [src]
+    joined = row[col["source_kind"]] == "hand" or row[col["name"]] in ASM_RESULTS
+    cites = src.split(";") if joined else [src]
     if not all(_CITE.fullmatch(c) for c in cites):
         raise ValueError(f"source {src!r} is not FILE:line")
     items = split_items(params)

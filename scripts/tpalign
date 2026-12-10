@@ -43,7 +43,15 @@
 # every row of that module (or span) gets status `quarantined` (columns grade = its former status,
 # quarantine = reason + failures). Quarantined rows never name anything (Task 4 skips them).
 # Exit 1 on an uncovered failure, and on a stale quarantine row (one of this slug covering no
-# failure), so a stale row cannot hide anything. Failures: `anchor:`, `call gate:`, `data:`
+# failure), so a stale row cannot hide anything.
+# Inserted modules (--inserts, default inputs/align-inserts.csv, columns
+# slug,into,module,start,before,reason; rtlalign.insert_placements): a module whose code the
+# version links inside another module's block (5.5/6.0: TFIO.ASM's code in the TCTL block) is
+# aligned alone, with no anchors, from `start` to the placed offset of the into-module label
+# `before`. Its rows go to a second CSV beside --out, `<out stem>-<MODULE>.csv`, with the
+# System columns plus `module` (the --out CSV is unchanged by it); stdout gains, before the
+# last line, `insert <MODULE> into block <b> <INTO> <start>-<end>: <n> labels, clean <c>,
+# start <s>, unplaced <u> -> <path>`. Its call-gate failures fail the run like any other. Failures: `anchor:`, `call gate:`, `data:`
 # (literal data that differs from the code bytes).
 #
 # Anchors are the Crt rows of --names (map publics, @init excluded); the ASM starts after the
@@ -102,6 +110,8 @@ def main() -> int:
     ap.add_argument("--rtl-version")
     ap.add_argument("--quarantine", type=Path,
                     default=Path(__file__).resolve().parent.parent / "inputs/align-quarantine.csv")
+    ap.add_argument("--inserts", type=Path,
+                    default=Path(__file__).resolve().parent.parent / "inputs/align-inserts.csv")
     ap.add_argument("--rtl", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
@@ -166,6 +176,18 @@ def system(a) -> int:
         uncovered, stale = rtlalign.apply_quarantine(a.slug, pl, mods, gate, quar)
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(rtlalign.system_csv(pl, rtlalign.block_starts(unit)))
+        ins_lines = []
+        ins_rows = rtlalign.read_inserts(a.inserts) if a.inserts.exists() else []
+        for ins in (i for i in ins_rows if i.slug == a.slug):
+            igate: list[str] = []
+            b, end, ipl = rtlalign.insert_placements(unit, mods, pl, ins, a.rtl, igate)
+            path = a.out.with_name(f"{a.out.stem}-{ins.module}.csv")
+            path.write_text(rtlalign.insert_csv(ipl, rtlalign.block_starts(unit)))
+            uncovered += igate
+            k = {s: sum(1 for p in ipl if p.status == s) for s in ("clean", "start", "unplaced")}
+            ins_lines.append(f"insert {ins.module} into block {b} {ins.into} {ins.start:04x}-{end:04x}: "
+                             f"{len(ipl)} labels, clean {k['clean']}, start {k['start']}, "
+                             f"unplaced {k['unplaced']} -> {path}")
     except (OSError, ValueError, KeyError) as e:   # AlignError, TpuError are ValueErrors
         print(f"tpalign: {e}", file=sys.stderr)
         return 1
@@ -176,6 +198,8 @@ def system(a) -> int:
     for g in gate:
         if g not in uncovered:
             print(f"covered by quarantine: {g}")
+    for ln in ins_lines:
+        print(ln)
     print(f"TPALIGN {a.slug} System: {len(mods)}/{len(unit.blocks)} blocks mapped, {len(pl)} labels, "
           f"clean {n['clean']}, start {n['start']}, unplaced {n['unplaced']}, data {n['data']}, "
           f"entry {n['entry']}, boundary {n['boundary']}, quarantined {n['quarantined']}")

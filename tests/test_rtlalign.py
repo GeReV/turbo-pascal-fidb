@@ -887,3 +887,86 @@ def test_tail_without_unmatched_source_stays_boundary():
     code = MOV_AH_0F + RET + RET + RET + RET
     pl = _by(rtlalign.place(m, code, {"BAZ": 5}, 0, len(code)))
     assert pl["Bar"].status == "boundary"
+
+
+# --- a module linked inside another module's block (file-routines work) ---------------------
+
+III = ("CODE\tSEGMENT\tBYTE PUBLIC\n\tPUBLIC\tIns\n"
+       "Ins:\n\tMOV\tAH,0FH\n\tCALL\tSub\n\tRET\n"
+       "Sub:\n\tINT\t10H\n\tRET\nCODE\tENDS\n\tEND\n")
+# AAA's Foo (0000-0005), then III's code (0006-000e), then AAA's Help (000f) and Bar (0014);
+# Foo's CALL goes to Ins (0006), so the insert start is a call target
+INS_CODE = (MOV_AH_0F + _call(2, 0x06) + RET
+            + MOV_AH_0F + _call(8, 0x0C) + RET + INT_10 + RET
+            + MOV_AH_0F + INT_10 + RET + MOV_AH_0F + RET)
+
+
+@needs_ndisasm
+def test_insert_placements_align_the_inserted_module_alone(rtl):
+    (rtl / "III.ASM").write_text(III)
+    u = _unit(INS_CODE, entries=[(0, 0), (0, 0x14)])
+    # AAA's own placement of Help (in the real 6.0 TCTL block FileRead is clean; here the
+    # aligner would call Help boundary, so the placement is given)
+    pl = [rtlalign.Placement("Help", 7, "internal", 0x0F, "clean", 3, 3, "Foo", "Bar", block=0)]
+    ins = rtlalign.Insert("60-1990", "AAA", "III", 0x06, "Help", "why")
+    gate: list[str] = []
+    b, end, ipl = rtlalign.insert_placements(u, {0: "AAA"}, pl, ins, rtl, gate)
+    assert (b, end, gate) == (0, 0x0F, [])
+    assert [(p.label, p.offset, p.status, p.block, p.module) for p in ipl] == [
+        ("Ins", 0x06, "clean", 0, "III"), ("Sub", 0x0C, "clean", 0, "III")]
+    text = rtlalign.insert_csv(ipl, [0])
+    assert text.splitlines()[0].endswith(",grade,quarantine,module")
+    assert text.splitlines()[1].startswith("System,0,Ins,public,3,0006,0000:0006,clean,")
+    assert text.splitlines()[1].endswith(",III")
+    # the code before the insert must end in a near return; `before` must be placed
+    with pytest.raises(rtlalign.AlignError, match="near return"):
+        rtlalign.insert_placements(u, {0: "AAA"}, pl, rtlalign.Insert("s", "AAA", "III", 0x07,
+                                                                      "Help", "w"), rtl)
+    # the start must be an entry the code shows: here Foo calls Help, nothing reaches 0006
+    u2 = _unit(MOV_AH_0F + _call(2, 0x0F) + INS_CODE[5:], entries=[(0, 0), (0, 0x14)])
+    with pytest.raises(rtlalign.AlignError, match="neither a near call target"):
+        rtlalign.insert_placements(u2, {0: "AAA"}, pl, ins, rtl)
+    # a stored far-pointer offset counts: Foo stores 0008 with CS (mov word [di],0008h /
+    # mov [di+2],cs / ret) instead of calling, and III follows at 0008
+    u3 = _unit(bytes([0xC7, 0x05, 0x08, 0x00, 0x8C, 0x4D, 0x02, 0xC3])
+               + MOV_AH_0F + _call(0x0A, 0x0E) + RET + INT_10 + RET
+               + MOV_AH_0F + INT_10 + RET + MOV_AH_0F + RET, entries=[(0, 0), (0, 0x16)])
+    pl3 = [rtlalign.Placement("Help", 7, "internal", 0x11, "clean", 3, 3, "Foo", "Bar", block=0)]
+    _, end3, ipl3 = rtlalign.insert_placements(
+        u3, {0: "AAA"}, pl3, rtlalign.Insert("s", "AAA", "III", 0x08, "Help", "w"), rtl)
+    assert end3 == 0x11 and [(p.label, p.offset) for p in ipl3] == [("Ins", 0x08), ("Sub", 0x0E)]
+    with pytest.raises(rtlalign.AlignError, match="not placed"):
+        rtlalign.insert_placements(u, {0: "AAA"}, pl, rtlalign.Insert("s", "AAA", "III", 0x06,
+                                                                      "Bar", "w"), rtl)
+
+
+def test_read_inserts(tmp_path):
+    p = tmp_path / "ins.csv"
+    p.write_text("slug,into,module,start,before,reason\n60-1990,tctl,tfio,0117,FileRead,why\n")
+    assert rtlalign.read_inserts(p) == [
+        rtlalign.Insert("60-1990", "TCTL", "TFIO", 0x117, "FileRead", "why")]
+    p.write_text("slug,into,module,start,before,reason\n60-1990,TCTL,TFIO,x117,FileRead,why\n")
+    with pytest.raises(rtlalign.AlignError, match="hex"):
+        rtlalign.read_inserts(p)
+    p.write_text("slug,into,module,start,before,reason\n60-1990,TCTL,TFIO,0117,FileRead,\n")
+    with pytest.raises(rtlalign.AlignError, match="expected"):
+        rtlalign.read_inserts(p)
+
+
+@pytest.mark.parametrize("slug,start,end,addrs", [
+    ("60-1990", 0x117, 0x1F3, ("0000:06b0", "0000:0732")),
+    ("60-1991", 0x117, 0x1F3, ("0000:06b2", "0000:0734")),
+    ("55", 0x115, 0x1F1, ("0000:1f40", "0000:1fc2"))])
+def test_tfio_inserted_in_the_tctl_block(slug, start, end, addrs):
+    if not _sys_have(slug):
+        pytest.skip("Borland input absent")
+    unit, mods, _, pl, _ = _sys(slug)
+    rtl = _sys_inputs(slug)[0]
+    ins = [i for i in rtlalign.read_inserts(ROOT / "inputs/align-inserts.csv") if i.slug == slug]
+    assert [(i.into, i.module, i.start, i.before) for i in ins] == [("TCTL", "TFIO", start, "FileRead")]
+    gate: list[str] = []
+    b, e, ipl = rtlalign.insert_placements(unit, mods, pl, ins[0], rtl, gate)
+    starts = rtlalign.block_starts(unit)
+    assert (mods[b], e, gate) == ("TCTL", end, [])
+    got = {p.label: (p.status, f"0000:{starts[b] + p.offset:04x}") for p in ipl}
+    assert got == {"FileOpen": ("start", addrs[0]), "FileAppend": ("clean", addrs[1])}

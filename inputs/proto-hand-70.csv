@@ -94,3 +94,5 @@ System.ZRelation,DestP:ptr:stack+8;SourceP:ptr:stack+4,,ZF,,SETH.ASM:250-253;SET
 System.ZStore,SourceP:ptr:stack+10;DestP:ptr:stack+6;SetData:uint16:stack+4,,,,SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139
 System.ZUnion,,,,,unknown: caller-retained argument
 System.ZWordLoad,,,,,unknown: caller-retained argument
+Crt.CrtOpen,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:549-555;CRT.ASM:570-572
+Crt.CrtWrite,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:655-660;CRT.ASM:674-675

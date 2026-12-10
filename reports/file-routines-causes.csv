@@ -1,0 +1,44 @@
+slug,name,task,reason
+55,System.FileRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,System.FileWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,System.FileWrDev,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,System.FileClose,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,System.FileOpen,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; a stored-offset target
+55,System.FileAppend,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; FileOpen's near call target
+60-1990,System.FileRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,System.FileWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,System.FileWrDev,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,System.FileClose,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,System.FileOpen,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; a stored-offset target
+60-1990,System.FileAppend,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; FileOpen's near call target
+60-1991,System.FileRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,System.FileWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,System.FileWrDev,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,System.FileClose,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,System.FileOpen,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; a stored-offset target
+60-1991,System.FileAppend,B1,a reviewed TFIO row (FileOpen/FileAppend), named and seeded once reviewed; FileOpen's near call target
+55,Crt.CrtOpen,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,Crt.CrtRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,Crt.CrtWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,Crt.CrtReturn,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,Crt.CrtOpen,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,Crt.CrtRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,Crt.CrtWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1990,Crt.CrtReturn,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,Crt.CrtOpen,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,Crt.CrtRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,Crt.CrtWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+60-1991,Crt.CrtReturn,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+70,Crt.CrtOpen,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+70,Crt.CrtRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+70,Crt.CrtWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+70,Crt.CrtReturn,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+701,Crt.CrtOpen,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+701,Crt.CrtRead,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+701,Crt.CrtWrite,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+701,Crt.CrtReturn,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+55,Crt.ReadKey,B1,its record is unchanged; CrtRead (a new record) calls it, and FID's parent score now lifts the match over the threshold
+60-1990,Crt.ReadKey,B1,its record is unchanged; CrtRead (a new record) calls it, and FID's parent score now lifts the match over the threshold
+60-1991,Crt.ReadKey,B1,its record is unchanged; CrtRead (a new record) calls it, and FID's parent score now lifts the match over the threshold
+70,System.HeapFailure,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth
+701,System.HeapFailure,B1,a stored-offset target, seeded by the new rule (tpnames --offset-src): named in the probes and in the held-out truth

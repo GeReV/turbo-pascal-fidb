@@ -270,6 +270,8 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
     out = tmp_path / f"rtl-names-{slug}.csv"
     seven = slug in ("70", "701")
     extra = [] if seven else ["--names-csv", ROOT / "reports" / f"names-{slug}.csv"]
+    if not seven:
+        extra += ["--align", _tfio_align(slug, tmp_path)]
     r = _run("--slug", slug, "--align", al / f"{slug}-Crt.csv", "--align", al / f"{slug}-System.csv",
              "--rtl-names", ROOT / "inputs" / "hand-names-7x.csv", "--existing", b / "NAMES.csv",
              "--exe", b / "PROBEUNI.EXE", "--map", b / "PROBEUNI.MAP",
@@ -299,8 +301,32 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
     def key(x):   # every column but reviewer; the dump path depends on --dump-dir
         return (x.unit, x.unit_len, x.address, x.name, x.kind, x.where,
                 re.sub(r"; dump \S+$", "", x.evidence))
-    committed = {key(x) for x in read_rows(ROOT / "inputs" / f"rtl-names-{slug}.csv")}
-    assert {key(x) for x in rows.values()} == committed
+    committed = read_rows(ROOT / "inputs" / f"rtl-names-{slug}.csv")
+    # the TFIO rows (file-routines work) carry their stored-offset anchors after the
+    # generated evidence: compare that prefix
+    ins = {x.name: x for x in committed if "inserted (align-inserts)" in x.evidence}
+    assert set(ins) == (set() if seven else {"FileOpen", "FileAppend"})
+    for n, x in ins.items():
+        got = key(rows.pop(("System", n)))
+        assert key(x)[:6] == got[:6]
+        assert x.evidence.startswith(got[6] + "; "), n
+    assert {key(x) for x in rows.values()} == {key(x) for x in committed if x.name not in ins}
+
+
+def _tfio_align(slug, tmp_path):
+    """The TFIO insert CSV of a 5.5/6.0 slug, as tpalign writes it (inputs/align-inserts.csv)."""
+    from tpfidb import rtlalign, rtlnames, tpu
+    rtl = ROOT / "local" / "round1" / "rtl00"
+    unit = tpu.read_system_unit((ROOT / "local" / "tp" / slug / "TURBO.TPL").read_bytes())
+    named = rtlalign.named_entries(slug, unit, rtl, ROOT / "reports" / f"names-{slug}.csv", None)
+    linked = rtlnames.link_modules((rtl / "SYSTEM.PAS").read_bytes().decode("latin-1"), {"MSDOS"})
+    mods, _ = rtlalign.block_modules(unit, named, rtl, linked)
+    pl = rtlalign.system_placements(unit, named, mods, rtl)
+    ins = [i for i in rtlalign.read_inserts(ROOT / "inputs" / "align-inserts.csv") if i.slug == slug]
+    _, _, ipl = rtlalign.insert_placements(unit, mods, pl, ins[0], rtl)
+    out = tmp_path / f"{slug}-System-TFIO.csv"
+    out.write_text(rtlalign.insert_csv(ipl, rtlalign.block_starts(unit)))
+    return out
 
 
 def test_read_notes(tmp_path):
@@ -362,3 +388,13 @@ def test_real_weak_start_rule_removes_exactly_three_rows():
         _, np = candidates(v.rows, v.existing, set())
         hit += [(s, lab) for lab, why in np if why.startswith("weak start")]
     assert sorted(hit) == [("55", "Overflow"), ("60-1990", "Check8086"), ("60-1991", "Check8086")]
+
+
+def test_read_align_takes_an_inserted_modules_own_column(tmp_path):
+    from tpfidb import rtlalign
+    p = tmp_path / "ins.csv"
+    pl = [rtlalign.Placement("Ins", 3, "public", 6, "clean", 2, 2, "", "", block=0, module="III")]
+    p.write_text(rtlalign.insert_csv(pl, [0x10]))
+    rows = srcnames.read_align(p, {0: "AAA"}, 0x40)
+    assert [(r.module, r.into, r.address) for r in rows] == [("III", "AAA", "0000:0016")]
+    assert "block 0 = AAA, III inserted (align-inserts)" in srcnames.evidence(rows[0])

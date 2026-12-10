@@ -36,6 +36,11 @@
 #              step 3 passes the same flags. The branch that copies the probe build's
 #              NAMES.csv and SEEDS.csv is therefore dead while RTLSRC is set; it is kept so
 #              round 2 can be reproduced with RTLSRC unset.
+#              File-routines work: every slug also gets --offset-src (RTL source tree: rtl01
+#              for 701, else rtl00), so a reviewed row at a STORED OFFSET (a routine reached
+#              only through a far pointer stored to memory: text-file open/in-out/flush/close
+#              procedures, HeapError's default, Crt's text-file procedures) is named and seeded
+#              too (scripts/tpnames). Step 3 passes the same flags.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
 #              names (VERSION: "5.5", "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
@@ -161,6 +166,10 @@ HAND7X="$root/inputs/hand-names-7x.csv"
 # the reviewed RTL-source names of each version (round 3; tpnames --rtlsrc, every slug)
 declare -A RTLSRC=()
 for s in "${SLUGS[@]}"; do RTLSRC[$s]="$root/inputs/rtl-names-$s.csv"; done
+# the RTL source whose OFFSET operands the stored-offset seed rule reads (tpnames --offset-src)
+declare -A OFFSETSRC=()
+for s in "${SLUGS[@]}"; do OFFSETSRC[$s]="$root/local/round1/rtl00"; done
+OFFSETSRC[701]="$root/local/round1/rtl01"
 for s in "${SLUGS[@]}"; do
   [ -f "$root/local/tp/$s/TURBO.TPL" ] || die "no TP install at local/tp/$s"
   for p in $(probes_of "$s"); do
@@ -176,6 +185,7 @@ done
 [ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
 for s in "${SLUGS[@]}"; do
   [ -f "${RTLSRC[$s]}" ] || die "no reviewed RTL-source names at ${RTLSRC[$s]}"
+  [ -d "${OFFSETSRC[$s]}" ] || die "no RTL source at ${OFFSETSRC[$s]}"
 done
 
 # reviewed [SLUG]: "version,index,name" of the reviewed 7.x rows (rtlnames.reviewed, the one
@@ -239,6 +249,7 @@ system_args() {
   fi
   if [ -n "${RTLSRC[$1]:-}" ]; then
     echo "--rtlsrc"; echo "${RTLSRC[$1]}"
+    echo "--offset-src"; echo "${OFFSETSRC[$1]}"
   fi
 }
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }

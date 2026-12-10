@@ -19,11 +19,11 @@
 #       --out reports/validation-70.csv --checks local/r7/protos/checks-70.csv
 #   scripts/tpprotos gdt-spec --slug 70 --table reports/prototypes-70.csv \
 #       --structs reports/structs-70.csv --validation reports/validation-70.csv \
-#       --fidb dist/r7/turbo-pascal-real-mode.fidb --fidb dist/r7/turbo-pascal-7-real-mode.fidb \
+#       --fidb dist/r8/turbo-pascal-real-mode.fidb --fidb dist/r8/turbo-pascal-7-real-mode.fidb \
 #       --out $TMPDIR/gdt-spec-70.json
 #   scripts/tpprotos sidecar --slug 70 --table reports/prototypes-70.csv \
 #       --structs reports/structs-70.csv --validation reports/validation-70.csv \
-#       --fidb dist/r7/turbo-pascal-real-mode.fidb --fidb dist/r7/turbo-pascal-7-real-mode.fidb \
+#       --fidb dist/r8/turbo-pascal-real-mode.fidb --fidb dist/r8/turbo-pascal-7-real-mode.fidb \
 #       --out-dir $TMPDIR/out   # $TMPDIR/out/turbo-pascal-7.0-real-mode.prototypes.json
 #   scripts/tpprotos --help
 # The whole chain, with the BuildTpGdt.java step: reports/round3-rtl.md, "Rebuilding the
@@ -46,8 +46,9 @@
 # the return void: no source says the pointer also comes back in DX:AX).
 # --keep-shared-base-names (gdt-spec; MEASUREMENT ONLY) disables that one skip.
 # --fidb: exactly the combined file and the slug's family file (by basename), both directly
-# in dist/r7 (this round's) or both directly in dist/r6 (round 3's, read only); their sha256
-# is recorded. --out under dist/ must be under dist/r7: dist/r6, dist/r5 and the top level
+# in dist/r8 (the current generation's) or both directly in dist/r7 or dist/r6 (earlier
+# rounds', read only); their sha256 is recorded. --out under dist/ must be under dist/r8:
+# dist/r7, dist/r6, dist/r5 and the top level
 # are never written. Last line:
 #   GDTSPEC <slug>: functions=<n> structures=<m> skipped unvalidated=<a> unreviewed=<b> not_pascal=<c> no_distance=<d> return_not_expressible=<e> storage_not_expressible=<f> base_name_not_unique=<g>
 #
@@ -105,8 +106,9 @@
 # exactly once, an unknown-ok on a placed row or a confirm on an unknown row); 2 usage; 3 --out holds a reviewed row and
 # --review was not given (a reviewed table is only ever rewritten from its review file).
 # gdt-spec: 0 written; 1 an input error (bad table/structs/validation file, a wrong or
-# FidDb pairing not both in dist/r6 or both in dist/r7, a stale or unknown validation row,
-# offsets not increasing in C order, --out in dist/ outside dist/r7); 2 usage; 3 --out exists.
+# FidDb pairing not both in one of dist/r6, dist/r7, dist/r8, a stale or unknown validation
+# row, offsets not increasing in C order, --out in dist/ outside dist/r8); 2 usage; 3 --out
+# exists.
 # sidecar: as gdt-spec (no C-order check; instead stack offsets out of Pascal order or a
 # register location the type does not fill are input errors, exit 1).
 import argparse
@@ -120,24 +122,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from tpfidb import protos  # noqa: E402
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
-# The current round's release directory: the only place in dist/ an output may go.
-WRITE_DIR = DIST / "r7"
-# Where a paired FidDb may sit: the current round's directory, or round 3's (read only,
-# so its sidecars can still be regenerated against its own FidDbs). Never the top-level
-# dist/*.fidb or dist/r5/: those are the user's files.
-PAIRING_DIRS = (DIST / "r6", WRITE_DIR)
+# The current generation's release directory (file-routines work: r8): the only place in
+# dist/ an output may go.
+WRITE_DIR = DIST / "r8"
+# Where a paired FidDb may sit: the current generation's directory, or an earlier round's
+# (r6, r7: read only, so their sidecars can still be regenerated against their own
+# FidDbs). Never the top-level dist/*.fidb or dist/r5/: those are the user's files.
+PAIRING_DIRS = (DIST / "r6", DIST / "r7", WRITE_DIR)
 
 
 def _pairing_dir(fidbs: list[str]) -> Path:
     """The one directory of PAIRING_DIRS holding every --fidb (resolved); a pair split
-    between r6 and r7, or anywhere else, raises ValueError. Judged on paths only, before
+    between two of them, or anywhere else, raises ValueError. Judged on paths only, before
     protos.fidb_pairs reads either file."""
     where = {Path(f).resolve().parent for f in fidbs}
     allowed = {d.resolve(): d for d in PAIRING_DIRS}
     if len(where) == 1 and next(iter(where)) in allowed:
         return allowed[next(iter(where))]
-    raise ValueError(f"the paired FidDbs must both sit directly in dist/r6 or both in "
-                     f"dist/r7, given {sorted(str(w) for w in where)}")
+    raise ValueError(f"the paired FidDbs must all sit directly in one of dist/r6, dist/r7, "
+                     f"dist/r8, given {sorted(str(w) for w in where)}")
 
 
 def table(a) -> int:
@@ -261,12 +264,12 @@ def gdt_spec(a) -> int:
 
 
 def _out_ok(out: Path) -> int:
-    """0, or the exit code refusing --out: 1 under dist/ outside dist/r7, 3 existing."""
+    """0, or the exit code refusing --out: 1 under dist/ outside dist/r8, 3 existing."""
     o = out.resolve()
     if DIST.resolve() in o.parents and WRITE_DIR.resolve() not in o.parents:
-        # nothing in dist/ outside the current round's dist/r7 is ever written (dist/r6
+        # nothing in dist/ outside the current generation's dist/r8 is ever written (dist/r6
         # included: it is read for its FidDbs only)
-        print(f"tpprotos: {out}: under dist/ but outside dist/r7", file=sys.stderr)
+        print(f"tpprotos: {out}: under dist/ but outside dist/r8", file=sys.stderr)
         return 1
     if out.exists():
         print(f"tpprotos: {out} already exists; refusing to overwrite", file=sys.stderr)

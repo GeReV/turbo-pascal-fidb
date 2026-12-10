@@ -141,11 +141,13 @@ class AlignRow:
     quarantine: str = ""
     containing: str = ""
     extra: int = 0        # unmatched code before the last matched source instruction
+    into: str = ""        # an inserted module's row: the module of the block it sits in
 
 
 def read_align(path, modules: dict[int, str], unit_len: int,
                containing: dict[tuple[int, int], str] | None = None) -> list[AlignRow]:
-    """A tpalign CSV (Crt or System) as AlignRows. `modules`: System block -> module;
+    """A tpalign CSV (Crt or System) as AlignRows. `modules`: System block -> module, unless
+    the row has its own `module` column (an inserted module's CSV, rtlalign.insert_csv);
     `containing`: (block, offset) -> `<k> <name|unnamed>` for System rows."""
     out = []
     with open(path, newline="") as f:
@@ -153,7 +155,11 @@ def read_align(path, modules: dict[int, str], unit_len: int,
             unit = d["unit"]
             block = int(d["block"]) if d["block"] else None
             off = int(d["offset"], 16) if d["offset"] else None
-            if unit == "System":
+            into = ""
+            if unit == "System" and d.get("module"):
+                module = d["module"]      # a module inserted in another's block (tpalign)
+                into = modules.get(block, "?")
+            elif unit == "System":
                 if block not in modules:
                     raise ValueError(f"{path}: {d['label']}: block {block} has no module")
                 module = modules[block]
@@ -168,7 +174,7 @@ def read_align(path, modules: dict[int, str], unit_len: int,
                                 int(d["line"]), off, d["full_link"], d["status"],
                                 int(d["equal"]), int(d["total"]), d["prev_anchor"],
                                 d["next_anchor"], d["call_target"], d["evidence"],
-                                d.get("quarantine", ""), cont))
+                                d.get("quarantine", ""), cont, into=into))
     return out
 
 
@@ -208,7 +214,10 @@ def evidence(p: AlignRow, other: list[tuple[str, str]] = ()) -> str:
              f"{p.equal}/{p.total} source instructions matched from the label to the next label",
              f"anchors {p.prev_anchor or 'span start'} .. {p.next_anchor or 'span end'}"]
     if p.unit == "System":
-        parts.append(f"block {p.block} = {p.module}")
+        if p.into:
+            parts.append(f"block {p.block} = {p.into}, {p.module} inserted (align-inserts)")
+        else:
+            parts.append(f"block {p.block} = {p.module}")
         if p.kind == "internal" and p.containing:
             parts.append(f"containing entry {p.containing}")
     if p.call_target:

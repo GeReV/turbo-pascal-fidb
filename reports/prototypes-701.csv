@@ -7,7 +7,10 @@ Crt.BreakCheck,unknown,near,,,,,unknown: no prototype source (CRT.ASM:234),hand,
 Crt.ClrEol,pascal_far,far,,,,,CRT.INT:83,pas_interface,controller+review
 Crt.ClrScr,pascal_far,far,,,,,CRT.INT:82,pas_interface,controller+review
 Crt.CrtInit,register,near,AL:uint8:AL;AH:uint8:AH,,,,CRT.ASM:133,asm_comment,controller+review
+Crt.CrtOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:549-555;CRT.ASM:570-572,hand,controller+review
+Crt.CrtRead,pascal_far,far,FileP:ptr:stack+4,uint16:AX,,,CRT.ASM:578;CRT.ASM:649-653,asm_arg,controller+review
 Crt.CrtSetup,unknown,near,,,,,unknown: no prototype source (CRT.ASM:170),hand,controller+review
+Crt.CrtWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:655-660;CRT.ASM:674-675,hand,controller+review
 Crt.DelLine,pascal_far,far,,,,,CRT.INT:85,pas_interface,controller+review
 Crt.Delay,pascal_far,far,MS:uint16:stack+4,,,,CRT.INT:91,pas_interface,controller+review
 Crt.DelayLoop,unknown,near,,,,,unknown: no prototype source (CRT.ASM:453),hand,controller+review

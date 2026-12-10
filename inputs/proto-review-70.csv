@@ -7,7 +7,10 @@ Crt.BreakCheck,unknown-ok,
 Crt.ClrEol,confirm,
 Crt.ClrScr,confirm,
 Crt.CrtInit,confirm,
+Crt.CrtOpen,confirm,file-routines: new FID name (stored-offset seed or TFIO row); reviewed
+Crt.CrtRead,confirm,file-routines: new FID name (stored-offset seed); result uint16:AX by protos.ASM_RESULTS (CRT.ASM:649-653), after review; reviewed
 Crt.CrtSetup,unknown-ok,
+Crt.CrtWrite,confirm,file-routines: new FID name (stored-offset seed or TFIO row); reviewed
 Crt.DelLine,confirm,
 Crt.Delay,confirm,
 Crt.DelayLoop,unknown-ok,

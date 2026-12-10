@@ -739,3 +739,146 @@ def test_rtlsrc_name_at_another_address_is_error(tmp_path):
         f"Crt,0010,0000:0004,Foo,internal,CRT.ASM:5,e,{REV}"])
     assert r.returncode == 0, r.stderr   # another unit: fine
     assert [x.name for x in read_names(out)] == ["Foo", "Foo"]
+
+
+# --- stored-offset targets (file-routines work) ---------------------------------------------
+# Bytes hand-assembled for the tests: MOV r16,imm16 = B8+r iw; MOV r/m16,imm16 = C7 /0 iw;
+# MOV r/m16,r16 = 89 /r; MOV r/m16,CS = 8C /1; STOSW = AB; Jcc short = 7x cb.
+
+def _w(v):
+    return bytes([v & 0xFF, v >> 8])
+
+
+@needs_ndisasm
+def test_stored_far_targets_direct_register_and_stosw_forms():
+    from tpfidb.tpnames import stored_far_targets
+    code = (bytes([0xC7, 0x45, 0x10]) + _w(0x0040)      # 0000 mov word [di+10h],0040h
+            + bytes([0x8C, 0x4D, 0x12])                  # 0005 mov [di+12h],cs   -> 0040
+            + bytes([0xB8]) + _w(0x0041)                 # 0008 mov ax,0041h
+            + bytes([0x74, 0x03])                        # 000b jz 0010
+            + bytes([0xB8]) + _w(0x0042)                 # 000d mov ax,0042h
+            + bytes([0x89, 0x45, 0x14])                  # 0010 mov [di+14h],ax  (0041 or 0042)
+            + bytes([0x8C, 0x4D, 0x16])                  # 0013 mov [di+16h],cs
+            + bytes([0xB8]) + _w(0x0043)                 # 0016 mov ax,0043h
+            + bytes([0xAB, 0x8C, 0xC8, 0xAB])            # 0019 stosw / mov ax,cs / stosw -> 0043
+            + bytes([0xC3]) * 0x80)                      # 001d ret (the targets lie in the segment)
+    assert stored_far_targets(code, [], 0x100) == {0x40, 0x41, 0x42, 0x43}
+
+
+@needs_ndisasm
+def test_stored_far_targets_segment_half_must_be_this_segment():
+    """A relocated SEG immediate counts only when it is this segment's own paragraph; a data
+    offset paired with another segment (or none), a value passed in a register and a value a
+    CALL may have changed are not stored targets."""
+    from tpfidb.tpnames import stored_far_targets
+    code = (bytes([0xB8]) + _w(0x0040)                   # 0000 mov ax,0040h
+            + bytes([0xBA]) + _w(0x0123)                 # 0003 mov dx,SEG (reloc at 0004)
+            + bytes([0x89, 0x05, 0x89, 0x55, 0x02])      # 0006 mov [di],ax / mov [di+2],dx
+            + bytes([0xC3]) * 0x80)                      # 000b ret
+    assert stored_far_targets(code, [], 0x123, {0x0004}) == {0x40}
+    assert stored_far_targets(code, [], 0x200, {0x0004}) == set()    # SEG of another segment
+    assert stored_far_targets(code, [], 0x123, set()) == set()       # a plain number, not SEG
+    other = (bytes([0xBA]) + _w(0x0050) + bytes([0xB4, 0x25, 0xCD, 0x21])  # mov dx / mov ah / int 21h
+             + bytes([0xB8]) + _w(0x0060) + bytes([0xE8, 0x00, 0x00])     # mov ax / call next
+             + bytes([0x89, 0x05, 0x8C, 0x4D, 0x02])                      # mov [di],ax / [di+2],cs
+             + bytes([0xC7, 0x45, 0x04]) + _w(0x0070)                     # mov word [di+4],0070h
+             + bytes([0x8C, 0x5D, 0x06])                                  # mov [di+6],ds
+             + bytes([0xC3]) * 0x80)
+    assert stored_far_targets(other, [], 0x100) == set()
+    # a target outside the segment is never returned
+    assert stored_far_targets(code[:12], [], 0x123, {0x0004}) == set()
+
+
+def test_offset_operands_reads_the_source(tmp_path):
+    from tpfidb.rtlsrc import offset_operands
+    (tmp_path / "M.ASM").write_text(
+        "CODE\tSEGMENT\tBYTE PUBLIC\nFoo:\n\tMOV\tAX,OFFSET Bar\n"
+        "\tMOV\tWORD PTR [DI],OFFSET CS:Baz\n@@1:\tMOV\tBX,OFFSET @@1\nBar:\n\tRET\n"
+        "Baz:\n\tRET\nCODE\tENDS\n\tEND\n")
+    (tmp_path / "SE.ASM").write_text("\tMOV\tAX,OFFSET Ignored\n")
+    assert offset_operands(tmp_path) == {"BAR": ["M.ASM:3"], "BAZ": ["M.ASM:4"]}
+
+
+# System block A (7 bytes): mov ax,0008h / stosw / mov ax,cs / stosw: a far pointer to C's
+# second instruction (EXE 1001:0008, full-link 0000:000c), stored to memory with CS
+A_STORE = bytes([0xB8, 0x08, 0x00, 0xAB, 0x8C, 0xC8, 0xAB])
+# the same constant loaded but never stored as a far pointer: mov ax,0008h / push ax / nops
+A_CONST = bytes([0xB8, 0x08, 0x00, 0x50, 0x90, 0x90, 0x90])
+
+
+def _offset_src(tmp_path, name):
+    d = tmp_path / "rtl"
+    d.mkdir(exist_ok=True)
+    (d / "T.ASM").write_text(f"CODE\tSEGMENT\tBYTE PUBLIC\n\tMOV\tAX,OFFSET {name}\n"
+                             "CODE\tENDS\n\tEND\n")
+    return d
+
+
+@needs_ndisasm
+def test_rtlsrc_stored_offset_row_is_seeded(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path, a=A_STORE)
+    row = [f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"]
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row, "--offset-src", _offset_src(tmp_path, "InC"))
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.source) for x in read_names(out)] == [
+        ("1001:0008", "InC", "rtlsrc")]
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:0007,0", "1001:0008,0"]
+    assert "rtlsrc seeds 1; InC in entry 2 [stored offset]" in r.stdout.splitlines()
+    # without --offset-src the rule is off: the round-3 output
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row)
+    assert read_names(out) == []
+    assert "rtlsrc skipped 1; System.InC (no function start (no call target))" in r.stdout.splitlines()
+    # the source never takes the OFFSET of this label: skipped, with its own reason
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row, "--offset-src", _offset_src(tmp_path, "Other"))
+    assert read_names(out) == []
+    assert ("rtlsrc skipped 1; System.InC (stored offset, but the RTL source takes no OFFSET "
+            "of it)") in r.stdout.splitlines()
+
+
+@needs_ndisasm
+def test_rtlsrc_coincidental_constant_is_not_a_stored_offset(tmp_path):
+    """A reviewed mid-routine row whose address equals an immediate that is not stored as a
+    far pointer stays unseeded, even though the source takes the label's OFFSET."""
+    exe, mp, tpl, _ = _crt_inputs(tmp_path, a=A_CONST)
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl,
+                         [f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"],
+                         "--offset-src", _offset_src(tmp_path, "InC"))
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:0007,0"]
+
+
+def test_offset_src_needs_rtlsrc(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--offset-src",
+             tmp_path, "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 2 and "--offset-src needs --rtlsrc" in r.stderr
+
+
+@needs_ndisasm
+@pytest.mark.parametrize("between", [
+    bytes([0xE8, 0x00, 0x00]),          # call (next): may change any register
+    bytes([0xCD, 0x21]),                # int 21h: may change any register
+    bytes([0x2E, 0xFF, 0x1E, 0x00, 0x00])])  # call far [cs:0000]
+def test_stored_far_targets_register_clobbered_between_load_and_store(between):
+    from tpfidb.tpnames import stored_far_targets
+    store = bytes([0x89, 0x45, 0x10, 0x8C, 0x4D, 0x12])   # mov [di+10h],ax / mov [di+12h],cs
+    load = bytes([0xB8]) + _w(0x0040)                      # mov ax,0040h
+    pad = bytes([0xC3]) * 0x80
+    assert stored_far_targets(load + store + pad, [], 0x100) == {0x40}
+    assert stored_far_targets(load + between + store + pad, [], 0x100) == set()
+
+
+@needs_ndisasm
+def test_stored_far_targets_stosw_pair_gap():
+    """Two STOSWs pair only when the one instruction between them leaves this segment in AX;
+    an unrelated instruction there (AX still the offset), or two instructions, is no pair."""
+    from tpfidb.tpnames import stored_far_targets
+    load, stos, pad = bytes([0xB8]) + _w(0x0040), bytes([0xAB]), bytes([0xC3]) * 0x80
+    mov_ax_cs, inc_bx, nop = bytes([0x8C, 0xC8]), bytes([0x43]), bytes([0x90])
+    assert stored_far_targets(load + stos + mov_ax_cs + stos + pad, [], 0x100) == {0x40}
+    assert stored_far_targets(load + stos + nop + stos + pad, [], 0x100) == set()
+    assert stored_far_targets(load + stos + inc_bx + stos + pad, [], 0x100) == set()
+    assert stored_far_targets(load + stos + inc_bx + mov_ax_cs + stos + pad, [], 0x100) == set()

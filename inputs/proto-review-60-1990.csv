@@ -6,7 +6,10 @@ Crt.AssignCrt,confirm,
 Crt.BreakCheck,unknown-ok,
 Crt.ClrEol,confirm,
 Crt.ClrScr,confirm,
+Crt.CrtOpen,confirm,file-routines: new FID name (stored-offset seed or TFIO row); reviewed
+Crt.CrtRead,confirm,file-routines: new FID name (stored-offset seed); result uint16:AX by protos.ASM_RESULTS (CRT.ASM:649-653), after review; reviewed
 Crt.CrtSetup,unknown-ok,
+Crt.CrtWrite,confirm,file-routines: new FID name (stored-offset seed or TFIO row); reviewed
 Crt.DelLine,confirm,
 Crt.Delay,confirm,
 Crt.DirectWrite,reject,rejected: two params share one register
@@ -250,7 +253,13 @@ System.FInt,unknown-ok,
 System.FRealExt,unknown-ok,
 System.FRound,unknown-ok,
 System.FTrunc,unknown-ok,
+System.FileAppend,unknown-ok,file-routines: new FID name (stored-offset seed or TFIO row); reviewed: near helper, DS:DI input, no result
+System.FileClose,confirm,file-routines: new FID name (stored-offset seed or TFIO row); in 5.5 and 6.0 this code is linked inside the TCTL block (inputs/align-inserts.csv), only the citations name TFIO; reviewed
 System.FileData,unknown-ok,
+System.FileOpen,confirm,file-routines: new FID name (stored-offset seed or TFIO row); in 5.5 and 6.0 this code is linked inside the TCTL block (inputs/align-inserts.csv), only the citations name TFIO; reviewed
+System.FileRead,confirm,file-routines: new FID name (stored-offset seed or TFIO row); in 5.5 and 6.0 this code is linked inside the TCTL block (inputs/align-inserts.csv), only the citations name TFIO; reviewed
+System.FileWrDev,confirm,file-routines: new FID name (stored-offset seed or TFIO row); in 5.5 and 6.0 this code is linked inside the TCTL block (inputs/align-inserts.csv), only the citations name TFIO; reviewed
+System.FileWrite,confirm,file-routines: new FID name (stored-offset seed or TFIO row); in 5.5 and 6.0 this code is linked inside the TCTL block (inputs/align-inserts.csv), only the citations name TFIO; reviewed
 System.FillMem,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Float2Str,unknown-ok,
 System.GetFEof,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)

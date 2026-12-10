@@ -605,3 +605,23 @@ def label_index(rtl: Path) -> list[Label]:
         out += m.labels
     out.sort(key=lambda lab: (lab.module, lab.order))
     return out
+
+
+_OFFSET_OF = re.compile(r"\bOFFSET\s+(?:CS:)?([A-Z_?$][\w?$]*)", re.I)
+
+
+def offset_operands(rtl: Path) -> dict[str, list[str]]:
+    """{UPPER label: ["FILE.ASM:line", ...]} for every `OFFSET <label>` (or `OFFSET CS:<label>`)
+    operand of an assembled instruction (real-mode conditionals) in the *.ASM of the RTL tree
+    but SE.ASM. `@@` locals are left out (they never name a routine). The stored-offset seed rule
+    (tpnames.rtlsrc_rows) asks this for the source's word that a label's offset is taken."""
+    out: dict[str, list[str]] = {}
+    for p in sorted(rtl.iterdir()):
+        if p.suffix.upper() != ".ASM" or p.name.upper() == "SE.ASM":
+            continue
+        m = parse_asm(p.read_bytes().decode("latin-1"), p.stem.upper())
+        for ins in m.instrs:
+            for name in _OFFSET_OF.findall(ins.operands):
+                if not name.startswith("@@"):
+                    out.setdefault(name.upper(), []).append(f"{p.name.upper()}:{ins.line}")
+    return out

@@ -317,11 +317,12 @@ def test_fingerprint_covers_rtl_names(tmp_path):
 
 def test_driver_passes_rtlsrc_for_every_slug(tmp_path):
     """Synthetic: system_args gives every slug --rtlsrc inputs/rtl-names-<slug>.csv (after its
-    --tiers or --syspas/--rtl-names flags), so steps 1 and 3 name with the reviewed rows; the
+    --tiers or --syspas/--rtl-names flags) and --offset-src with its RTL source (file-routines
+    work: the stored-offset seed rule), so steps 1 and 3 name with the reviewed rows; the
     lib step reruns tpnames for every slug (an RTLSRC entry alone triggers it); a missing
     rtl-names file is a usage error before any work."""
     import os
-    defs = ('source <(sed -n "/^SLUGS=/,/RTLSRC\\[\\$s\\]=/p;/^system_args()/,/^}/p" '
+    defs = ('source <(sed -n "/^SLUGS=/,/^OFFSETSRC\\[701\\]=/p;/^system_args()/,/^}/p" '
             '"$SCRIPT"); ')
     for s in ALL_SLUGS:
         r = subprocess.run(["bash", "-c", defs + f"system_args {s}"], capture_output=True,
@@ -329,7 +330,9 @@ def test_driver_passes_rtlsrc_for_every_slug(tmp_path):
                            env=dict(os.environ, SCRIPT=str(SCRIPT), root="/R"))
         assert r.returncode == 0, r.stderr
         got = r.stdout.split("\n")[:-1]
-        assert got[-2:] == ["--rtlsrc", f"/R/inputs/rtl-names-{s}.csv"], (s, got)
+        rtl = "rtl01" if s == "701" else "rtl00"
+        assert got[-4:] == ["--rtlsrc", f"/R/inputs/rtl-names-{s}.csv",
+                            "--offset-src", f"/R/local/round1/{rtl}"], (s, got)
         first = "--tiers" if s in ("55", "60-1990", "60-1991") else "--syspas"
         assert got[0] == first, (s, got)
     text = SCRIPT.read_text()
