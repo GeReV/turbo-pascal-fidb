@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RTL00 = ROOT / "local/round1/rtl00"
 RTL01 = ROOT / "local/round1/rtl01"
 TP = ROOT / "local/tp"
-LISTFID = ROOT / "local/r8/listfid.tsv"
+LISTFID = ROOT / "local/r9/listfid.tsv"
 SLUGS = ("55", "60-1990", "60-1991", "70", "701")
 
 
@@ -1260,6 +1260,7 @@ R7_FIDBS = [R7 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
 
 R8 = ROOT / "dist" / "r8"
 R8_FIDBS = [R8 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
+R9 = ROOT / "dist" / "r9"
 
 
 def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
@@ -1271,7 +1272,7 @@ def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
                  ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path),
                 mixed, mixed78):
         r = _gdt_cli(tmp_path, tmp_path / "spec.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9" in r.stderr, r.stderr
         assert not (tmp_path / "spec.json").exists()
 
 
@@ -1294,30 +1295,31 @@ def test_gdt_spec_cli_pairs_with_dist_r8(tmp_path):
     assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R8_FIDBS]
 
 
-def test_gdt_spec_cli_refuses_out_in_dist_outside_r8(tmp_path):
-    # dist/r6 and dist/r7 are read (their FidDbs pair) but never written, like dist/ and r5
+def test_gdt_spec_cli_refuses_out_in_dist_outside_r9(tmp_path):
+    # dist/r6..r8 are read (their FidDbs pair) but never written, like dist/ and r5
     for cli in (_gdt_cli, _sidecar_cli):
         for out in (ROOT / "dist" / "gdt-spec-test.json",
                     ROOT / "dist" / "r5" / "gdt-spec-test.json",
                     ROOT / "dist" / "r6" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r7" / "gdt-spec-test.json"):
+                    ROOT / "dist" / "r7" / "gdt-spec-test.json",
+                    ROOT / "dist" / "r8" / "gdt-spec-test.json"):
             assert not out.exists()
             r = cli(tmp_path, out, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
+            assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
             assert not out.exists()
 
 
-@pytest.mark.skipif(not (R8 / protos.COMBINED_FIDB).exists(), reason="dist/r8 FidDbs absent")
-def test_cli_out_in_dist_r8_passes_the_dist_rule(tmp_path):
-    # an existing dist/r8 file is refused as existing (3), not as outside dist/r8 (1): the
-    # directory rule lets dist/r8 through without the test writing there; an existing
-    # dist/r7 or dist/r6 file is refused by the directory rule first
+@pytest.mark.skipif(not (R9 / protos.COMBINED_FIDB).exists(), reason="dist/r9 FidDbs absent")
+def test_cli_out_in_dist_r9_passes_the_dist_rule(tmp_path):
+    # an existing dist/r9 file is refused as existing (3), not as outside dist/r9 (1): the
+    # directory rule lets dist/r9 through without the test writing there; an existing
+    # dist/r8, r7 or r6 file is refused by the directory rule first
     for cli in (_gdt_cli, _sidecar_cli):
-        r = cli(tmp_path, R8 / protos.COMBINED_FIDB, _fidbs(tmp_path))
+        r = cli(tmp_path, R9 / protos.COMBINED_FIDB, _fidbs(tmp_path))
         assert r.returncode == 3 and "already exists" in r.stderr, r.stderr
-        for old in (R7, R6):
+        for old in (R8, R7, R6):
             r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
+            assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
 
 
 # --- the prototype sidecar (Task 11) -----------------------------------------------------
@@ -1353,11 +1355,12 @@ SC_PASS = [("70", r[0], "pass") for r in SC_ROWS
     ("70", "U.Failed", "fail"), ("701", "U.NotValidated", "pass")]
 
 
-def _sidecar(tmp_path: Path, rows=SC_ROWS, passed=SC_PASS) -> dict:
+def _sidecar(tmp_path: Path, rows=SC_ROWS, passed=SC_PASS, relations=None) -> dict:
     t = protos.read_table(_table(tmp_path / "p.csv", rows))
     s = protos.read_structs(_structs_csv(tmp_path / "s.csv"))
     v = protos.read_validation(_validation(tmp_path / "v.csv", passed, rows), "70")
-    return protos.sidecar("70", t, s, v, _fidbs(tmp_path), tmp_path / "r6", "ab" * 32)
+    return protos.sidecar("70", t, s, v, _fidbs(tmp_path), tmp_path / "r6", "ab" * 32,
+                          relations)
 
 
 def test_sidecar_storage_pascal_order(tmp_path):
@@ -1520,7 +1523,7 @@ def test_sidecar_drops_unvalidated(tmp_path):
                        tmp_path / "r6", "ab" * 32)
 
 
-def _sidecar_cli(tmp_path: Path, out: Path, fidbs: list[Path]):
+def _sidecar_cli(tmp_path: Path, out: Path, fidbs: list[Path], *extra):
     _table(tmp_path / "p.csv", SC_ROWS)
     _structs_csv(tmp_path / "s.csv")
     _validation(tmp_path / "v.csv", SC_PASS, SC_ROWS)
@@ -1529,7 +1532,7 @@ def _sidecar_cli(tmp_path: Path, out: Path, fidbs: list[Path]):
            "--validation", str(tmp_path / "v.csv"), "--out", str(out)]
     for f in fidbs:
         cmd += ["--fidb", str(f)]
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(cmd + [str(x) for x in extra], capture_output=True, text=True)
 
 
 @pytest.mark.skipif(not all(f.exists() for f in R6_FIDBS), reason="dist/r6 FidDbs absent")
@@ -1548,19 +1551,82 @@ def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_sidecar_cli_refuses_out_in_dist_outside_r8_and_fidb_outside_r6_r7_r8(tmp_path):
+def test_sidecar_cli_refuses_out_in_dist_outside_r9_and_fidb_outside_r6_to_r9(tmp_path):
     for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json",
-                ROOT / "dist" / "r6" / "sidecar-test.json", ROOT / "dist" / "r7" / "sidecar-test.json"):
+                ROOT / "dist" / "r6" / "sidecar-test.json", ROOT / "dist" / "r7" / "sidecar-test.json",
+                ROOT / "dist" / "r8" / "sidecar-test.json"):
         assert not out.exists()
         r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r8" in r.stderr, r.stderr
+        assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
         assert not out.exists()
     mixed = [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]
     mixed78 = [R8 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
     for bad in (_fidbs(tmp_path), mixed, mixed78):
         r = _sidecar_cli(tmp_path, tmp_path / "sc.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9" in r.stderr, r.stderr
         assert not (tmp_path / "sc.json").exists()
+
+
+REL_HDR = ("installer,kind,vector,ordinal,count,target,where,mechanism,probes_ok,probes_fail,"
+           "probes_absent,probes_untruthed,ships\n")
+REL_ROWS = ("U.Inst,setvec,0x24,,,U.Hand,A.ASM:9,an interrupt 24h handler,3,0,1,0,yes\n"
+            "U.Inst,store,,1,2,U.Dflt,A.ASM:7,a default,2,1,0,0,no\n"
+            "U.Open,store,,2,2,U.Close,B.ASM:4,a close procedure,1,0,0,2,yes\n")
+
+
+def _relations_csv(tmp_path: Path, slug="70") -> Path:
+    p = tmp_path / f"relations-{slug}.csv"
+    p.write_text(REL_HDR + REL_ROWS)
+    return p
+
+
+SHIPPING = [{"installer": "U.Inst", "kind": "setvec", "vector": 0x24, "ordinal": None,
+             "count": None, "target": "U.Hand", "where": "A.ASM:9",
+             "mechanism": "an interrupt 24h handler"},
+            {"installer": "U.Open", "kind": "store", "vector": None, "ordinal": 2, "count": 2,
+             "target": "U.Close", "where": "B.ASM:4", "mechanism": "a close procedure"}]
+
+
+def test_sidecar_includes_only_shipping_relations(tmp_path):
+    from tpfidb import relations
+    rels = relations.sidecar_relations(_relations_csv(tmp_path), "70")
+    want = SHIPPING
+    assert rels == want
+    assert _sidecar(tmp_path, relations=rels)["relations"] == want
+    # another slug's file, or an incomplete row, is refused
+    with pytest.raises(ValueError):
+        relations.sidecar_relations(_relations_csv(tmp_path, "701"), "70")
+    bad = tmp_path / "relations-70.csv"
+    bad.write_text(REL_HDR + "U.Inst,setvec,,,,U.Hand,A.ASM:9,m,1,0,0,0,yes\n")
+    with pytest.raises(ValueError):
+        relations.sidecar_relations(bad, "70")
+
+
+@pytest.mark.skipif(not all(f.exists() for f in R6_FIDBS), reason="dist/r6 FidDbs absent")
+def test_sidecar_cli_relations_adds_the_shipping_rows(tmp_path):
+    """The CLI: --relations adds the key, and its count to the last line."""
+    out = tmp_path / "sc.json"
+    r = _sidecar_cli(tmp_path, out, R6_FIDBS, "--relations", _relations_csv(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1].endswith(" relations=2")
+    assert json.loads(out.read_text())["relations"] == SHIPPING
+
+
+def test_sidecar_relations_key_is_optional_for_old_reader(tmp_path):
+    """Without --relations the sidecar is as before (no key); with it, only `relations` is
+    added: the format string and every key ApplyTpPrototypes.java requires are unchanged."""
+    from tpfidb import relations
+    old = _sidecar(tmp_path)
+    new = _sidecar(tmp_path, relations=relations.sidecar_relations(_relations_csv(tmp_path),
+                                                                   "70"))
+    assert "relations" not in old
+    assert set(new) - set(old) == {"relations"}
+    assert {k: new[k] for k in old} == old
+    assert new["format"] == protos.SIDECAR_FORMAT == "tp-fidb prototypes sidecar 1"
+    java = (ROOT / "ghidra_scripts" / "ApplyTpPrototypes.java").read_text()
+    for k in ("format", "slug", "library", "category", "table_sha256", "pstrings",
+              "structures", "conventions", "functions", "fidbs"):
+        assert f'"{k}"' in java and k in new
 
 
 @pytest.mark.skipif(not all(f.exists() for f in R7_FIDBS), reason="dist/r7 FidDbs absent")
@@ -1687,6 +1753,7 @@ def test_build_tp_gdt_roundtrip(tmp_path):
 # --- ApplyTpPrototypes.java (Ghidra) ------------------------------------------------------
 
 APPLY_JAVA = ROOT / "ghidra_scripts" / "ApplyTpPrototypes.java"
+NO_REL = " relations=0 derived=0 derived_skipped=0"   # a sidecar with no relations
 
 
 def test_apply_script_slug_tables_match_protos():
@@ -1865,8 +1932,8 @@ def test_apply_on_probe_copy(tmp_path):
 
     # 1. apply (default source type AI), saved
     text = _apply_headless(proj, [good, tmp_path / "l1.csv"])
-    assert _sentinels(text) == ["APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=3/3"], \
-        text[-4000:]
+    assert _sentinels(text) == [
+        "APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=3/3" + NO_REL], text[-4000:]
     led = {x["name"]: x for x in ledger("l1.csv") if x["action"] != "type"}
     assert [(x["action"], n) for n, x in led.items()] == [
         ("convention", "tp_real48"), ("convention", "tp_reg_far"), ("convention", "tp_reg_near"),
@@ -1961,9 +2028,9 @@ def test_apply_on_probe_copy(tmp_path):
                            [one_path, tmp_path / "l6.csv"],
                            ["--list", good])
     s = _sentinels(text)
-    assert s == ["APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=1/3",
+    assert s == ["APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=1/3" + NO_REL,
                  "APPLYTPPROTOTYPES LIST OK functions=3",
-                 "APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=2/3",
+                 "APPLYTPPROTOTYPES OK applied=3 skipped=0 conventions=2/3" + NO_REL,
                  "APPLYTPPROTOTYPES LIST OK functions=3"], text[-4000:]
     led = ledger("l5.csv")
     conv = [x["detail"] for x in led if x["action"] == "convention"]

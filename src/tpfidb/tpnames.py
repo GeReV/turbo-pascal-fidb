@@ -333,6 +333,7 @@ RTLSRC = "rtlsrc"
 
 NO_START = "no function start (no call target)"
 STORED_NO_OFFSET = "stored offset, but the RTL source takes no OFFSET of it"
+SETVEC_NO_SOURCE = "set-vector target, but the RTL source hands it to DOS for no such vector"
 _NEAR_DIRECT = re.compile(r"^0X([0-9A-F]+)$")
 
 
@@ -375,6 +376,8 @@ def near_call_targets(code: bytes, starts) -> set[int]:
 _REG16 = ("AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI")
 _REG_OF = {r: r for r in _REG16} | {"AL": "AX", "AH": "AX", "CL": "CX", "CH": "CX",
                                     "DL": "DX", "DH": "DX", "BL": "BX", "BH": "BX"}
+# a 32-bit register (66h prefix): a write forgets its 16-bit register, a read carries nothing
+_REG32 = {"E" + r: r for r in _REG16}
 # mnemonics whose only register write is their first operand (none for CMP/TEST/PUSH/jumps)
 _KNOWN_WRITES = {"MOV", "ADD", "SUB", "ADC", "SBB", "AND", "OR", "XOR", "INC", "DEC", "NEG",
                  "NOT", "SHL", "SHR", "SAL", "SAR", "ROL", "ROR", "RCL", "RCR", "LEA"}
@@ -408,12 +411,88 @@ def stored_far_targets(code: bytes, starts, own_para: int, relocs=frozenset()) -
     the decode spans as in `near_call_targets`; `own_para` is the segment's paragraph in the
     load image (its unrelocated `SEG` immediate) and `relocs` the offsets in `code` where an
     MZ relocation item points."""
+    out: set[int] = set()
+    for dis in _spans(code, starts):
+        out |= _span_stores(dis, code, own_para, relocs)
+    return {t for t in out if 0 <= t < len(code)}
+
+
+def ordered_stored_targets(code: bytes, starts, own_para: int, relocs,
+                           span: tuple[int, int]) -> list[int]:
+    """The distinct `stored_far_targets` whose store instruction lies in `span` (start
+    inclusive, end exclusive), ordered by the address of their first store there; targets
+    first stored by the same instruction (a register carrying several values) are ordered by
+    offset. A target stored again later counts once. The store ordinal of a relation
+    (relations.Relation) counts in this list."""
+    first: dict[int, int] = {}
+    for dis in _spans(code, starts):
+        flow = _span_flow(dis, code, own_para, relocs)
+        for at, targets in _store_sites(dis, flow.stores):
+            if span[0] <= at < span[1]:
+                for t in targets:
+                    if 0 <= t < len(code) and (t not in first or at < first[t]):
+                        first[t] = at
+    return sorted(first, key=lambda t: (first[t], t))
+
+
+# --- set-vector targets (derived-names work) --------------------------------------------------
+#
+# The runtime installs its interrupt handlers through DOS: DX = the handler's offset, AH = 25h
+# (set interrupt vector), AL = the vector, DS = the handler's segment, then INT 21h. A handler
+# installed so is never CALLed. `setvec_targets` finds them with the same data-flow pass as the
+# stored-offset rule, run with segment tracking: PUSH/POP through a small value stack, DS from
+# `POP DS` or `MOV DS,reg`, AL/AH halves of AX, and an INT 21h of function 25h, which changes no
+# register, does not forget them. A target counts only where DS is known to be this segment.
+
+_DOS_SETVEC = 0x25
+_HALVES = {"AX": ("AL", "AH"), "BX": ("BL", "BH"), "CX": ("CL", "CH"), "DX": ("DL", "DH")}
+_STK = "_STK"   # state key: tuple of pushed values (frozenset | None), top last
+
+
+def setvec_targets(code: bytes, starts, own_para: int, relocs=frozenset()) -> dict[int, set[int]]:
+    """{interrupt vector: offsets in `code`} for every INT 21h in `code` (decode spans as in
+    `stored_far_targets`) where AX holds one known value with AH = 25h (DOS set vector, AL =
+    the vector), DX holds exactly one unrelocated immediate (the handler offset) and DS is known to be
+    this segment (`PUSH CS; POP DS`, or `MOV DS,reg` with reg = CS). A value loaded from a
+    register the pass does not know, a relocated DX, or DS not shown equal to CS gives
+    nothing."""
+    out: dict[int, set[int]] = {}
+    for _, vec, targets in setvec_sites(code, starts, own_para, relocs):
+        out.setdefault(vec, set()).update(targets)
+    return out
+
+
+def setvec_sites(code: bytes, starts, own_para: int, relocs=frozenset()) \
+        -> list[tuple[int, int, set[int]]]:
+    """(INT 21h offset, vector, handler offsets) for every set-vector site of the
+    `setvec_targets` rule, in address order. A consumer that needs one installer's sites
+    filters on the INT's offset."""
+    out: list[tuple[int, int, set[int]]] = []
+    for dis in _spans(code, starts):
+        flow = _span_flow(dis, code, own_para, relocs, segs=True)
+        for i, st in flow.ints:
+            ax, dx = st.get("AX"), st.get("DX")
+            if st.get("DS") != frozenset({_SEGVAL}) or not ax or len(ax) != 1 or not dx \
+                    or len(dx) != 1:
+                continue
+            (v,) = ax
+            if not isinstance(v, int) or v >> 8 != _DOS_SETVEC:
+                continue
+            if not all(isinstance(t, int) for t in dx):
+                continue
+            hit = {t for t in dx if 0 <= t < len(code)}
+            if hit:
+                out.append((dis[i].offset, v & 0xFF, hit))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _spans(code: bytes, starts):
+    """The decode spans of `code`: one disassembly from offset 0 and from each start in
+    `starts` to the next."""
     from .rtlalign import disasm
     cuts = sorted({0, *(s for s in starts if 0 <= s < len(code))})
-    out: set[int] = set()
     for a, b in zip(cuts, cuts[1:] + [len(code)]):
-        out |= _span_stores(disasm(code[a:b], a), code, own_para, relocs)
-    return {t for t in out if 0 <= t < len(code)}
+        yield disasm(code[a:b], a)
 
 
 def _imm_value(d, code: bytes, own_para: int, relocs):
@@ -426,11 +505,63 @@ def _imm_value(d, code: bytes, own_para: int, relocs):
     return v
 
 
+def _kill(st: dict, reg: str) -> None:
+    """Forget a 16-bit register and its byte halves; a write to SP also forgets the tracked
+    stack (segment tracking), since the pushed values no longer line up with POPs."""
+    st.pop(reg, None)
+    if reg == "SP":
+        st.pop(_STK, None)
+    for h in _HALVES.get(reg, ()):
+        st.pop(h, None)
+
+
+def _set_half(st: dict, half: str, val: int) -> None:
+    """Byte register `half` := the constant `val` (segment tracking only). A register is held
+    either whole (key AX) or as known halves (keys AL/AH), never both, so a join can never pair
+    a half from one write with a whole from another: a known whole is updated in place; else
+    the half is kept alone until the other half is known too, when both fold into the whole."""
+    reg = _REG_OF[half]
+    lo, hi = _HALVES[reg]
+    whole = st.get(reg)
+    if whole and all(isinstance(v, int) for v in whole):
+        st[reg] = frozenset((v & 0xFF00) | val if half == lo else (v & 0xFF) | val << 8
+                            for v in whole)
+        st.pop(lo, None)
+        st.pop(hi, None)
+        return
+    other = st.get(hi if half == lo else lo)
+    _kill(st, reg)
+    if other is None:
+        st[half] = frozenset({val})
+        return
+    los, his = (frozenset({val}), other) if half == lo else (other, frozenset({val}))
+    st[reg] = frozenset(h << 8 | lo_v for h in his for lo_v in los)
+
+
+class _Flow:
+    __slots__ = ("stores", "ints")
+
+    def __init__(self, stores, ints):
+        self.stores = stores   # instruction index -> (mem key | "STOS", values)
+        self.ints = ints       # [(instruction index, state before)] at INT 21h (segs only)
+
+
 def _span_stores(dis, code: bytes, own_para: int, relocs) -> set[int]:
+    out: set[int] = set()
+    for _, targets in _store_sites(dis, _span_flow(dis, code, own_para, relocs).stores):
+        out |= targets
+    return out
+
+
+def _span_flow(dis, code: bytes, own_para: int, relocs, segs: bool = False) -> _Flow:
+    """The forward data-flow pass over one decode span (see the section comments). `segs`
+    adds the segment tracking of the set-vector rule; without it the pass is the stored-offset
+    rule's, unchanged (POP and every INT forget all registers)."""
     idx = {d.offset: i for i, d in enumerate(dis)}
     n = len(dis)
     states: list[dict | None] = [None] * n   # register -> frozenset of values, at entry
     stores: dict[int, tuple] = {}            # instruction index -> (mem key | "STOS", values)
+    ints: list[tuple[int, dict]] = []
     work: list[int] = []
     guard = 0
     first = 0
@@ -459,34 +590,75 @@ def _span_stores(dis, code: bytes, own_para: int, relocs) -> set[int]:
         terminal = False
         if mn == "MOV" and len(ops) == 2:
             mem = _mem_key(ops[0])
-            if dst.startswith("BYTE") or dst in _REG_OF and dst not in _REG16:
+            half = dst in _REG_OF and dst not in _REG16
+            if segs and half and _is_imm(src):
+                _set_half(st, dst, code[d.offset + d.length - 1])
+                val = None
+                mem = None
+                dst = ""
+            elif dst.startswith("BYTE") or half:
                 val = None
             elif src == "CS":
                 val = frozenset({_SEGVAL})
             elif src in _REG16:
                 val = st.get(src)
-            elif src in _REG_OF or src.startswith("[") or "[" in src or src in ("DS", "ES", "SS"):
+            elif (src in _REG_OF or src in _REG32 or src.startswith("[") or "[" in src
+                  or src in ("DS", "ES", "SS")):
                 val = None
             else:
                 v = _imm_value(d, code, own_para, relocs) if d.length >= 3 else None
                 val = None if v is None else frozenset({v})
             if mem is not None:
                 stores[i] = (mem, val)
-            elif dst in _REG16:
+            elif segs and dst in ("DS", "ES"):
                 if val is None:
                     st.pop(dst, None)
                 else:
                     st[dst] = val
+            elif dst in _REG16:
+                _kill(st, dst)
+                if val is not None:
+                    st[dst] = val
             elif dst in _REG_OF:
-                st.pop(_REG_OF[dst], None)
+                _kill(st, _REG_OF[dst])
+            elif dst in _REG32:
+                _kill(st, _REG32[dst])
         elif mn == "STOSW":
             stores[i] = ("STOS", st.get("AX"))
             st.pop("DI", None)
         elif mn in _KNOWN_WRITES:
             if dst in _REG_OF:
-                st.pop(_REG_OF[dst], None)
+                _kill(st, _REG_OF[dst])
+            elif dst in _REG32:
+                _kill(st, _REG32[dst])
+        elif segs and mn == "PUSH":
+            if dst == "CS":
+                v = frozenset({_SEGVAL})
+            elif dst in _REG16 or dst in ("DS", "ES", "SS"):
+                v = st.get(dst)
+            else:
+                v = None
+            st[_STK] = st.get(_STK, ()) + (v,)
         elif mn in _NO_WRITES:
             pass
+        elif segs and mn == "POP" and (dst in _REG16 or dst in ("DS", "ES")):
+            stk = st.get(_STK)
+            v = None
+            if stk:
+                v = stk[-1]
+                st[_STK] = stk[:-1]
+            else:
+                st.pop(_STK, None)
+            _kill(st, dst)
+            if v is not None:
+                st[dst] = v
+        elif segs and mn == "INT":
+            if d.operands.strip().lower() == "0x21":
+                ints.append((i, dict(st)))
+            ax = st.get("AX")
+            if not (d.operands.strip().lower() == "0x21" and ax
+                    and all(isinstance(v, int) and v >> 8 == _DOS_SETVEC for v in ax)):
+                st = {}
         elif mn.startswith("J"):
             m = _JUMP.match(d.operands.strip().upper())
             if m is not None and int(m[1], 16) in idx:
@@ -505,12 +677,29 @@ def _span_stores(dis, code: bytes, own_para: int, relocs) -> set[int]:
                 states[j] = dict(st)
                 work.append(j)
                 continue
-            merged = {r: old[r] | st[r] for r in old.keys() & st.keys()}
+            merged = {r: old[r] | st[r] for r in old.keys() & st.keys() if r != _STK}
+            if _STK in old and old.get(_STK) == st.get(_STK):
+                merged[_STK] = old[_STK]
             if merged != old:
                 states[j] = merged
                 work.append(j)
-    out: set[int] = set()
-    for i, (key, val) in stores.items():
+    # an INT visited on several passes: keep its state at the fixed point (the last visit)
+    last: dict[int, dict] = {}
+    for i, st in ints:
+        last[i] = st
+    return _Flow(stores, sorted(last.items()))
+
+
+def _is_imm(operand: str) -> bool:
+    return operand not in _REG_OF and operand not in ("CS", "DS", "ES", "SS") \
+        and "[" not in operand and operand != ""
+
+
+def _store_sites(dis, stores) -> list[tuple[int, set[int]]]:
+    """(store instruction offset, targets) for every far-pointer store of the section rule."""
+    n = len(dis)
+    out: list[tuple[int, set[int]]] = []
+    for i, (key, val) in sorted(stores.items()):
         if not val or _SEGVAL in val:
             continue
         if key == "STOS":
@@ -519,14 +708,14 @@ def _span_stores(dis, code: bytes, own_para: int, relocs) -> set[int]:
                 if j < n and j in stores:
                     k2, v2 = stores[j]
                     if k2 == "STOS" and v2 == frozenset({_SEGVAL}):
-                        out |= {v for v in val if isinstance(v, int)}
+                        out.append((dis[i].offset, {v for v in val if isinstance(v, int)}))
                     break
             continue
         if i + 1 in stores:
             k2, v2 = stores[i + 1]
             if (k2 != "STOS" and v2 == frozenset({_SEGVAL}) and k2[0] == key[0]
                     and k2[1] == (key[1] + 2) & 0xFFFF):
-                out |= {v for v in val if isinstance(v, int)}
+                out.append((dis[i].offset, {v for v in val if isinstance(v, int)}))
     return out
 
 
@@ -535,7 +724,9 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
                 skipped: list[str], entry_addrs: set[str] = frozenset(),
                 call_targets=None, seeded: list[NameRow] | None = None,
                 stored_targets=None, offset_names=None,
-                stored_seeded: list[NameRow] | None = None) -> list[NameRow]:
+                stored_seeded: list[NameRow] | None = None,
+                setvec_targets=None, setvec_names=None,
+                setvec_seeded: list[NameRow] | None = None) -> list[NameRow]:
     """Names CSV rows for the REVIEWED rows of an inputs/rtl-names-<slug>.csv
     (`srcnames.reviewed`; pending rows name nothing), source `rtlsrc`.
 
@@ -564,6 +755,13 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
     its name, so both the bytes and the source say the label's offset is taken; a stored
     target the source never takes the OFFSET of is skipped with reason STORED_NO_OFFSET. A row
     that is also a call target counts as a call target.
+    SET-VECTOR RULE (derived-names work): a routine handed to DOS as an interrupt handler is a
+    function start too. `setvec_targets` (None means none) is called with the candidate
+    addresses and returns {address: vectors} from `setvec_sites`; a row there is named and
+    seeded (appended to `seeded` and `setvec_seeded`) only when `setvec_names`
+    (rtlsrc.setvec_operands, by UPPER label) gives the label a vector the bytes set it for;
+    otherwise it is skipped with reason SETVEC_NO_SOURCE. The stored-offset rule is tried
+    first.
     Skipped rows are appended to `skipped` as `<unit>.<name> (<reason>)`, in row order.
     """
     starts, pos = [], 0
@@ -602,6 +800,9 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
     stored = (stored_targets([c[1] for c in cand if c[1] is not None])
               if stored_targets is not None else set())
     offset_names = offset_names or {}
+    setvecs = (setvec_targets([c[1] for c in cand if c[1] is not None])
+               if setvec_targets is not None else {})
+    setvec_names = setvec_names or {}
     out: list[NameRow] = []
     for s, addr, name_unit, why in cand:
         if addr is None:
@@ -618,15 +819,23 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
         if twin is not None:
             raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, but the "
                              f"{twin.source} row at {twin.address} already names it")
-        by_store = False
+        by_store = by_setvec = False
         if addr not in entry_addrs and addr not in targets:
-            if addr not in stored:
-                skipped.append(f"{s.unit}.{s.name} ({NO_START})")
-                continue
-            if s.name.upper() not in offset_names:
+            vecs = setvecs.get(addr, set())
+            src_vecs = {v for v, _ in setvec_names.get(s.name.upper(), [])}
+            if addr in stored and s.name.upper() in offset_names:
+                by_store = True
+            elif vecs & src_vecs:
+                by_setvec = True
+            elif addr in stored:
                 skipped.append(f"{s.unit}.{s.name} ({STORED_NO_OFFSET})")
                 continue
-            by_store = True
+            elif vecs:
+                skipped.append(f"{s.unit}.{s.name} ({SETVEC_NO_SOURCE})")
+                continue
+            else:
+                skipped.append(f"{s.unit}.{s.name} ({NO_START})")
+                continue
         row = NameRow(addr, s.name, name_unit, RTLSRC)
         by_addr[addr] = row
         by_name[(name_unit.upper(), s.name)] = row
@@ -635,6 +844,8 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
             seeded.append(row)
         if by_store and stored_seeded is not None:
             stored_seeded.append(row)
+        if by_setvec and setvec_seeded is not None:
+            setvec_seeded.append(row)
     return out
 
 

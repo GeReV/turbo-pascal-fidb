@@ -10,9 +10,10 @@ and `docs/superpowers/specs/2026-12-09-tp-fidb-round2-55-design.md`, and round 3
 are in `reports/round3-rtl.md` (round 3: RTL-source names and the prototype companion);
 round 2's are in `reports/round2-55.md` (step 2, TP 5.5 added) and `reports/round2.md` (step
 1, TP 6.0 (6-11-1991) added), and round 1's in `reports/round1.md` (start with its Final
-section). The file-routines round (r8; the current release, at the repo root, built in
-`dist/r8/`) is measured in `reports/file-routines.md`. Round 4 (cleanup; r7, the previous
-release, built in `dist/r7/`) is measured in `reports/round4-cleanup.md`.
+section). The derived-names round (r9; the current release, at the repo root, built in
+`dist/r9/`) is measured in `reports/derived-names.md`. The file-routines round (r8, the
+previous release, built in `dist/r8/`) is measured in `reports/file-routines.md`, and round 4
+(cleanup; r7, built in `dist/r7/`) in `reports/round4-cleanup.md`.
 The project state is in `notes/STATE.md`.
 
 Borland files are never committed: not the archives, binaries, TPL/TPU/EXE/MAP files, RTL
@@ -21,13 +22,84 @@ Borland-derived lives under the git-ignored `local/` and `dist/`, plus the 14 gi
 release files at the repo root; only names, addresses, hashes and reviewed rows are
 committed, in `reports/` and `inputs/`.
 
-## File routines (r8): the current release
+## Derived names (r9): the current release
 
-**The 14 files at the repo root are the current release, r8.** They are byte-identical
-copies of `dist/r8/`, the build tree they come from: the root was refreshed from `dist/r8/`
-and every file was checked with `cmp`. `dist/r7/` (round 4) is now the previous release,
-and `dist/r6/` the one before it. `dist/r7/`, `dist/r6/` and the top-level `dist/` files are
-unchanged. Nothing here is committed (Borland-derived).
+**The 14 files at the repo root are the current release, r9.** They are byte-identical
+copies of `dist/r9/`, the build tree they come from: the root was refreshed from `dist/r9/`
+and every file was checked with `cmp`. `dist/r8/` (file routines) is now the previous
+release, then `dist/r7/` and `dist/r6/`. `dist/r8/`, `dist/r7/`, `dist/r6/` and the
+top-level `dist/` files are unchanged. Nothing here is committed (Borland-derived).
+
+What r9 adds (`reports/derived-names.md`):
+
+- **Derived names.** A Function ID-named installer leads to a routine no CALL reaches.
+  Seven relations ship (six in 5.5): InitTurbo's DOS set-vector calls for Int00Handler,
+  Int24Handler and Int3FHandler, and its store of HeapFailure (6.0 and 7.x); FileOpen's
+  store of FileClose; Crt.Initialize's set-vector call for CtrlBreak; CrtOpen's store of
+  CrtReturn. They are in each sidecar's optional `relations` key, and
+  `ApplyTpPrototypes.java` names the targets (step 4).
+- **6.0 HeapFailure** is a reviewed name row, placed from InitTurbo's store.
+- **A set-vector seed rule.** `tpnames --offset-src` also seeds a reviewed handler the RTL
+  source hands to DOS (INT 21h set vector with DS = CS): Int00Handler, Int24Handler,
+  Int3FHandler and Crt.CtrlBreak in every version.
+- **Step 1b** also offers set-vector targets; Function ID keeps Int24Handler.
+
+`dist/r9/` holds four FidDbs (same five libraries, 2572 functions; r8: 2562). The
+per-version FidDbs hold 391 (5.5) + 981 (6.0, both releases) + 1200 (7.x, both releases).
+The file names are the same as r8's.
+
+sha256 of the root files, measured with `sha256sum`. They equal `dist/r9/`'s:
+
+| file | sha256 |
+|---|---|
+| `turbo-pascal-real-mode.fidb` | `ace4776b4cfc3110a3e8444a4f989b45def93c80b9ededcfe89b56177f9e1213` |
+| `turbo-pascal-5-real-mode.fidb` | `5c303fe264ab0f45be788ce42bcefac30bbf838a824329171fd5bc37fa47e8c0` |
+| `turbo-pascal-6.0-real-mode.fidb` | `34992a7555e7758e85ef3dd9c000f23d2ecb2d7f888a3b0f4ed101644388e93b` |
+| `turbo-pascal-7-real-mode.fidb` | `df451d4df01942834339ebb45e8758e2a54f4e17b588799ca3f20e02669f8ff7` |
+| `turbo-pascal-5.5-real-mode.gdt` | `9797ddd8b907684fe11b337912f19b4ae7bbf0bf396456a789a69294711d95c1` |
+| `turbo-pascal-6.0-1990-real-mode.gdt` | `91bac40509fb479259722dbe56771c88a5b5acaec7458b7b24ac169875bcd623` |
+| `turbo-pascal-6.0-1991-real-mode.gdt` | `c259c122c1b2017402b337ff8327fcf20b899e78e5316a058ab609b05ed7ab9b` |
+| `turbo-pascal-7.0-real-mode.gdt` | `ccce884120ea37239863fc1a074cf456c155b8922b8a48481063e792dde2dad7` |
+| `turbo-pascal-7.01-real-mode.gdt` | `d1a84780a2653070013500ac0961f8d116a5c27a797a8481b4160ffb2f26ae9e` |
+| `turbo-pascal-5.5-real-mode.prototypes.json` | `a052471e6ecad210d0049914453c670bcaa47c5374824fe823b9a47bfc4119e9` |
+| `turbo-pascal-6.0-1990-real-mode.prototypes.json` | `06d8a8402b084ab434cbda7bb49a0599639f0de0f56386ee8516a61b8979a7aa` |
+| `turbo-pascal-6.0-1991-real-mode.prototypes.json` | `229839d75a3563f82dc982a4721fd30160d52fe0a4a2aa7154897eb215febb24` |
+| `turbo-pascal-7.0-real-mode.prototypes.json` | `53df2d86a66c908945bda1d5648eb7865714844f9e5dd94711f44eb19280c306` |
+| `turbo-pascal-7.01-real-mode.prototypes.json` | `0bf462f81f3a6aef7db55237457dbeb64b75e816cb7ae8b3ecf3f9cee182db81` |
+
+Held-out scores (`reports/derived-names.md`), same measure as below. These score Function ID
+alone; the derived names are scored separately.
+
+| version | programs | correct | wrong | false pos. | missed | wrong fraction | recall |
+|---|---|---|---|---|---|---|---|
+| 5.5 | 16 | 531 | 1 | 0 | 749 | **0.0019** PASS | **0.4145** FAIL |
+| 6.0 (10-23-1990) | 47 | 2686 | 0 | 0 | 2520 | **0.0000** PASS | **0.5159** FAIL |
+| 6.0 (6-11-1991) | 47 | 2685 | 0 | 0 | 2518 | **0.0000** PASS | **0.5160** FAIL |
+| 7.0 (1992) | 23 | 1411 | 0 | 0 | 1274 | **0.0000** PASS | **0.5255** FAIL |
+| 7.01 | 23 | 1420 | 0 | 0 | 1267 | **0.0000** PASS | **0.5285** FAIL |
+
+- **r8 to r9:** correct and wrong counts are unchanged in every version. `scripts/tpattribute`
+  explains every one of the 610 changed rows, with `lost_correct=0`. **Recall falls only
+  because the truth grew:** the new seeds add truth rows for the handlers and 6.0
+  HeapFailure, and the held-out imports get no seeds, so they score as missed.
+- **Derived names:**
+  - Held-out: right 84 / 257 / 257 / 131 / 131, wrong 0.
+  - End-to-end on 48 unnamed probe imports (step 1b, Function ID, sidecar): 138 derived,
+    0 wrong.
+  - Limits: 6.0 HeapFailure's right scores are self-confirming (its truth row comes from the
+    same store); the Crt relations rest on one probe per slug; where auto-analysis runs the
+    main program into InitTurbo, its relations derive nothing.
+- **Outside check** (an independent TP 6.0 program, with step 1b): 60 Function ID matches
+  (r8: 59; the new one Int24Handler), 6 derived names right, 0 wrong, 37 prototypes applied
+  (r8: 36; the new one FileClose).
+- **Prototypes:** `.gdt` functions 184 / 227 / 228 / 235 / 235 and sidecar functions 238 /
+  298 / 299 / 319 / 320, as in r8. Apply check on
+  PROBEUNI: `applied=208 / 213 / 214 / 225 / 225`, equal to r8.
+
+## File routines (r8): the previous release
+
+**Until the r9 refresh, the 14 files at the repo root were this release, r8.** `dist/r8/`
+is the build tree they were copied from, and keeps r8's bytes. It is unchanged by r9.
 
 What r8 adds (`reports/file-routines.md`):
 
@@ -48,7 +120,8 @@ What r8 adds (`reports/file-routines.md`):
 per-version FidDbs hold 389 (5.5) + 977 (6.0, both releases) + 1196 (7.x, both releases).
 The FidDb and per-release file names are the same as r7's.
 
-sha256 of the root files, measured with `sha256sum`. They equal `dist/r8/`'s:
+sha256 of the r8 files, measured with `sha256sum` when they were the root files. They
+equal `dist/r8/`'s, which are unchanged:
 
 | file | sha256 |
 |---|---|
@@ -95,7 +168,7 @@ Held-out scores (`reports/file-routines.md`), same measure as below:
   - Apply check on PROBEUNI: `applied=208 / 213 / 214 / 225 / 225`.
   - 7.0 end-to-end on an unnamed import: `applied=145`.
 
-## Round 4 (r7): the previous release
+## Round 4 (r7): two releases back
 
 **Until the r8 refresh, the 14 files at the repo root were this release** (round 4 with its
 follow-up). `dist/r7/` is the build tree they were copied from, and `dist/r6/` was the
@@ -107,7 +180,7 @@ release, a `.gdt` and a prototype sidecar.
 
 **Where the files live.** r7 was the 14 files at the repo root (git-ignored, like
 `dist/`), copied byte-identical from `dist/r7/` with `cpsure`. They have since been replaced
-by r8's. `dist/r7/` keeps r7's bytes. Every sha256 below was measured with `sha256sum dist/r7/*` after the
+by r8's, then r9's. `dist/r7/` keeps r7's bytes. Every sha256 below was measured with `sha256sum dist/r7/*` after the
 round-4 follow-up rebuild (`reports/round4-cleanup.md`, "Consumer feedback"), which replaced
 the 10 `.gdt` and sidecar files; the 4 FidDbs are unchanged:
 
@@ -166,8 +239,8 @@ Held-out scores (`reports/round4-cleanup.md`), same measure as round 3's table b
 - **The `.gdt` base-name rule stays** (measured in round 4): a definition is left out when
   another FID name of the library shares its base name.
 
-The rest of this README describes the round-3 database in `dist/r6/` (two releases back)
-unless a step says otherwise. The apply instructions use the current (r8) file names.
+The rest of this README describes the round-3 database in `dist/r6/` (three releases back)
+unless a step says otherwise. The apply instructions use the current (r9) file names.
 
 ## The database (round 3, `dist/r6/`)
 
@@ -330,11 +403,12 @@ routines, with the right return-address size, so callers count the stack correct
    open/read/write/flush/close procedures, Crt's text-file driver, HeapError). Auto-analysis
    makes no function there, so Function ID cannot name them.
    `ghidra_scripts/CreateTpStoredTargets.java` finds those targets in the bytes and creates
-   each as a tentative function. It then asks Function ID itself, and keeps only the
-   functions it matches to a single name; every other candidate is removed again. The
-   near-call targets inside kept functions are handled the same way. Run it after
-   auto-analysis and before step 3, in the same headless run as the import or afterwards
-   with `-process`:
+   each as a tentative function. It also finds the interrupt handlers the runtime hands to
+   DOS (an INT 21h set-vector with DS = CS; `setvec` lines in its log). It then asks
+   Function ID itself, and keeps only the functions it matches to a single name; every
+   other candidate is removed again. The near-call targets inside kept functions are
+   handled the same way. Run it after auto-analysis and before step 3, in the same headless
+   run as the import or afterwards with `-process`:
 
    ```bash
    scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -process TARGET.EXE -noanalysis \
@@ -345,7 +419,7 @@ routines, with the right return-address size, so callers count the stack correct
    - `--fidb FILE` uses that file, as the only active FidDb, for the check alone; the
      FidDb preferences are put back afterwards. Without it, the script uses the FidDbs that
      are already active. Pass the combined FidDb of the current release:
-     `turbo-pascal-real-mode.fidb` at the repo root (= `dist/r8/`).
+     `turbo-pascal-real-mode.fidb` at the repo root (= `dist/r9/`).
    - `--dry-run` lists the first round's candidates and changes nothing.
    - `--undo` removes every function it created (kept or, after a failure, tentative), with
      its bookmark. The instructions disassembled for them stay.
@@ -353,14 +427,15 @@ routines, with the right return-address size, so callers count the stack correct
      `TP_STORED_TARGET` and an Analysis bookmark in the category `TP stored target`.
    - The log must contain `CREATETPSTOREDTARGETS OK`.
    - **Limits:** it only creates what Function ID can name. FileClose is too small for
-     Function ID's score threshold (9 code units). HeapFailure and CrtReturn have no record.
-     All three stay without a function.
+     Function ID's score threshold (9 code units). HeapFailure, CrtReturn and the handlers
+     other than Int24Handler have no record. Step 4's sidecar (the repo root files) creates
+     and names them from their installers (derived names).
    - The script header explains the rule and why the Function ID guard was chosen. Measured
      results are in `reports/file-routines.md`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
    FidDb..., choose `turbo-pascal-real-mode.fidb` or a per-version file at the repo root
-   (the current release, byte-identical to `dist/r8/`, see "File routines (r8)"). The
-   previous releases are in `dist/r7/` and `dist/r6/`. Do not mix generations: attach files
+   (the current release, byte-identical to `dist/r9/`, see "Derived names (r9)"). The
+   previous releases are in `dist/r8/`, `dist/r7/` and `dist/r6/`. Do not mix generations: attach files
    of one release only, and use step 4's files of the same release. Then
    check it is ticked
    under Tools > Function ID > Choose active FidDbs... (untick the others to see only its
@@ -368,8 +443,8 @@ routines, with the right return-address size, so callers count the stack correct
 3. **Run Function ID.** Analysis > One Shot > Function ID (or re-run auto-analysis with the
    Function ID analyzer on). Matches are labelled `Unit.Name`.
 4. **Apply the prototypes (optional), after Function ID.** Pick the files of the target's
-   release. Names below are the current ones (the repo root, = `dist/r8/`; `dist/r7/` uses the
-   same names): `<stem>.gdt` and `<stem>.prototypes.json`, with `<stem>` =
+   release. Names below are the current ones (the repo root, = `dist/r9/`; `dist/r8/` and
+   `dist/r7/` use the same names): `<stem>.gdt` and `<stem>.prototypes.json`, with `<stem>` =
    `turbo-pascal-<R>-real-mode` (see "Round 4").
    The round-3 files in `dist/r6/` are `TP-RTL-<slug>.gdt` and `prototypes-<slug>.json`;
    this branch's `ApplyTpPrototypes.java` refuses those names, so apply an `r6` sidecar with
@@ -398,9 +473,16 @@ routines, with the right return-address size, so callers count the stack correct
      matches a function by its full name `Unit.Name`, installs the sidecar's conventions,
      sets every parameter at its exact storage, reads each function back, and writes LEDGER
      (which must not exist). It is one transaction: any failure rolls everything back. The
-     log must contain `APPLYTPPROTOTYPES OK applied=<n> skipped=<m> conventions=<c>/<t>`
-     (`USAGE:`, `REFUSED:` or `FAILED:` mean nothing changed). A name absent from the target
-     is skipped and ledgered. `--list SIDECAR.json` instead of the two arguments lists what
+     log must contain `APPLYTPPROTOTYPES OK applied=<n> skipped=<m> conventions=<c>/<t>
+     relations=<r> derived=<d> derived_skipped=<s>` (`USAGE:`, `REFUSED:` or `FAILED:` mean
+     nothing changed). A name absent from the target is skipped and ledgered.
+     A sidecar with a `relations` list (r9 on: the repo root files) also names the routines no CALL
+     reaches, from the FID-named routine that installs them: the interrupt handlers it hands
+     to DOS and the routines whose far pointer it stores (Int00/24/3FHandler, HeapFailure,
+     Crt.CtrlBreak, FileClose, Crt.CrtReturn). Each is created if needed, named with
+     SOURCETYPE, tagged `TP_DERIVED` and bookmarked (category `TP derived name`), before the
+     prototypes are applied; a target the user already named is left alone. The script
+     header gives every rule. `--list SIDECAR.json` instead of the two arguments lists what
      is applied, read-only.
 
      Some setups run Ghidra scripts only from a packaged user-script directory (for example

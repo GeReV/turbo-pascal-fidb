@@ -15,8 +15,9 @@
 #   scripts/round1-build --db FILE --work DIR --project DIR/NAME   # override the defaults
 #   scripts/round1-build --help
 #
-#   Defaults: --db dist/turbo-pascal-real-mode.fidb, --work local/r1,
-#             --project local/ghidra/tpfid (gpr name tpfid).
+#   Defaults: the current generation GEN (r9, derived-names work): --db
+#             dist/r9/turbo-pascal-real-mode.fidb, --work local/r9,
+#             --project local/ghidra/tpfid9/tpfid9 (gpr name tpfid9).
 #
 # Steps (each resumable: a step whose output is already there is skipped):
 #   1 lib      per version and probe, WORK/lib/SLUG/PROBE/: the probe EXE copied as PROBE.EXE
@@ -111,7 +112,9 @@ die() { echo "round1-build: $*" >&2; exit 2; }
 fail() { echo "round1-build: FAILED: $*" >&2; exit 1; }
 say() { echo "[round1 $(date +%H:%M:%S)] $*" >&2; }
 
-db="$root/dist/turbo-pascal-real-mode.fidb" work="$root/local/r1" project="$root/local/ghidra/tpfid"
+GEN=r9
+db="$root/dist/$GEN/turbo-pascal-real-mode.fidb" work="$root/local/$GEN"
+project="$root/local/ghidra/tpfid${GEN#r}/tpfid${GEN#r}"
 rescore=0
 while [ "$#" -gt 0 ]; do
   case "$1" in

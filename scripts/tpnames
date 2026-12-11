@@ -45,11 +45,15 @@
 #   OFFSET (tpnames.stored_far_targets: the offset half of a far pointer to its own segment,
 #   CS or its relocated SEG as the other half, written to memory) whose label the RTL source
 #   takes the OFFSET of (rtlsrc.offset_operands), else it is skipped, reason `stored offset,
-#   but the RTL source takes no OFFSET of it`; any other row is skipped,
+#   but the RTL source takes no OFFSET of it`; and so is a row at a SET-VECTOR target
+#   (tpnames.setvec_sites: DX = its offset, AX = 25xxh, DS = CS at an INT 21h of its own
+#   segment) whose label the RTL source hands to DOS for the same vector
+#   (rtlsrc.setvec_operands), else it is skipped, reason `set-vector target, but the RTL
+#   source hands it to DOS for no such vector`; any other row is skipped,
 #   reason `no function start (no call target)`. Stdout gains
 #   `rtlsrc skipped <n>; <unit>.<name> (<reason>); ...` and, with --seeds,
 #   `rtlsrc seeds <n>; <name> in <nearest preceding name>; ...` (the seeded rows only; a
-#   stored-offset seed ends ` [stored offset]`); the
+#   stored-offset seed ends ` [stored offset]`, a set-vector seed ` [set vector]`); the
 #   TPNAMES line gains
 #   `, rtlsrc <r>`. Without --rtlsrc the output is byte-identical to the round-2 tool's.
 #
@@ -214,6 +218,7 @@ def main(argv):
         src_seeded: list = []
         src_skipped: list[str] = []
         src_stored: list = []
+        src_setvec: list = []
         if args.rtlsrc:
             crts = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "CRT"]
             if len(crts) > 1:
@@ -237,7 +242,7 @@ def main(argv):
                     found |= {f"{g}:{o:04x}" for o in tpnames.near_call_targets(code, st)}
                 return found
 
-            stored_targets = offset_names = None
+            stored_targets = offset_names = setvec_fn = setvec_names = None
             if args.offset_src:
                 offset_names = rtlsrc.offset_operands(args.offset_src)
                 seg_at = {seg_g: seg.start}
@@ -255,10 +260,25 @@ def main(argv):
                         found |= {f"{g}:{o:04x}" for o in
                                   tpnames.stored_far_targets(code, st, base // 16, rr)}
                     return found
+
+                setvec_names = rtlsrc.setvec_operands(args.offset_src)
+
+                def setvec_fn(addrs: list[str]) -> dict[str, set[int]]:
+                    found: dict[str, set[int]] = {}
+                    for g, code in segs.items():
+                        st = [int(a.split(":")[1], 16) for a in known + addrs
+                              if a.split(":")[0] == g]
+                        base = seg_at[g]
+                        rr = {x - base for x in rel if base <= x < base + len(code)}
+                        for _, vec, offs in tpnames.setvec_sites(code, st, base // 16, rr):
+                            for o in offs:
+                                found.setdefault(f"{g}:{o:04x}", set()).add(vec)
+                    return found
             src_rows = tpnames.rtlsrc_rows(
                 srcnames.reviewed(srcnames.read_rows(args.rtlsrc)), unit, placement, seg_g, crt,
                 crt_unit, map_rows + sys_rows, src_skipped, {e.address for e in entries},
-                call_targets, src_seeded, stored_targets, offset_names, src_stored)
+                call_targets, src_seeded, stored_targets, offset_names, src_stored,
+                setvec_fn, setvec_names, src_setvec)
         all_rows = map_rows + sys_rows + src_rows
         seeds = (tpnames.seed_rows(entries, all_rows, [r.address for r in src_seeded])
                  if args.seeds else [])
@@ -279,6 +299,7 @@ def main(argv):
             print(f"rtlsrc seeds {len(src_seeded)}"
                   + "".join(f"; {r.name} in {tpnames.containing_name(r, all_rows, entries)}"
                             + (" [stored offset]" if r in src_stored else "")
+                            + (" [set vector]" if r in src_setvec else "")
                             for r in src_seeded))
     if args.seeds:
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")

@@ -625,3 +625,75 @@ def offset_operands(rtl: Path) -> dict[str, list[str]]:
                 if not name.startswith("@@"):
                     out.setdefault(name.upper(), []).append(f"{p.name.upper()}:{ins.line}")
     return out
+
+
+# DOS set-vector sequences (derived-names work): DX = OFFSET handler, AX = 25h*256+vector (or
+# AH = 25h and AL = vector), INT 21h
+_DX_OFFSET = re.compile(r"^DX\s*,\s*OFFSET\s+(?:CS:)?([A-Z_?$][\w?$]*)\s*$", re.I)
+# MASM radix: a number is decimal unless it ends in H (hex digits, a leading decimal digit)
+_SETINT_AX = re.compile(r"^AX\s*,\s*(?:dosSetInt\s*\*\s*256\s*\+\s*(?:([0-9][0-9A-F]*)H|([0-9]+))"
+                        r"|25([0-9A-F]{2})H)\s*$", re.I)
+_SETINT_AH = re.compile(r"^AH\s*,\s*(?:dosSetInt|25H)\s*$", re.I)
+_CONST_AL = re.compile(r"^AL\s*,\s*(?:([0-9][0-9A-F]*)H|([0-9]+))\s*$", re.I)
+_INT_DOS = re.compile(r"^(?:DOS|21H)$", re.I)
+_WRITES_AX = re.compile(r"^(?:AX|AH|AL)\b", re.I)
+_WRITES_DX = re.compile(r"^(?:DX|DH|DL)\b", re.I)
+
+
+def setvec_operands(rtl: Path) -> dict[str, list[tuple[int, str]]]:
+    """{UPPER label: [(vector, "FILE.ASM:line"), ...]} for every `MOV DX,OFFSET <label>` of an
+    assembled instruction (real-mode conditionals) in the *.ASM of the RTL tree but SE.ASM that
+    is followed, before the next non-local label, by an INT DOS (or INT 21H) whose last AX
+    load is `dosSetInt*256+N` or `25xxH` (or AH = dosSetInt with AL = a constant; numbers in
+    MASM radix, decimal without an H), with DX not written in between (an XCHG with DX, CWD,
+    MUL/IMUL/DIV/IDIV or a CALL also ends the search). The line is the MOV DX's. Any other instruction writing AX/AH/AL
+    (or a CALL) between them leaves the vector unknown, and the operand is not listed."""
+    out: dict[str, list[tuple[int, str]]] = {}
+    for p in sorted(rtl.iterdir()):
+        if p.suffix.upper() != ".ASM" or p.name.upper() == "SE.ASM":
+            continue
+        m = parse_asm(p.read_bytes().decode("latin-1"), p.stem.upper())
+        ins = m.instrs
+        for k, a in enumerate(ins):
+            mo = _DX_OFFSET.match(a.operands) if a.mnemonic == "MOV" else None
+            if mo is None or mo[1].startswith("@@"):
+                continue
+            vec = _setvec_after(ins, k)
+            if vec is not None:
+                out.setdefault(mo[1].upper(), []).append((vec, f"{p.name.upper()}:{a.line}"))
+    return out
+
+
+def _setvec_after(ins: list[SrcInstr], k: int) -> int | None:
+    """The vector of the set-vector INT that consumes instruction k's DX, else None."""
+    ah = al = ax = None
+    for b in ins[k + 1:]:
+        if any(not lab.startswith("@@") for lab in b.labels):
+            return None
+        if b.mnemonic == "INT":
+            if not _INT_DOS.match(b.operands.strip()):
+                return None
+            if ax is not None:
+                return ax
+            if ah and al is not None:
+                return al
+            return None
+        if b.mnemonic in ("CALL", "CWD", "MUL", "IMUL", "DIV", "IDIV"):
+            return None     # a call, or DX:AX written implicitly
+        ops = b.operands.strip()
+        if b.mnemonic == "XCHG" and any(_WRITES_DX.match(o.strip()) for o in ops.split(",")):
+            return None
+        if _WRITES_DX.match(ops) and b.mnemonic not in ("CMP", "TEST", "PUSH", "OUT"):
+            return None
+        if _WRITES_AX.match(ops) and b.mnemonic not in ("CMP", "TEST", "PUSH", "OUT"):
+            ax = None
+            if b.mnemonic == "MOV" and (m := _SETINT_AX.match(ops)):
+                ax = int(m[1], 16) if m[1] else int(m[2]) if m[2] else int(m[3], 16)
+                ah, al = True, ax
+            elif b.mnemonic == "MOV" and _SETINT_AH.match(ops):
+                ah = True
+            elif b.mnemonic == "MOV" and (m := _CONST_AL.match(ops)):
+                al = int(m[1], 16) if m[1] else int(m[2])
+            else:
+                ah = al = None
+    return None

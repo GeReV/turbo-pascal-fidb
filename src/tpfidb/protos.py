@@ -1730,7 +1730,7 @@ def _convention_name(pattern: tuple) -> str:
 
 def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, int, int]],
             validation: dict[str, tuple[str, str]], fidbs: list[Path], allowed_dir: Path,
-            table_sha256: str) -> dict:
+            table_sha256: str, relations: list[dict] | None = None) -> dict:
     """The input of ApplyTpPrototypes.java for one slug: every reviewed row of kind
     `pascal_*` or `register` whose name passed validation, with exact storage. Unlike
     gdt-spec it keeps the rows Ghidra's stock conventions cannot hold (Real48 results,
@@ -1756,7 +1756,11 @@ def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, 
     list. Unaffected: BASE_UNAFFECTED, plus REVIEWED_UNAFFECTED's extras when every member
     was checked. Raises ValueError as gdt-spec does (pairing, stale or unknown validation
     rows), on storage that does not fit, and on a location kind the row kind does not
-    allow."""
+    allow.
+
+    `relations` (derived names; relations.sidecar_relations: the shipping rows of
+    reports/relations-<slug>.csv) becomes the optional `relations` key, written only when
+    given. The format string is unchanged: an older ApplyTpPrototypes ignores the key."""
     pairs = fidb_pairs(slug, fidbs, allowed_dir)
     check_validation(slug, rows, validation)
     if not re.fullmatch(r"[0-9a-f]{64}", table_sha256):
@@ -1841,12 +1845,15 @@ def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, 
     names = [c["name"] for c in conventions]
     if len(set(names)) != len(names):
         raise ValueError(f"two register patterns share a convention name: {names}")
-    return {"format": SIDECAR_FORMAT, "slug": slug, "library": SLUG_LIBRARY[slug],
-            "category": f"/TP-RTL/{SLUG_LIBRARY[slug]}", "fidbs": pairs,
-            "table_sha256": table_sha256, "pstrings": sorted(pstr),
-            "structures": _structures(struct_rows),
-            "conventions": sorted(conventions, key=lambda c: c["name"]),
-            "functions": functions, "skipped": skipped}
+    out = {"format": SIDECAR_FORMAT, "slug": slug, "library": SLUG_LIBRARY[slug],
+           "category": f"/TP-RTL/{SLUG_LIBRARY[slug]}", "fidbs": pairs,
+           "table_sha256": table_sha256, "pstrings": sorted(pstr),
+           "structures": _structures(struct_rows),
+           "conventions": sorted(conventions, key=lambda c: c["name"]),
+           "functions": functions, "skipped": skipped}
+    if relations is not None:
+        out["relations"] = relations
+    return out
 
 
 # --- Task 12: validation on the probes ----------------------------------------------------

@@ -104,9 +104,9 @@ def _image() -> bytes:
     return bytes(img)
 
 
-def _run(tmp_path: Path, *script_args: str) -> list[str]:
+def _run(tmp_path: Path, *script_args: str, image: bytes | None = None) -> list[str]:
     tmp_path.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "raw.bin").write_bytes(_image())
+    (tmp_path / "raw.bin").write_bytes(image or _image())
     (tmp_path / "ProbeAt.java").write_text(PROBEAT_JAVA)
     (tmp_path / "MkFn.java").write_text(
         "import ghidra.app.script.GhidraScript;\n"
@@ -230,3 +230,48 @@ def test_probe_keeps_the_file_routines_and_is_idempotent_and_undoable(tmp_path):
     assert int(first["kept"]) == len(kept) and int(first["removed"]) >= 2, sentinels
     assert second["kept"] == "0", sentinels                 # idempotent: nothing new kept
     assert sentinels[2] == f"CREATETPSTOREDTARGETS OK mode=undo removed={len(kept)}", sentinels
+
+
+# Set-vector candidates (derived-names work): PUSH CS; POP DS; MOV DX,0140h; MOV AX,2524h;
+# INT 21h; RET hands 0140 to DOS as the 24h handler. With DS loaded from a value that is not
+# this segment (MOV AX,1234h; MOV DS,AX: DX points into data), there is no candidate.
+SETVEC_CODE = bytes.fromhex("0e1f" "ba4001" "b82425" "cd21" "c3")
+SETVEC_DS_DATA = bytes.fromhex("b83412" "8ed8" "ba4001" "b82425" "cd21" "c3")
+
+
+def _setvec_image(code: bytes) -> bytes:
+    img = bytearray(b"\x90" * 0x200)
+    img[0:len(code)] = code
+    img[0x140:0x144] = bytes.fromhex("40404bc3")
+    return bytes(img)
+
+
+@pytest.mark.ghidra
+def test_createstored_finds_setvec_candidate(tmp_path):
+    _prefs_guard()
+    got = _run(tmp_path, "--dry-run", image=_setvec_image(SETVEC_CODE))
+    assert [x for x in got if x.startswith("TPSTORED\t")] == [
+        "TPSTORED\t0000:0140\tsetvec\twould-create\tvector 24h"], got
+    assert "CREATETPSTOREDTARGETS OK mode=dry-run candidates=1 created=0 kept=0 removed=0 " \
+        "skipped=0 rounds=1" in got, got
+
+
+@pytest.mark.ghidra
+def test_createstored_ignores_setvec_with_ds_data(tmp_path):
+    _prefs_guard()
+    got = _run(tmp_path, "--dry-run", image=_setvec_image(SETVEC_DS_DATA))
+    assert not [x for x in got if x.startswith("TPSTORED\t")], got
+    assert "CREATETPSTOREDTARGETS OK mode=dry-run candidates=0 created=0 kept=0 removed=0 " \
+        "skipped=0 rounds=0" in got, got
+
+
+@pytest.mark.ghidra
+def test_createstored_setvec_gap_forgets_registers(tmp_path):
+    """The gap reproduction (see tests/test_derived_apply.py GAP_SETVEC): AX = 2524h set
+    before a JMP over an undisassembled byte is not known at the INT: no candidate."""
+    _prefs_guard()
+    code = bytes.fromhex("b82425" "eb01" "ff" "0e1f" "ba4001" "cd21" "c3")
+    got = _run(tmp_path, "--dry-run", image=_setvec_image(code))
+    assert not [x for x in got if x.startswith("TPSTORED\t")], got
+    assert "CREATETPSTOREDTARGETS OK mode=dry-run candidates=0 created=0 kept=0 removed=0 " \
+        "skipped=0 rounds=0" in got, got

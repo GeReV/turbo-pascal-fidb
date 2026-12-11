@@ -1,0 +1,71 @@
+installer,target,probe,status,detail
+Crt.CrtOpen,Crt.CrtReturn,OVERLAP,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBE7X,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBE87,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBE87-87,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBEOBJ,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBEOVR,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBETV,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBETVX,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBETXT,absent,installer not linked
+Crt.CrtOpen,Crt.CrtReturn,PROBEUNI,ok,store 3/3 -> 0470
+Crt.Initialize,Crt.CtrlBreak,OVERLAP,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBE7X,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBE87,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBE87-87,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBEOBJ,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBEOVR,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBETV,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBETVX,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBETXT,absent,installer not linked
+Crt.Initialize,Crt.CtrlBreak,PROBEUNI,ok,vector 1bh -> 012d
+System.FileOpen,System.FileClose,OVERLAP,ok,store 4/4 -> 0801
+System.FileOpen,System.FileClose,PROBE7X,ok,store 4/4 -> 04fa
+System.FileOpen,System.FileClose,PROBE87,ok,store 4/4 -> 04fa
+System.FileOpen,System.FileClose,PROBE87-87,ok,store 4/4 -> 04fa
+System.FileOpen,System.FileClose,PROBEOBJ,ok,store 4/4 -> 0801
+System.FileOpen,System.FileClose,PROBEOVR,ok,store 4/4 -> 04fa
+System.FileOpen,System.FileClose,PROBETV,ok,store 4/4 -> 0801
+System.FileOpen,System.FileClose,PROBETVX,ok,store 4/4 -> 04a7
+System.FileOpen,System.FileClose,PROBETXT,ok,store 4/4 -> 04fa
+System.FileOpen,System.FileClose,PROBEUNI,ok,store 4/4 -> 075d
+System.InitTurbo,System.Int00Handler,OVERLAP,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBE7X,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBE87,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBE87-87,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBEOBJ,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBEOVR,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBETV,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBETVX,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBETXT,ok,vector 00h -> 00df
+System.InitTurbo,System.Int00Handler,PROBEUNI,ok,vector 00h -> 00df
+System.InitTurbo,System.Int24Handler,OVERLAP,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBE7X,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBE87,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBE87-87,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBEOBJ,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBEOVR,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBETV,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBETVX,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBETXT,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int24Handler,PROBEUNI,ok,vector 24h -> 00ae
+System.InitTurbo,System.Int3FHandler,OVERLAP,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBE7X,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBE87,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBE87-87,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBEOBJ,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBEOVR,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBETV,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBETVX,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBETXT,ok,vector 3fh -> 00d7
+System.InitTurbo,System.Int3FHandler,PROBEUNI,ok,vector 3fh -> 00d7
+System.InitTurbo,System.HeapFailure,OVERLAP,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBE7X,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBE87,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBE87-87,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBEOBJ,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBEOVR,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBETV,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBETVX,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBETXT,ok,store 1/1 -> 00a9
+System.InitTurbo,System.HeapFailure,PROBEUNI,ok,store 1/1 -> 00a9

@@ -310,7 +310,13 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
         got = key(rows.pop(("System", n)))
         assert key(x)[:6] == got[:6]
         assert x.evidence.startswith(got[6] + "; "), n
-    assert {key(x) for x in rows.values()} == {key(x) for x in committed if x.name not in ins}
+    # rows placed through a stored-offset relation (derived-names work), not by the aligner:
+    # 6.0 HeapFailure, which tpalign leaves unplaced, so the CLI never proposes it
+    rel = {x.name for x in committed if x.evidence.startswith("stored-offset relation: ")}
+    assert rel == (set() if slug in ("55", "70", "701") else {"HeapFailure"})
+    assert not rel & {n for _, n in rows}
+    assert {key(x) for x in rows.values()} == {key(x) for x in committed
+                                               if x.name not in ins and x.name not in rel}
 
 
 def _tfio_align(slug, tmp_path):

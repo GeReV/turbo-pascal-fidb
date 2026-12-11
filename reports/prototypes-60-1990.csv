@@ -10,6 +10,7 @@ Crt.CrtOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:549-555;CRT.ASM:
 Crt.CrtRead,pascal_far,far,FileP:ptr:stack+4,uint16:AX,,,CRT.ASM:578;CRT.ASM:649-653,asm_arg,controller+review
 Crt.CrtSetup,unknown,near,,,,,unknown: no prototype source (CRT.ASM:170),hand,controller+review
 Crt.CrtWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:655-660;CRT.ASM:674-675,hand,controller+review
+Crt.CtrlBreak,unknown,,,,,,unknown: no prototype source (CRT.ASM:205),hand,controller+review
 Crt.DelLine,pascal_far,far,,,,,CRT.INT:85,pas_interface,controller+review
 Crt.Delay,pascal_far,far,MS:uint16:stack+4,,,,CRT.INT:91,pas_interface,controller+review
 Crt.DirectWrite,unknown,near,,,,,unknown: rejected: two params share one register,hand,controller+review
@@ -275,6 +276,7 @@ System.InitEM86,unknown,,,,,,unknown: no prototype source (EI86.ASM:43),hand,con
 System.InitEM87,unknown,,,,,,unknown: no prototype source (EI87.ASM:28),hand,controller+review
 System.InitRand,register,far,,,,,RAND.ASM:116-124,hand,controller+review
 System.InitTurbo,unknown,far,,,,,unknown: no prototype source (MAIN.ASM:43),hand,controller+review
+System.Int24Handler,unknown,,,,,,unknown: no prototype source (MAIN.ASM:160),hand,controller+review
 System.Int2Str,unknown,near,,,,,unknown: several outputs (DINT.ASM:23),hand,controller+review
 System.LongDiv,unknown,far,,,,,unknown: several outputs (LONG.ASM:70),hand,controller+review
 System.LongMul,register,far,DX_AX:uint32:DX:AX;BX_CX:uint32:BX:CX,uint32:DX:AX,,,LONG.ASM:35,asm_comment,controller+review

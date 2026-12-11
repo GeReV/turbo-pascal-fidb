@@ -1,0 +1,8 @@
+installer,target,right,wrong,untruthed,skipped,absent
+Crt.CrtOpen,Crt.CrtReturn,8,0,0,0,15
+Crt.Initialize,Crt.CtrlBreak,8,0,0,0,15
+System.FileOpen,System.FileClose,23,0,0,0,0
+System.InitTurbo,System.Int00Handler,23,0,0,0,0
+System.InitTurbo,System.Int24Handler,23,0,0,0,0
+System.InitTurbo,System.Int3FHandler,23,0,0,0,0
+System.InitTurbo,System.HeapFailure,23,0,0,0,0

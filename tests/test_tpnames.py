@@ -872,6 +872,38 @@ def test_stored_far_targets_register_clobbered_between_load_and_store(between):
 
 
 @needs_ndisasm
+@pytest.mark.parametrize("between", [
+    bytes([0x66, 0xB8]) + _w(0x1234) + _w(0),   # mov eax,1234h
+    bytes([0x66, 0x40]),                       # inc eax
+    bytes([0x66, 0x31, 0xC0])])                # xor eax,eax
+def test_stored_far_targets_32bit_write_forgets_16bit_register(between):
+    """A write to EAX (66h prefix) forgets AX, as ApplyTpPrototypes' TpFlow does (gp())."""
+    from tpfidb.tpnames import stored_far_targets
+    store = bytes([0x89, 0x45, 0x10, 0x8C, 0x4D, 0x12])   # mov [di+10h],ax / mov [di+12h],cs
+    load = bytes([0xB8]) + _w(0x0040)                      # mov ax,0040h
+    pad = bytes([0xC3]) * 0x80
+    assert stored_far_targets(load + store + pad, [], 0x100) == {0x40}
+    assert stored_far_targets(load + between + store + pad, [], 0x100) == set()
+
+
+@needs_ndisasm
+def test_stored_far_targets_32bit_register_store_carries_no_offset():
+    """`mov [di+10h],eax` stores no known offset: its last two bytes are not an immediate."""
+    from tpfidb.tpnames import stored_far_targets
+    store = bytes([0x66, 0x89, 0x45, 0x10, 0x8C, 0x4D, 0x12])  # mov [di+10h],eax / ...,cs
+    assert stored_far_targets(store + bytes([0xC3]) * 0x1100, [], 0x100) == set()
+
+
+@needs_ndisasm
+def test_setvec_32bit_write_forgets_dx():
+    from tpfidb.tpnames import setvec_targets
+    head = bytes([0x0E, 0x1F]) + bytes([0xBA]) + _w(0x0140)
+    tail = bytes([0xB8]) + _w(0x2524) + bytes([0xCD, 0x21]) + bytes([0xC3]) * 0x180
+    assert setvec_targets(head + tail, [], 0x100) == {0x24: {0x140}}
+    assert setvec_targets(head + bytes([0x66, 0x42]) + tail, [], 0x100) == {}   # inc edx
+
+
+@needs_ndisasm
 def test_stored_far_targets_stosw_pair_gap():
     """Two STOSWs pair only when the one instruction between them leaves this segment in AX;
     an unrelated instruction there (AX still the offset), or two instructions, is no pair."""
@@ -882,3 +914,160 @@ def test_stored_far_targets_stosw_pair_gap():
     assert stored_far_targets(load + stos + nop + stos + pad, [], 0x100) == set()
     assert stored_far_targets(load + stos + inc_bx + stos + pad, [], 0x100) == set()
     assert stored_far_targets(load + stos + inc_bx + mov_ax_cs + stos + pad, [], 0x100) == set()
+
+
+# --- set-vector targets and ordered stored targets (derived-names work) ---------------------
+# PUSH CS = 0E; POP DS = 1F; MOV DX,imm16 = BA iw; MOV AX,imm16 = B8 iw; MOV AH,imm8 = B4 ib;
+# MOV AL,imm8 = B0 ib; MOV AX,BX = 89 D8; MOV AX,CS = 8C C8; MOV DS,AX = 8E D8; INT 21h = CD 21.
+
+_PAD = bytes([0xC3]) * 0x180      # RET, and room so the handler offsets lie in the segment
+
+
+@needs_ndisasm
+def test_setvec_targets_finds_vector_and_offset():
+    from tpfidb.tpnames import setvec_targets
+    code = (bytes([0x0E, 0x1F]) + bytes([0xBA]) + _w(0x0140) + bytes([0xB8]) + _w(0x2524)
+            + bytes([0xCD, 0x21]) + _PAD)
+    assert setvec_targets(code, [], 0x100) == {0x24: {0x140}}
+
+
+@needs_ndisasm
+def test_setvec_requires_ds_equal_cs():
+    from tpfidb.tpnames import setvec_targets
+    code = bytes([0xBA]) + _w(0x0140) + bytes([0xB8]) + _w(0x2524) + bytes([0xCD, 0x21]) + _PAD
+    assert setvec_targets(code, [], 0x100) == {}
+
+
+@needs_ndisasm
+def test_setvec_ah_from_register_is_ignored():
+    from tpfidb.tpnames import setvec_targets
+    code = (bytes([0x0E, 0x1F]) + bytes([0xBA]) + _w(0x0140) + bytes([0x89, 0xD8])
+            + bytes([0xCD, 0x21]) + _PAD)
+    assert setvec_targets(code, [], 0x100) == {}
+
+
+@needs_ndisasm
+def test_setvec_other_dos_function_is_ignored():
+    from tpfidb.tpnames import setvec_targets
+    code = (bytes([0x0E, 0x1F]) + bytes([0xBA]) + _w(0x0140) + bytes([0xB8]) + _w(0x3524)
+            + bytes([0xCD, 0x21]) + _PAD)
+    assert setvec_targets(code, [], 0x100) == {}
+
+
+@needs_ndisasm
+def test_setvec_halves_mov_ds_and_consecutive_vectors():
+    """AH and AL loaded apart; DS = CS through `MOV AX,CS; MOV DS,AX`; a function-25h INT keeps
+    the registers, so the second set-vector still sees DS; a relocated DX gives nothing."""
+    from tpfidb.tpnames import setvec_sites, setvec_targets
+    code = (bytes([0x8C, 0xC8, 0x8E, 0xD8])                       # 0000 mov ax,cs / mov ds,ax
+            + bytes([0xBA]) + _w(0x0150)                          # 0004 mov dx,0150h
+            + bytes([0xB4, 0x25, 0xB0, 0x00])                     # 0007 mov ah,25h / mov al,0
+            + bytes([0xCD, 0x21])                                 # 000b int 21h
+            + bytes([0xBA]) + _w(0x0160)                          # 000d mov dx,0160h
+            + bytes([0xB8]) + _w(0x253F) + bytes([0xCD, 0x21])    # 0010 mov ax,253fh / int 21h
+            + bytes([0xBA]) + _w(0x0123)                          # 0015 mov dx,SEG (reloc 0016)
+            + bytes([0xB8]) + _w(0x2523) + bytes([0xCD, 0x21])    # 0018
+            + _PAD)
+    assert setvec_targets(code, [], 0x100, {0x0016}) == {0x00: {0x150}, 0x3F: {0x160}}
+    assert setvec_sites(code, [], 0x100, {0x0016}) == [(0x0B, 0x00, {0x150}),
+                                                        (0x13, 0x3F, {0x160})]
+
+
+@needs_ndisasm
+def test_setvec_sp_write_drops_the_tracked_stack():
+    """PUSH BX; PUSH CS; ADD SP,2; POP DS pops BX's slot, not CS: DS is not known to be CS."""
+    from tpfidb.tpnames import setvec_targets
+    tail = bytes([0xBA]) + _w(0x0140) + bytes([0xB8]) + _w(0x2524) + bytes([0xCD, 0x21]) + _PAD
+    good = bytes([0x53, 0x0E, 0x1F]) + tail                         # push bx/push cs/pop ds
+    bad = bytes([0x53, 0x0E, 0x83, 0xC4, 0x02, 0x1F]) + tail        # ... add sp,2 / pop ds
+    assert setvec_targets(good, [], 0x100) == {0x24: {0x140}}
+    assert setvec_targets(bad, [], 0x100) == {}
+
+
+@needs_ndisasm
+def test_ordered_stored_targets_orders_by_first_store():
+    from tpfidb.tpnames import ordered_stored_targets
+    code = (bytes([0xC7, 0x45, 0x10]) + _w(0x0050)      # 0000 mov word [di+10h],0050h
+            + bytes([0x8C, 0x4D, 0x12])                  # 0005 mov [di+12h],cs   -> 0050
+            + bytes([0xB8]) + _w(0x0040)                 # 0008 mov ax,0040h
+            + bytes([0x89, 0x45, 0x14])                  # 000b mov [di+14h],ax
+            + bytes([0x8C, 0x4D, 0x16])                  # 000e mov [di+16h],cs   -> 0040
+            + bytes([0xC7, 0x45, 0x18]) + _w(0x0050)     # 0011 mov word [di+18h],0050h (again)
+            + bytes([0x8C, 0x4D, 0x1A])                  # 0016 mov [di+1ah],cs
+            + bytes([0xC3]) * 0x80)
+    assert ordered_stored_targets(code, [], 0x100, set(), (0, len(code))) == [0x50, 0x40]
+    # a span from the second store on: 0040 is first stored before 0050's second store
+    assert ordered_stored_targets(code, [], 0x100, set(), (0x0B, len(code))) == [0x40, 0x50]
+    assert ordered_stored_targets(code, [], 0x100, set(), (0x19, len(code))) == []
+
+
+@needs_ndisasm
+@pytest.mark.parametrize("code", [
+    # path B (taken by nothing special) sets only AL = 24h; path A sets AX = 2524h, then AL = 0
+    bytes([0x0E, 0x1F, 0x84, 0xC9, 0x74, 0x04, 0xB0, 0x24, 0xEB, 0x06,
+           0xB0, 0x24, 0xB4, 0x25, 0xB0, 0x00]),
+    # the same two paths swapped: the jump skips to the AL-only path
+    bytes([0x0E, 0x1F, 0x84, 0xC9, 0x74, 0x08, 0xB0, 0x24, 0xB4, 0x25, 0xB0, 0x00,
+           0xEB, 0x02, 0xB0, 0x24]),
+], ids=["al-only-falls-through", "al-only-jumped-to"])
+def test_setvec_halves_never_pair_across_a_join(code):
+    """Both paths reach `MOV AH,25h; MOV DX,0140h; INT 21h`; one with AL = 24h, the other with
+    AL = 00h: the vector is not one value, so nothing is found (a stale AL key once gave 24h)."""
+    from tpfidb.tpnames import setvec_targets
+    tail = bytes([0xB4, 0x25, 0xBA]) + _w(0x0140) + bytes([0xCD, 0x21]) + _PAD
+    assert setvec_targets(code + tail, [], 0x100) == {}
+
+
+@needs_ndisasm
+def test_setvec_requires_one_dx_value():
+    """DX = 0140h on one path and 0150h on the other: no site."""
+    from tpfidb.tpnames import setvec_sites
+    code = (bytes([0x0E, 0x1F, 0x84, 0xC9, 0x74, 0x05]) + bytes([0xBA]) + _w(0x0140)
+            + bytes([0xEB, 0x03]) + bytes([0xBA]) + _w(0x0150)
+            + bytes([0xB8]) + _w(0x2524) + bytes([0xCD, 0x21]) + _PAD)
+    assert setvec_sites(code, [], 0x100) == []
+
+
+# System block A (10 bytes): push cs / pop ds / mov dx,000bh / mov ax,2524h / int 21h: C's
+# second instruction (EXE 1001:000b, full-link 0000:000f) handed to DOS as the 24h handler
+A_SETVEC = (bytes([0x0E, 0x1F, 0xBA]) + _w(0x000B) + bytes([0xB8]) + _w(0x2524)
+            + bytes([0xCD, 0x21]))
+
+
+def _setvec_src(tmp_path, name, vector):
+    d = tmp_path / "rtl"
+    d.mkdir(exist_ok=True)
+    (d / "T.ASM").write_text(f"CODE\tSEGMENT\tBYTE PUBLIC\nGo:\n\tMOV\tDX,OFFSET {name}\n"
+                             f"\tMOV\tAX,dosSetInt*256+{vector}\n\tINT\tDOS\n"
+                             "CODE\tENDS\n\tEND\n")
+    return d
+
+
+@needs_ndisasm
+def test_tpnames_offset_src_seeds_setvec_target(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path, a=A_SETVEC)
+    row = [f"System,0013,0000:000f,InC,internal,M.ASM:3,e,{REV}"]
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row, "--offset-src",
+                         _setvec_src(tmp_path, "InC", "24H"))
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.source) for x in read_names(out)] == [
+        ("1001:000b", "InC", "rtlsrc")]
+    assert (tmp_path / "s.csv").read_text().splitlines() == [
+        "address,noreturn", "1001:0000,0", "1001:000a,0", "1001:000b,0"]
+    assert "rtlsrc seeds 1; InC in entry 2 [set vector]" in r.stdout.splitlines()
+    # without --offset-src the rule is off
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row)
+    assert read_names(out) == []
+    # a pending row names nothing, even where the bytes and the source agree
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl,
+                         [f"System,0013,0000:000f,InC,internal,M.ASM:3,e,pending"],
+                         "--offset-src", _setvec_src(tmp_path, "InC", "24H"))
+    assert r.returncode == 0, r.stderr
+    assert read_names(out) == []
+    assert "set vector" not in r.stdout
+    # the source hands the label to DOS for another vector: skipped, with its own reason
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row, "--offset-src",
+                         _setvec_src(tmp_path, "InC", "23H"))
+    assert read_names(out) == []
+    assert ("rtlsrc skipped 1; System.InC (set-vector target, but the RTL source hands it to "
+            "DOS for no such vector)") in r.stdout.splitlines()

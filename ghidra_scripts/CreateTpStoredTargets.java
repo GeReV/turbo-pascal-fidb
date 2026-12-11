@@ -25,6 +25,16 @@
 //   forgets every register. The target must lie in the same initialized, executable memory
 //   block, at an address that holds no function, no defined data, and no instruction other
 //   than one starting there. Targets inside an existing function's body are skipped too.
+//   Set-vector candidates (derived-names work; tpnames' set-vector rule, the TpFlow class at
+//   the end of this file): an INT 21h where AX holds one value with AH = 25h (DOS set
+//   vector), DX exactly one unrelocated 16-bit immediate (the handler offset) and DS is known
+//   to be this segment (PUSH CS; POP DS, or MOV DS,reg with reg = CS). Interrupt handlers the
+//   runtime hands to DOS (Int00/24/3FHandler, Crt's CtrlBreak) are found so. A DX that points
+//   into data (DS loaded from anything else) is no candidate. Same runs, same block and same
+//   target checks as the stored rule; a target both rules find counts as stored.
+//   Note: within one run, jumps across a function entry are followed (the entry itself
+//   still starts with nothing known), where tpnames cuts its decode spans at starts. The
+//   effect is at most extra candidates, which the Function ID guard removes.
 //   After a round's kept functions exist, the next round adds (a) stored targets in their
 //   newly disassembled code (FileOpen stores FileRead's offset, for example) and (b) the
 //   direct near CALL targets inside them that have no function (FileOpen calls FileAppend);
@@ -70,7 +80,8 @@
 // same functions and creates nothing new that stays.
 //
 // Output: one line per candidate,
-//   TPSTORED<TAB>address<TAB>kind (stored|call)<TAB>result<TAB>detail
+//   TPSTORED<TAB>address<TAB>kind (stored|setvec|call)<TAB>result<TAB>detail
+//   (a dry run's setvec line has detail `vector NNh`)
 //   result: kept, removed, existing, inside, data, conflict, would-create (dry run)
 // Sentinels (headless exits 0 whatever a script does; callers must look for them):
 //   CREATETPSTOREDTARGETS OK mode=<apply|dry-run> candidates=<n> created=<c> kept=<k>
@@ -257,6 +268,7 @@ public class CreateTpStoredTargets extends GhidraScript {
 
 	private int nCand, nCreated, nKept, nRemoved, nSkipped;
 	private final Set<Address> seen = new HashSet<>();
+	private final Map<Address, String> detail = new HashMap<>();   // setvec: "vector NNh"
 
 	private void work() throws Exception {
 		FidService service = new FidService();
@@ -270,6 +282,11 @@ public class CreateTpStoredTargets extends GhidraScript {
 			Map<Address, String> cands = new TreeMap<>();
 			for (Address t : storedTargets()) {
 				cands.put(t, "stored");
+			}
+			for (Map.Entry<Address, String> e : setvecTargets().entrySet()) {
+				if (cands.putIfAbsent(e.getKey(), "setvec") == null) {
+					detail.put(e.getKey(), e.getValue());
+				}
 			}
 			if (fresh != null && !noCalls) {
 				for (Function f : fresh) {
@@ -292,7 +309,8 @@ public class CreateTpStoredTargets extends GhidraScript {
 					line(e.getKey(), e.getValue(), why.split(" ", 2)[0], why);
 				}
 				else if (dryRun) {
-					line(e.getKey(), e.getValue(), "would-create", "");
+					line(e.getKey(), e.getValue(), "would-create",
+						detail.getOrDefault(e.getKey(), ""));
 				}
 				else {
 					create.put(e.getKey(), e.getValue());
@@ -538,6 +556,62 @@ public class CreateTpStoredTargets extends GhidraScript {
 			}
 		}
 		return out;
+	}
+
+	/** Set-vector targets (tpnames' set-vector rule, TpFlow with segment tracking) over the
+	 *  same runs as storedTargets: target address -> "vector NNh" (the vectors joined by
+	 *  "," when one offset is set for several). */
+	private Map<Address, String> setvecTargets() {
+		Map<Address, Set<Integer>> vecs = new TreeMap<>();
+		for (MemoryBlock b : currentProgram.getMemory().getBlocks()) {
+			if (!b.isInitialized() || !b.isExecute() ||
+				!(b.getStart() instanceof SegmentedAddress)) {
+				continue;
+			}
+			List<Instruction> run = new ArrayList<>();
+			for (Instruction i : currentProgram.getListing().getInstructions(
+				new AddressSet(b.getStart(), b.getEnd()), true)) {
+				if (!run.isEmpty() &&
+					!run.get(run.size() - 1).getMaxAddress().next().equals(i.getMinAddress())) {
+					runSetvec(run, b, vecs);
+					run = new ArrayList<>();
+				}
+				run.add(i);
+			}
+			if (!run.isEmpty()) {
+				runSetvec(run, b, vecs);
+			}
+		}
+		Map<Address, String> out = new TreeMap<>();
+		for (Map.Entry<Address, Set<Integer>> e : vecs.entrySet()) {
+			StringJoiner j = new StringJoiner(",");
+			for (int v : e.getValue()) {
+				j.add(String.format("%02xh", v));
+			}
+			out.put(e.getKey(), "vector " + j);
+		}
+		return out;
+	}
+
+	private void runSetvec(List<Instruction> run, MemoryBlock blk,
+			Map<Address, Set<Integer>> out) {
+		Set<Integer> entries = new HashSet<>();
+		for (int i = 0; i < run.size(); i++) {
+			if (getFunctionAt(run.get(i).getMinAddress()) != null) {
+				entries.add(i);
+			}
+		}
+		TpFlow f = new TpFlow(currentProgram, blk, run, entries, true);
+		for (TpFlow.Site s : f.setvecSites()) {
+			SegmentedAddress at = (SegmentedAddress) run.get(s.index()).getMinAddress();
+			SegmentedAddressSpace sp = (SegmentedAddressSpace) at.getAddressSpace();
+			for (int off : s.targets()) {
+				Address t = sp.getAddress(at.getSegment(), off);
+				if (blk.contains(t)) {
+					out.computeIfAbsent(t, k -> new TreeSet<>()).add(s.vector());
+				}
+			}
+		}
 	}
 
 	private Set<Address> runTargets(List<Instruction> dis, MemoryBlock blk) throws Exception {
@@ -817,4 +891,518 @@ public class CreateTpStoredTargets extends GhidraScript {
 		}
 		return (int) (disp & 0xffff);
 	}
+
+	// --- TpFlow BEGIN: identical in ApplyTpPrototypes.java and CreateTpStoredTargets.java (a
+	// test compares the two copies; each script stays one file, so a vendored copy works) ---
+
+	/**
+	 * The byte data-flow pass of tp-fidb's `tpnames` (`_span_flow`, `_store_sites`,
+	 * `setvec_sites`), over instructions in address order. Values are abstract: an Integer
+	 * (an unrelocated 16-bit immediate) or SEGV (this segment: CS, or an immediate relocated
+	 * to the instruction's own segment). Each register holds a set of values (one per path);
+	 * at a join a register keeps the union only where every path knows it. A register is held
+	 * whole (AX) or as known byte halves (AL/AH), never both, so a join never pairs a half from
+	 * one path with a whole from another. Flow follows the direct jumps inside the list and
+	 * falls through to the next instruction. Where the list has a gap (bytes not
+	 * disassembled, which tpnames would decode), the instruction after it gets an empty state
+	 * as a predecessor: nothing is known there, as in tpnames, where the decoded gap bytes
+	 * reach it with nothing known. Code no flow reaches starts with nothing known, and so does
+	 * an index in `entries`. A store pair never spans a gap. Targets are kept only inside the
+	 * block (`blk`), as tpnames keeps them inside the segment (0 <= t < its length). Any instruction the pass does not model
+	 * (a CALL, a LOOP, a string or multiply instruction, ...) forgets every register.
+	 * `segs` (the set-vector rule) adds: PUSH/POP through a value stack (a write to SP drops
+	 * it), DS and ES from `POP` or `MOV seg,reg`, byte immediates into AL/AH/..., and an INT 21h
+	 * of function 25h (all AX values with AH = 25h) keeps the registers; every other INT, and
+	 * without `segs` every POP and INT, forgets them. Stores are MOVs to memory (key: base
+	 * registers + displacement, the segment override ignored, as tpnames' `_mem_key`) and
+	 * STOSW. A write to a 32-bit register (66h prefix) forgets its 16-bit register, and a
+	 * 32-bit register carries no value, as in tpnames.
+	 * One difference: getFlows() also follows a direct far JMP whose target is in the list, where
+	 * tpnames follows near jumps only. Harmless: such a target lies outside an installer's
+	 * body, or the extra edge only merges more paths, which fails closed.
+	 */
+	static final class TpFlow {
+		static final Object SEGV = "SEG";
+		static final String STK = "_STK";
+		static final int DOS_SETVEC = 0x25;
+		static final Set<String> R16 = Set.of("AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI");
+		static final Map<String, String> HALF_OF = Map.of("AL", "AX", "AH", "AX", "CL", "CX",
+			"CH", "CX", "DL", "DX", "DH", "DX", "BL", "BX", "BH", "BX");
+		static final Map<String, List<String>> HALVES = Map.of("AX", List.of("AL", "AH"),
+			"CX", List.of("CL", "CH"), "DX", List.of("DL", "DH"), "BX", List.of("BL", "BH"));
+		static final Set<String> KNOWN = Set.of("MOV", "ADD", "SUB", "ADC", "SBB", "AND", "OR",
+			"XOR", "INC", "DEC", "NEG", "NOT", "SHL", "SHR", "SAL", "SAR", "ROL", "ROR", "RCL",
+			"RCR", "LEA");
+		static final Set<String> NOWR = Set.of("CMP", "TEST", "PUSH", "CLD", "STD", "CLC", "STC",
+			"CMC", "CLI", "STI", "NOP");
+
+		/** A store: STOS, or a memory key (base registers) with its displacement. */
+		record St(String key, int disp, Set<Object> vals) {
+		}
+
+		/** A set-vector site: the INT 21h's index, the vector, the handler offsets. */
+		record Site(int index, int vector, Set<Integer> targets) {
+		}
+
+		final List<Instruction> dis;
+		final Program prog;
+		final MemoryBlock blk;
+		final boolean segs;
+		final Map<Integer, St> stores = new TreeMap<>();
+		final TreeMap<Integer, Map<String, Object>> ints = new TreeMap<>();
+
+		TpFlow(Program prog, MemoryBlock blk, List<Instruction> dis, Set<Integer> entries,
+				boolean segs) {
+			this.prog = prog;
+			this.blk = blk;
+			this.dis = dis;
+			this.segs = segs;
+			run(entries);
+		}
+
+		@SuppressWarnings("unchecked")
+		private static Set<Object> vals(Map<String, Object> st, String r) {
+			return (Set<Object>) st.get(r);
+		}
+
+		@SuppressWarnings("unchecked")
+		private static List<Set<Object>> stack(Map<String, Object> st) {
+			return (List<Set<Object>>) st.get(STK);
+		}
+
+		private static void kill(Map<String, Object> st, String reg) {
+			st.remove(reg);
+			if (reg.equals("SP")) {
+				st.remove(STK);
+			}
+			for (String h : HALVES.getOrDefault(reg, List.of())) {
+				st.remove(h);
+			}
+		}
+
+		/** Byte register `half` := the constant `val` (see the class comment). */
+		private static void setHalf(Map<String, Object> st, String half, int val) {
+			String reg = HALF_OF.get(half);
+			String lo = HALVES.get(reg).get(0);
+			String hi = HALVES.get(reg).get(1);
+			boolean isLo = half.equals(lo);
+			Set<Object> whole = vals(st, reg);
+			if (whole != null && !whole.isEmpty() &&
+				whole.stream().allMatch(v -> v instanceof Integer)) {
+				Set<Object> u = new HashSet<>();
+				for (Object o : whole) {
+					int v = (Integer) o;
+					u.add(isLo ? (v & 0xff00) | val : (v & 0xff) | val << 8);
+				}
+				st.put(reg, u);
+				st.remove(lo);
+				st.remove(hi);
+				return;
+			}
+			Set<Object> other = vals(st, isLo ? hi : lo);
+			kill(st, reg);
+			if (other == null) {
+				st.put(half, new HashSet<>(Set.of(val)));
+				return;
+			}
+			Set<Object> u = new HashSet<>();
+			for (Object o : other) {
+				int ov = (Integer) o;
+				u.add(isLo ? ov << 8 | val : val << 8 | ov);
+			}
+			st.put(reg, u);
+		}
+
+		/** The 16-bit general register a register write touches (AL, AH, AX or EAX -> AX). */
+		private static String gp(Register r) {
+			if (r == null) {
+				return null;
+			}
+			String n = r.getName();
+			if (R16.contains(n)) {
+				return n;
+			}
+			if (HALF_OF.containsKey(n)) {
+				return HALF_OF.get(n);
+			}
+			if (n.length() == 3 && n.startsWith("E") && R16.contains(n.substring(1))) {
+				return n.substring(1);
+			}
+			return null;
+		}
+
+		private static int storeSize(Instruction d) {
+			for (PcodeOp op : d.getPcode()) {
+				if (op.getOpcode() == PcodeOp.STORE) {
+					return op.getInput(2).getSize();
+				}
+			}
+			return 0;
+		}
+
+		/** The 16-bit immediate ending the instruction: an Integer, SEGV, or null. */
+		private Object imm(Instruction d) throws Exception {
+			if (d.getLength() < 3) {
+				return null;
+			}
+			byte[] b = d.getBytes();
+			int v = (b[b.length - 2] & 0xff) | (b[b.length - 1] & 0xff) << 8;
+			Address at = d.getMinAddress().add(d.getLength() - 2);
+			if (prog.getRelocationTable().hasRelocation(at)) {
+				int seg = ((SegmentedAddress) d.getMinAddress()).getSegment();
+				return v == seg ? SEGV : null;
+			}
+			return v;
+		}
+
+		private static boolean isImm(Instruction d, int op) {
+			int t = d.getOperandType(op);
+			return d.getRegister(op) == null && OperandType.isScalar(t) &&
+				!OperandType.isDynamic(t);
+		}
+
+		/** Base registers of memory operand 0 ("BX+SI"), or null for none or not memory. */
+		private static String memKey(Instruction d) {
+			List<String> regs = new ArrayList<>();
+			for (Object o : d.getOpObjects(0)) {
+				if (o instanceof Register r) {
+					if (R16.contains(r.getName())) {
+						regs.add(r.getName());
+					}
+					else if (!List.of("CS", "DS", "ES", "SS").contains(r.getName())) {
+						return null;
+					}
+				}
+			}
+			Collections.sort(regs);
+			return String.join("+", regs);
+		}
+
+		private static int memDisp(Instruction d) {
+			long disp = 0;
+			for (Object o : d.getOpObjects(0)) {
+				if (o instanceof Scalar s) {
+					disp += s.getSignedValue();
+				}
+				else if (o instanceof SegmentedAddress a) {
+					disp += a.getSegmentOffset();
+				}
+				else if (o instanceof Address a) {
+					disp += a.getOffset();
+				}
+			}
+			return (int) (disp & 0xffff);
+		}
+
+		/** dis[i] and dis[i + 1] are adjacent in memory. */
+		private boolean adjacent(int i) {
+			return dis.get(i + 1).getMinAddress().equals(dis.get(i).getMaxAddress().next());
+		}
+
+		/** dis[i..j] are adjacent in memory (no gap between them). */
+		private boolean contiguous(int i, int j) {
+			for (int k = i; k < j; k++) {
+				if (!adjacent(k)) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/** Offset `off` in the segment of dis[i] lies in the block. */
+		private boolean inBlock(int i, int off) {
+			SegmentedAddress a = (SegmentedAddress) dis.get(i).getMinAddress();
+			Address t = ((SegmentedAddressSpace) a.getAddressSpace()).getAddress(a.getSegment(),
+				off & 0xffff);
+			return blk.contains(t);
+		}
+
+		private static boolean isSeg(Register r, String... names) {
+			return r != null && List.of(names).contains(r.getName());
+		}
+
+		private void run(Set<Integer> entries) {
+			int n = dis.size();
+			Map<Address, Integer> idx = new HashMap<>();
+			for (int i = 0; i < n; i++) {
+				idx.put(dis.get(i).getMinAddress(), i);
+			}
+			List<Map<String, Object>> states = new ArrayList<>(Collections.nCopies(n, null));
+			Deque<Integer> work = new ArrayDeque<>();
+			for (int j = 1; j < n; j++) {
+				if (!adjacent(j - 1)) {
+					states.set(j, new HashMap<>());   // a gap before j: nothing known at j
+					work.push(j);
+				}
+			}
+			int guard = 0;
+			int first = 0;
+			while (true) {
+				if (work.isEmpty()) {
+					while (first < n && states.get(first) != null) {
+						first++;
+					}
+					if (first == n) {
+						break;
+					}
+					states.set(first, new HashMap<>());
+					work.push(first);
+					continue;
+				}
+				if (++guard > 50 * n + 100) {
+					throw new IllegalStateException("data-flow pass did not converge");
+				}
+				int i = work.pop();
+				Map<String, Object> st = new HashMap<>(states.get(i));
+				Instruction d = dis.get(i);
+				String mn = d.getMnemonicString().toUpperCase();
+				List<Integer> nxt = new ArrayList<>();
+				boolean terminal = false;
+				try {
+					if (mn.equals("MOV") && d.getNumOperands() == 2) {
+						Register dst = d.getRegister(0);
+						Register src = d.getRegister(1);
+						int size = storeSize(d);
+						String key = size > 0 ? memKey(d) : null;
+						boolean half = dst != null && HALF_OF.containsKey(dst.getName());
+						Set<Object> val;
+						if (segs && half && isImm(d, 1)) {
+							byte[] b = d.getBytes();
+							setHalf(st, dst.getName(), b[b.length - 1] & 0xff);
+							val = null;
+							key = null;
+							dst = null;
+						}
+						else if (size == 1 || half) {
+							val = null;
+						}
+						else if (isSeg(src, "CS")) {
+							val = Set.of(SEGV);
+						}
+						else if (src != null && R16.contains(src.getName())) {
+							val = vals(st, src.getName());
+						}
+						else if (src != null || !isImm(d, 1)) {
+							val = null;
+						}
+						else {
+							Object v = imm(d);
+							val = v == null ? null : Set.of(v);
+						}
+						if (key != null) {
+							stores.put(i, new St(key, memDisp(d), val));
+						}
+						else if (size > 0 || dst == null) {
+							// a store this pass cannot key, or a half already set
+						}
+						else if (segs && isSeg(dst, "DS", "ES")) {
+							if (val == null) {
+								st.remove(dst.getName());
+							}
+							else {
+								st.put(dst.getName(), val);
+							}
+						}
+						else if (R16.contains(dst.getName())) {
+							kill(st, dst.getName());
+							if (val != null) {
+								st.put(dst.getName(), val);
+							}
+						}
+						else if (gp(dst) != null) {
+							kill(st, gp(dst));
+						}
+					}
+					else if (mn.equals("STOSW")) {
+						stores.put(i, new St("STOS", 0, vals(st, "AX")));
+						st.remove("DI");
+					}
+					else if (KNOWN.contains(mn)) {
+						String r = gp(d.getRegister(0));
+						if (r != null) {
+							kill(st, r);
+						}
+					}
+					else if (segs && mn.equals("PUSH")) {
+						Register r = d.getRegister(0);
+						Set<Object> v = null;
+						if (isSeg(r, "CS")) {
+							v = Set.of(SEGV);
+						}
+						else if (r != null && (R16.contains(r.getName()) ||
+							isSeg(r, "DS", "ES", "SS"))) {
+							v = vals(st, r.getName());
+						}
+						List<Set<Object>> stk = stack(st);
+						List<Set<Object>> grown =
+							stk == null ? new ArrayList<>() : new ArrayList<>(stk);
+						grown.add(v);
+						st.put(STK, grown);
+					}
+					else if (NOWR.contains(mn)) {
+						// nothing
+					}
+					else if (segs && mn.equals("POP") && d.getRegister(0) != null &&
+						(R16.contains(d.getRegister(0).getName()) ||
+							isSeg(d.getRegister(0), "DS", "ES"))) {
+						String r = d.getRegister(0).getName();
+						List<Set<Object>> stk = stack(st);
+						Set<Object> v = null;
+						if (stk != null && !stk.isEmpty()) {
+							v = stk.get(stk.size() - 1);
+							st.put(STK, new ArrayList<>(stk.subList(0, stk.size() - 1)));
+						}
+						else {
+							st.remove(STK);
+						}
+						kill(st, r);
+						if (v != null) {
+							st.put(r, v);
+						}
+					}
+					else if (segs && mn.equals("INT")) {
+						Scalar s = d.getScalar(0);
+						boolean dos = s != null && s.getUnsignedValue() == 0x21;
+						if (dos) {
+							ints.put(i, new HashMap<>(st));
+						}
+						Set<Object> ax = vals(st, "AX");
+						if (!(dos && ax != null && !ax.isEmpty() && ax.stream().allMatch(
+							v -> v instanceof Integer iv && iv >> 8 == DOS_SETVEC))) {
+							st = new HashMap<>();
+						}
+					}
+					else if (mn.startsWith("J")) {
+						FlowType ft = d.getFlowType();
+						if (!ft.isComputed()) {
+							for (Address t : d.getFlows()) {
+								Integer j = idx.get(t);
+								if (j != null) {
+									nxt.add(j);
+								}
+							}
+						}
+						if (!ft.isConditional()) {
+							terminal = true;
+						}
+					}
+					else if (mn.equals("RET") || mn.equals("RETF") || mn.equals("IRET")) {
+						terminal = true;
+					}
+					else {
+						st = new HashMap<>();
+					}
+				}
+				catch (Exception e) {
+					throw new IllegalStateException("data-flow pass at " + d.getMinAddress() +
+						": " + e, e);
+				}
+				if (!terminal && i + 1 < n && adjacent(i)) {
+					nxt.add(i + 1);
+				}
+				for (int j : nxt) {
+					Map<String, Object> in = entries.contains(j) ? new HashMap<>() : st;
+					Map<String, Object> old = states.get(j);
+					if (old == null) {
+						states.set(j, new HashMap<>(in));
+						work.push(j);
+						continue;
+					}
+					Map<String, Object> merged = new HashMap<>();
+					for (String r : old.keySet()) {
+						if (!r.equals(STK) && in.containsKey(r)) {
+							Set<Object> u = new HashSet<>(vals(old, r));
+							u.addAll(vals(in, r));
+							merged.put(r, u);
+						}
+					}
+					if (old.containsKey(STK) && Objects.equals(old.get(STK), in.get(STK))) {
+						merged.put(STK, old.get(STK));
+					}
+					if (!merged.equals(old)) {
+						states.set(j, merged);
+						work.push(j);
+					}
+				}
+			}
+		}
+
+		/** (store index, target offsets) of every far-pointer store pair (`_store_sites`). */
+		TreeMap<Integer, Set<Integer>> storeSites() {
+			int n = dis.size();
+			TreeMap<Integer, Set<Integer>> out = new TreeMap<>();
+			for (Map.Entry<Integer, St> e : stores.entrySet()) {
+				int i = e.getKey();
+				St s = e.getValue();
+				if (s.vals() == null || s.vals().isEmpty() || s.vals().contains(SEGV)) {
+					continue;
+				}
+				boolean pair = false;
+				if (s.key().equals("STOS")) {
+					for (int j : new int[] { i + 1, i + 2 }) {
+						if (j < n && stores.containsKey(j)) {
+							St s2 = stores.get(j);
+							pair = s2.key().equals("STOS") && Set.of(SEGV).equals(s2.vals()) &&
+								contiguous(i, j);
+							break;
+						}
+					}
+				}
+				else if (stores.containsKey(i + 1)) {
+					St s2 = stores.get(i + 1);
+					pair = !s2.key().equals("STOS") && Set.of(SEGV).equals(s2.vals()) &&
+						s2.key().equals(s.key()) && s2.disp() == ((s.disp() + 2) & 0xffff) &&
+						contiguous(i, i + 1);
+				}
+				if (pair) {
+					Set<Integer> t = new TreeSet<>();
+					for (Object v : s.vals()) {
+						if (v instanceof Integer iv && inBlock(i, iv)) {
+							t.add(iv);
+						}
+					}
+					out.put(i, t);
+				}
+			}
+			return out;
+		}
+
+		/** Distinct stored targets ordered by their first store, ties by offset
+		 *  (`ordered_stored_targets`). */
+		List<Integer> orderedStoredTargets() {
+			Map<Integer, Integer> first = new HashMap<>();
+			for (Map.Entry<Integer, Set<Integer>> e : storeSites().entrySet()) {
+				for (int t : e.getValue()) {
+					first.putIfAbsent(t, e.getKey());
+				}
+			}
+			List<Integer> out = new ArrayList<>(first.keySet());
+			out.sort(Comparator.comparing((Integer t) -> first.get(t)).thenComparing(t -> t));
+			return out;
+		}
+
+		/** Every INT 21h where DS is this segment, AX one value with AH = 25h and DX one
+		 *  unrelocated immediate (`setvec_sites`); needs `segs`. */
+		List<Site> setvecSites() {
+			List<Site> out = new ArrayList<>();
+			for (Map.Entry<Integer, Map<String, Object>> e : ints.entrySet()) {
+				Map<String, Object> st = e.getValue();
+				Set<Object> ax = vals(st, "AX");
+				Set<Object> dx = vals(st, "DX");
+				if (!Set.of(SEGV).equals(vals(st, "DS")) || ax == null || ax.size() != 1 ||
+					dx == null || dx.size() != 1) {
+					continue;
+				}
+				Object v = ax.iterator().next();
+				Object t = dx.iterator().next();
+				if (!(v instanceof Integer iv) || iv >> 8 != DOS_SETVEC ||
+					!(t instanceof Integer it) || !inBlock(e.getKey(), it)) {
+					continue;
+				}
+				out.add(new Site(e.getKey(), iv & 0xff, new TreeSet<>(Set.of(it))));
+			}
+			return out;
+		}
+	}
+	// --- TpFlow END
 }

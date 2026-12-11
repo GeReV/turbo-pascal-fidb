@@ -10,6 +10,7 @@ Crt.CrtOpen,confirm,file-routines: new FID name (stored-offset seed or TFIO row)
 Crt.CrtRead,confirm,file-routines: new FID name (stored-offset seed); result uint16:AX by protos.ASM_RESULTS (CRT.ASM:649-653), after review; reviewed
 Crt.CrtSetup,unknown-ok,
 Crt.CrtWrite,confirm,file-routines: new FID name (stored-offset seed or TFIO row); reviewed
+Crt.CtrlBreak,unknown-ok,derived-names: new FID name (set-vector seed); interrupt handler entered by INT (IRET), installed by DOS set-vector: no Pascal prototype
 Crt.DelLine,confirm,
 Crt.Delay,confirm,
 Crt.DirectWrite,reject,rejected: two params share one register
@@ -275,6 +276,7 @@ System.InitEM86,unknown-ok,
 System.InitEM87,unknown-ok,
 System.InitRand,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.InitTurbo,unknown-ok,
+System.Int24Handler,unknown-ok,derived-names: new FID name (set-vector seed); interrupt handler entered by INT (IRET), installed by DOS set-vector: no Pascal prototype
 System.Int2Str,unknown-ok,
 System.LongDiv,unknown-ok,
 System.LongMul,confirm,
