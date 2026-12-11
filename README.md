@@ -87,8 +87,10 @@ alone; the derived names are scored separately.
   - End-to-end on 48 unnamed probe imports (step 1b, Function ID, sidecar): 138 derived,
     0 wrong.
   - Limits: 6.0 HeapFailure's right scores are self-confirming (its truth row comes from the
-    same store); the Crt relations rest on one probe per slug; where auto-analysis runs the
-    main program into InitTurbo, its relations derive nothing.
+    same store); the Crt relations rest on one probe per slug. Where auto-analysis runs the
+    main program into InitTurbo (20 of the 48 probes), its relations derived nothing in r9.
+    Step 1b's `farcall` split now fixes that with the same `dist/r9` files: 194 derived
+    end-to-end, 0 wrong (`reports/initturbo-split.md`).
 - **Outside check** (an independent TP 6.0 program, with step 1b): 60 Function ID matches
   (r8: 59; the new one Int24Handler), 6 derived names right, 0 wrong, 37 prototypes applied
   (r8: 36; the new one FileClose).
@@ -407,8 +409,28 @@ routines, with the right return-address size, so callers count the stack correct
    DOS (an INT 21h set-vector with DS = CS; `setvec` lines in its log). It then asks
    Function ID itself, and keeps only the functions it matches to a single name; every
    other candidate is removed again. The near-call targets inside kept functions are
-   handled the same way. Run it after auto-analysis and before step 3, in the same headless
-   run as the import or afterwards with `-process`:
+   handled the same way.
+   - **Far-call splits (`farcall`).** It also splits out a direct far call's target that lies
+     inside another function's body. This is how auto-analysis loses `System.InitTurbo` in
+     20 of the 48 probes (`reports/initturbo-split.md`): `entry` falls through the closing
+     call to `Halt` into the padding before System. When the padding is odd, a junk
+     instruction crosses the block boundary and swallows InitTurbo's first instruction.
+   - The target counts only when it is either an instruction start other than that
+     function's entry, or inside an instruction that starts in another memory block. A target
+     inside an instruction of its own block is never a candidate.
+   - In the second case the straddling instruction must start in the containing function's
+     body. A function this script created is never split.
+   - The script clears the straddling instruction, creates the function and trims the
+     containing body. If Function ID does not name the new function, or on a failure, a
+     cancel or `--undo`, the script removes the split function and its code. It then
+     disassembles the straddling instruction again, puts back the bookmarks its bytes carried
+     (the "conflicting instruction" error included), and restores the containing body.
+     References that analysis had added from the straddling instruction are not restored (the
+     probes have none). Kept splits keep their undo record in the program's property map
+     `TP stored target split`.
+
+   Run it after auto-analysis and before step 3, in the same headless run as the import or
+   afterwards with `-process`:
 
    ```bash
    scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -process TARGET.EXE -noanalysis \
@@ -422,10 +444,13 @@ routines, with the right return-address size, so callers count the stack correct
      `turbo-pascal-real-mode.fidb` at the repo root (= `dist/r9/`).
    - `--dry-run` lists the first round's candidates and changes nothing.
    - `--undo` removes every function it created (kept or, after a failure, tentative), with
-     its bookmark. The instructions disassembled for them stay.
+     its bookmark. The instructions disassembled for them stay, except at a far-call split,
+     which is restored exactly.
    - The kept functions stay unnamed until Function ID runs. They carry the function tag
      `TP_STORED_TARGET` and an Analysis bookmark in the category `TP stored target`.
-   - The log must contain `CREATETPSTOREDTARGETS OK`.
+   - The log must contain `CREATETPSTOREDTARGETS OK`. Its line also counts
+     `farcall_candidates`, `farcall_kept`, `farcall_removed` and `farcall_deferred`; the
+     `--undo` line counts `farcall_restored`.
    - **Limits:** it only creates what Function ID can name. FileClose is too small for
      Function ID's score threshold (9 code units). HeapFailure, CrtReturn and the handlers
      other than Int24Handler have no record. Step 4's sidecar (the repo root files) creates

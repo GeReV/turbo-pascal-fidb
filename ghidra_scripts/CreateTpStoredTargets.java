@@ -39,6 +39,26 @@
 //   newly disassembled code (FileOpen stores FileRead's offset, for example) and (b) the
 //   direct near CALL targets inside them that have no function (FileOpen calls FileAppend);
 //   up to 4 rounds.
+//   Far-call split candidates (kind `farcall`): the target of a direct far CALL (opcode 9Ah,
+//   its segment word a relocation entry) in an initialized, executable block, where the
+//   target holds no function and no defined data but lies inside another function F:
+//   (a) at an instruction start inside F's body, other than F's entry; or (b) inside an
+//   instruction that starts in a DIFFERENT memory block (it straddles the block boundary)
+//   and starts in F's body (Ghidra leaves the target byte itself out of F's body there).
+//   F must not be a function this script created (tagged TP_STORED_TARGET or tentative).
+//   Case (b) is how auto-analysis loses System.InitTurbo (see
+//   reports/initturbo-split.md, "Cause"): flow falls through the program's closing far call
+//   to Halt into the zero padding before the System segment, and with odd padding a junk
+//   instruction crosses into System and swallows InitTurbo's first instruction, so `entry`'s
+//   body runs on through InitTurbo. A target inside an instruction of its own block is never
+//   a candidate. For a candidate the script saves F's body, (b) also saves and clears the
+//   straddling instruction with the bookmarks on its bytes, disassembles at the target,
+//   creates the function (CreateFunctionCmd cuts the target's code out of F's body), and
+//   (b) takes the cleared instruction's bytes out of F's body too. The padding instructions
+//   before it stay in F. A split whose body would overlap a function other than F is not
+//   made. One split per containing function per round: a second target in the same F waits
+//   for the next round, so each split's saved body is the one the previous split left, and
+//   every restore runs in reverse creation order.
 //
 // The guard (never leave a function at a data address or mid-routine): every candidate is
 //   created as a tentative function (disassembled first if needed), then searched with
@@ -59,6 +79,17 @@
 // are left unnamed (FUN_...): run Function ID next to name them. A removed candidate also
 // loses the "Bad Instruction" error bookmarks its disassembly added. `--undo` removes every
 // function carrying either tag, with its bookmark; the instructions disassembled for it stay.
+// A farcall split that is removed (not kept, a failure or a cancel) or undone (`--undo`) is
+// restored exactly: the split function and the code disassembled for it go, the straddling
+// instruction is disassembled again with the bookmarks its bytes carried (the "conflicting
+// instruction" error), and F's body is set back to the saved one. A kept split's record
+// (F's entry, saved body, disassembled set, straddling instruction, bookmarks) is kept in the
+// program, in the string property map "TP stored target split" at the split's entry, so
+// that `--undo` can restore it; `--undo` restores the records newest first (a sequence number
+// in each record; a record whose function was deleted by hand still restores F) and deletes
+// them (and the map once empty). Not restored: references that analysis had added from the
+// straddling instruction (the restore disassembles it again, which makes only its own flow
+// references; the probes have none).
 //
 // Usage (headless, after import + analysis; or Script Manager with the same arguments):
 //   CreateTpStoredTargets.java [--dry-run] [--fidb FILE.fidb] [--no-calls]
@@ -70,6 +101,9 @@
 //   --no-calls  do not add near CALL targets of kept functions (rounds still rescan stores)
 //   --fail-after-create  for tests only: throw after a round's tentative functions exist
 //   --cancel-after-create  for tests only: cancel the monitor at the same point
+//   --keep-unmatched all|ADDR[,ADDR...]  for tests only, and refused unless the environment
+//               has TPFIDB_TEST_HOOKS=1: keep a farcall candidate FID does not match (detail
+//               "kept unmatched (test hook)"), so that --undo can be tested without a match
 //   Example:
 //     ghidra-headless DIR NAME -import T.EXE -processor "x86:LE:16:Real Mode" \
 //         -scriptPath ghidra_scripts -preScript MzLastPage.java T.EXE mz.csv \
@@ -77,16 +111,22 @@
 //         -postScript ExportFidMatches.java matches.csv turbo-pascal-real-mode.fidb
 //
 // Idempotent: a target that already holds a function is skipped, so a second run keeps the
-// same functions and creates nothing new that stays.
+// same functions and creates nothing new that stays. A kept split's target holds a function,
+// so it is no farcall candidate on a second run.
 //
 // Output: one line per candidate,
-//   TPSTORED<TAB>address<TAB>kind (stored|setvec|call)<TAB>result<TAB>detail
+//   TPSTORED<TAB>address<TAB>kind (stored|setvec|call|farcall)<TAB>result<TAB>detail
 //   (a dry run's setvec line has detail `vector NNh`)
-//   result: kept, removed, existing, inside, data, conflict, would-create (dry run)
+//   result: kept, removed, existing, inside, data, conflict, deferred, would-create (dry run)
 // Sentinels (headless exits 0 whatever a script does; callers must look for them):
 //   CREATETPSTOREDTARGETS OK mode=<apply|dry-run> candidates=<n> created=<c> kept=<k>
-//       removed=<r> skipped=<s> rounds=<i>        (created = kept + removed)
-//   CREATETPSTOREDTARGETS OK mode=undo removed=<n>
+//       removed=<r> skipped=<s> rounds=<i> farcall_candidates=<fc> farcall_kept=<fk>
+//       farcall_removed=<fr> farcall_deferred=<fd>   (created = kept + removed; the farcall
+//       counts are included in the totals; deferred: targets that waited for a later round
+//       because their containing function had a split this round, and were still waiting
+//       when the round limit was reached; each gets a `deferred` line and is in no other
+//       count)
+//   CREATETPSTOREDTARGETS OK mode=undo removed=<n> farcall_restored=<m>
 //   CREATETPSTOREDTARGETS USAGE: <message>       nothing changed
 //   CREATETPSTOREDTARGETS FAILED: <message>      something threw (or the run was cancelled).
 //       Every function of the failing round that was not yet kept has been removed again,
@@ -96,6 +136,9 @@
 //@category TpFidb
 
 import java.io.File;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
@@ -107,10 +150,12 @@ import ghidra.program.model.address.*;
 import ghidra.program.model.lang.OperandType;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.*;
+import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.scalar.Scalar;
 import ghidra.program.model.symbol.FlowType;
+import ghidra.program.model.util.StringPropertyMap;
 import ghidra.util.task.TaskMonitor;
 
 public class CreateTpStoredTargets extends GhidraScript {
@@ -118,6 +163,7 @@ public class CreateTpStoredTargets extends GhidraScript {
 	static final String TAG = "TP_STORED_TARGET";
 	static final String TENTATIVE = "TP_STORED_TENTATIVE";
 	static final String BOOKMARK = "TP stored target";
+	static final String SPLITS = "TP stored target split";   // string property map
 	static final int MAX_ROUNDS = 4;
 
 	static final Set<String> REG16 = Set.of("AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI");
@@ -150,6 +196,7 @@ public class CreateTpStoredTargets extends GhidraScript {
 	}
 
 	private boolean dryRun, noCalls, undo, failAfterCreate, cancelAfterCreate;
+	private String keepUnmatched;   // test hook: "all" or comma-separated farcall targets
 	private String fidbPath;
 
 	@Override
@@ -224,6 +271,15 @@ public class CreateTpStoredTargets extends GhidraScript {
 				case "--undo" -> undo = true;
 				case "--fail-after-create" -> failAfterCreate = true;
 				case "--cancel-after-create" -> cancelAfterCreate = true;
+				case "--keep-unmatched" -> {
+					if (!"1".equals(System.getenv("TPFIDB_TEST_HOOKS"))) {
+						throw new Usage("--keep-unmatched is a test hook: needs TPFIDB_TEST_HOOKS=1");
+					}
+					if (i + 1 >= args.length) {
+						throw new Usage("--keep-unmatched needs all or ADDR[,ADDR...]");
+					}
+					keepUnmatched = args[++i];
+				}
 				case "--fidb" -> {
 					if (i + 1 >= args.length) {
 						throw new Usage("--fidb needs a file");
@@ -234,7 +290,7 @@ public class CreateTpStoredTargets extends GhidraScript {
 					" (use [--dry-run] [--fidb FILE] [--no-calls] | --undo)");
 			}
 		}
-		if (undo && (dryRun || noCalls || fidbPath != null)) {
+		if (undo && (dryRun || noCalls || fidbPath != null || keepUnmatched != null)) {
 			throw new Usage("--undo takes no other argument");
 		}
 		if (!currentProgram.getLanguageID().getIdAsString().equals("x86:LE:16:Real Mode")) {
@@ -242,8 +298,36 @@ public class CreateTpStoredTargets extends GhidraScript {
 		}
 	}
 
-	private void undoAll() {
+	private void undoAll() throws Exception {
 		FunctionManager fm = currentProgram.getFunctionManager();
+		BookmarkManager bm = currentProgram.getBookmarkManager();
+		StringPropertyMap recs = splitRecords(false);
+		int removed = 0, restored = 0;
+		// splits first, newest first (reverse creation order: a later split's saved body is
+		// the body an earlier split left); a record whose function is gone still restores
+		List<Address> order = new ArrayList<>();
+		Map<Address, Split> byAt = new HashMap<>();
+		if (recs != null) {
+			for (Address t : recs.getPropertyIterator()) {
+				Split sp = Split.decode(recs.getString(t), this);
+				byAt.put(t, sp);
+				order.add(t);
+			}
+			order.sort((a, b) -> Long.compare(byAt.get(b).seq, byAt.get(a).seq));
+		}
+		for (Address t : order) {
+			Bookmark b = bm.getBookmark(t, BookmarkType.ANALYSIS, BOOKMARK);
+			if (b != null) {
+				bm.removeBookmark(b);
+			}
+			if (fm.getFunctionAt(t) != null) {
+				fm.removeFunction(t);
+				removed++;
+			}
+			restoreSplit(byAt.get(t));
+			recs.remove(t);
+			restored++;
+		}
 		List<Function> tagged = new ArrayList<>();
 		for (Function f : fm.getFunctions(true)) {
 			for (FunctionTag t : f.getTags()) {
@@ -253,20 +337,28 @@ public class CreateTpStoredTargets extends GhidraScript {
 				}
 			}
 		}
-		BookmarkManager bm = currentProgram.getBookmarkManager();
 		for (Function f : tagged) {
 			Bookmark b = bm.getBookmark(f.getEntryPoint(), BookmarkType.ANALYSIS, BOOKMARK);
 			if (b != null) {
 				bm.removeBookmark(b);
 			}
 			fm.removeFunction(f.getEntryPoint());
+			removed++;
 		}
-		println("CREATETPSTOREDTARGETS OK mode=undo removed=" + tagged.size());
+		if (recs != null && recs.getSize() == 0) {
+			currentProgram.getUsrPropertyManager().removePropertyMap(SPLITS);
+		}
+		println("CREATETPSTOREDTARGETS OK mode=undo removed=" + removed +
+			" farcall_restored=" + restored);
 	}
 
 	// --- the rounds -------------------------------------------------------------------------
 
-	private int nCand, nCreated, nKept, nRemoved, nSkipped;
+	private int nCand, nCreated, nKept, nRemoved, nSkipped, nFarCand, nFarKept, nFarRemoved,
+		nFarDeferred;
+	private final Set<Address> pending = new TreeSet<>();   // farcall targets deferred, not yet tried
+	// this run's farcall splits, in creation order (restores go in reverse)
+	private final Map<Address, Split> splits = new LinkedHashMap<>();
 	private final Set<Address> seen = new HashSet<>();
 	private final Map<Address, String> detail = new HashMap<>();   // setvec: "vector NNh"
 
@@ -295,15 +387,32 @@ public class CreateTpStoredTargets extends GhidraScript {
 					}
 				}
 			}
+			for (Address t : farcallTargets()) {
+				cands.put(t, "farcall");   // the other rules would skip it as inside a body
+			}
 			cands.keySet().removeAll(seen);
 			if (cands.isEmpty()) {
 				break;
 			}
 			seen.addAll(cands.keySet());
 			Map<Address, String> create = new TreeMap<>();
+			Set<Address> containers = new HashSet<>();
 			for (Map.Entry<Address, String> e : cands.entrySet()) {
+				boolean far = e.getValue().equals("farcall");
+				if (far && !dryRun &&
+					!containers.add(farcallContainer(e.getKey()).getEntryPoint())) {
+					// one split per containing function and round: the next one is tried
+					// in the next round, against the body this one left
+					seen.remove(e.getKey());
+					pending.add(e.getKey());
+					continue;
+				}
 				nCand++;
-				String why = skipReason(e.getKey());
+				if (far) {
+					nFarCand++;
+					pending.remove(e.getKey());
+				}
+				String why = far ? null : skipReason(e.getKey());
 				if (why != null) {
 					nSkipped++;
 					line(e.getKey(), e.getValue(), why.split(" ", 2)[0], why);
@@ -322,9 +431,20 @@ public class CreateTpStoredTargets extends GhidraScript {
 			}
 			fresh = createAndCheck(create, service, pid);
 		}
+		// deferred targets the rounds ran out before (round limit), still candidates
+		for (Address t : pending) {
+			if (farcallContainer(t) != null) {
+				nFarDeferred++;
+				line(t, "farcall", "deferred",
+					"not tried: one split per containing function and round, round limit " +
+						MAX_ROUNDS + " reached");
+			}
+		}
 		println("CREATETPSTOREDTARGETS OK mode=" + (dryRun ? "dry-run" : "apply") +
 			" candidates=" + nCand + " created=" + nCreated + " kept=" + nKept + " removed=" +
-			nRemoved + " skipped=" + nSkipped + " rounds=" + rounds);
+			nRemoved + " skipped=" + nSkipped + " rounds=" + rounds + " farcall_candidates=" +
+			nFarCand + " farcall_kept=" + nFarKept + " farcall_removed=" + nFarRemoved +
+			" farcall_deferred=" + nFarDeferred);
 	}
 
 	private void line(Address a, String kind, String result, String detail) {
@@ -352,15 +472,25 @@ public class CreateTpStoredTargets extends GhidraScript {
 
 	private Set<Function> createAndCheck(Map<Address, String> create, FidService service,
 			FidProgramID pid) throws Exception {
-		Map<Address, AddressSet> disassembled = new HashMap<>();
+		Map<Address, AddressSet> disassembled = new LinkedHashMap<>();   // creation order
 		Map<Address, Set<Address>> errors = new HashMap<>();
-		Map<Address, Function> made = new TreeMap<>();
+		Map<Address, Function> made = new LinkedHashMap<>();   // creation order
 		Set<Function> kept = new LinkedHashSet<>();
 		Set<Address> confirmed = new HashSet<>();   // kept and tagged TAG (cleanup leaves them)
 		try {
 			for (Address t : create.keySet()) {
+				boolean far = create.get(t).equals("farcall");
+				if (far && farcallContainer(t) == null) {
+					// an earlier split of this round changed it
+					nSkipped++;
+					line(t, "farcall", "skipped", "no longer a farcall candidate");
+					continue;
+				}
 				AddressSet dis = new AddressSet();
 				disassembled.put(t, dis);
+				if (far) {
+					prepareSplit(t, dis);   // records the split first, then clears
+				}
 				Set<Address> before = errorBookmarks();
 				if (getInstructionAt(t) == null) {
 					DisassembleCommand dc = new DisassembleCommand(t, null, true);
@@ -371,18 +501,28 @@ public class CreateTpStoredTargets extends GhidraScript {
 				added.removeAll(before);
 				errors.put(t, added);
 				Function f = null;
-				if (getInstructionAt(t) != null) {
+				String noFn = "no function could be made";
+				if (far && getInstructionAt(t) != null && splitOverlapsOther(t)) {
+					noFn = "split body would overlap another function";
+				}
+				else if (getInstructionAt(t) != null) {
 					CreateFunctionCmd cf = new CreateFunctionCmd(t);
 					if (cf.applyTo(currentProgram, monitor)) {
 						f = cf.getFunction();
 						f.addTag(TENTATIVE);
+						if (far) {
+							trimContaining(splits.get(t), f);
+						}
 					}
 				}
 				nCreated++;
 				if (f == null) {
 					nRemoved++;
+					if (far) {
+						nFarRemoved++;
+					}
 					undoCandidate(t, null, dis, added);
-					line(t, create.get(t), "removed", "no function could be made");
+					line(t, create.get(t), "removed", noFn);
 					continue;
 				}
 				made.put(t, f);
@@ -425,6 +565,12 @@ public class CreateTpStoredTargets extends GhidraScript {
 					if (ns.size() == 1) {
 						kept.add(e.getValue());
 					}
+					else if (keepUnmatched != null && splits.containsKey(e.getKey()) &&
+						(keepUnmatched.equals("all") || Arrays.asList(
+							keepUnmatched.split(",")).contains(e.getKey().toString()))) {
+						names.put(e.getKey(), "kept unmatched (test hook)");
+						kept.add(e.getValue());
+					}
 				}
 			}
 			BookmarkManager bm = currentProgram.getBookmarkManager();
@@ -433,6 +579,16 @@ public class CreateTpStoredTargets extends GhidraScript {
 				Function f = e.getValue();
 				String kind = create.get(t);
 				if (kept.contains(f)) {
+					if (splits.containsKey(t)) {
+						StringPropertyMap recs = splitRecords(true);
+						long seq = 0;
+						for (Address a : recs.getPropertyIterator()) {
+							seq = Math.max(seq, Split.decode(recs.getString(a), this).seq);
+						}
+						splits.get(t).seq = seq + 1;
+						recs.add(t, splits.get(t).encode());
+						nFarKept++;
+					}
 					f.removeTag(TENTATIVE);
 					f.addTag(TAG);
 					bm.setBookmark(t, BookmarkType.ANALYSIS, BOOKMARK,
@@ -442,11 +598,15 @@ public class CreateTpStoredTargets extends GhidraScript {
 					line(t, kind, "kept", names.get(t));
 				}
 			}
-			for (Map.Entry<Address, Function> e : made.entrySet()) {
-				Address t = e.getKey();
+			List<Address> newestFirst = new ArrayList<>(made.keySet());
+			Collections.reverse(newestFirst);   // made is in creation order
+			for (Address t : newestFirst) {
 				if (!confirmed.contains(t)) {
 					nRemoved++;
-					undoCandidate(t, e.getValue(), disassembled.get(t), errors.get(t));
+					if (splits.containsKey(t)) {
+						nFarRemoved++;
+					}
+					undoCandidate(t, made.get(t), disassembled.get(t), errors.get(t));
 					line(t, create.get(t), "removed", names.get(t));
 				}
 			}
@@ -455,7 +615,9 @@ public class CreateTpStoredTargets extends GhidraScript {
 		catch (Throwable x) {
 			// a failure or cancel part-way: take back every function of this round that is not
 			// kept, with the code disassembled for it and its error bookmarks, then rethrow
-			for (Address t : disassembled.keySet()) {
+			List<Address> newestFirst = new ArrayList<>(disassembled.keySet());
+			Collections.reverse(newestFirst);
+			for (Address t : newestFirst) {
 				if (!confirmed.contains(t)) {
 					try {
 						undoCandidate(t, made.get(t), disassembled.get(t),
@@ -471,10 +633,12 @@ public class CreateTpStoredTargets extends GhidraScript {
 	}
 
 	/** Remove a candidate's function (if any), the code disassembled for it (minus every
-	 *  function's body) and the error bookmarks its disassembly added. */
+	 *  function's body) and the error bookmarks its disassembly added; a farcall split is
+	 *  then restored exactly (restoreSplit). */
 	private void undoCandidate(Address t, Function f, AddressSet dis, Set<Address> errs)
 			throws Exception {
-		if (f != null && getFunctionAt(t) != null) {
+		Split sp = splits.get(t);
+		if (getFunctionAt(t) != null && (f != null || sp != null)) {
 			currentProgram.getFunctionManager().removeFunction(t);
 		}
 		clear(dis);
@@ -484,6 +648,264 @@ public class CreateTpStoredTargets extends GhidraScript {
 				bm.removeBookmark(b);
 			}
 		}
+		if (sp != null) {
+			restoreSplit(sp);
+		}
+	}
+
+	// --- far-call splits --------------------------------------------------------------------
+
+	/** One farcall split: the containing function's entry and saved body, the addresses this
+	 *  script disassembled for it, and (case b) the straddling instruction's range with the
+	 *  bookmarks on its bytes (address, type, category, comment). */
+	static final class Split {
+		long seq;                          // creation order across runs (kept splits only)
+		Address fEntry;
+		AddressSet body = new AddressSet();
+		AddressSet dis = new AddressSet();
+		Address insMin, insMax;            // null unless the target was inside an instruction
+		List<String[]> marks = new ArrayList<>();
+
+		private static String enc(String s) {
+			return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+		}
+
+		private static String dec(String s) {
+			return URLDecoder.decode(s, StandardCharsets.UTF_8);
+		}
+
+		private static String set(AddressSetView v) {
+			StringJoiner j = new StringJoiner(",");
+			for (AddressRange r : v) {
+				j.add(r.getMinAddress() + "-" + r.getMaxAddress());
+			}
+			return j.toString();
+		}
+
+		String encode() {
+			StringJoiner m = new StringJoiner(",");
+			for (String[] b : marks) {
+				m.add(enc(b[0]) + "/" + enc(b[1]) + "/" + enc(b[2]) + "/" + enc(b[3]));
+			}
+			return "seq=" + seq + ";f=" + fEntry + ";body=" + set(body) + ";dis=" + set(dis) + ";ins=" +
+				(insMin == null ? "" : insMin + "-" + insMax) + ";marks=" + m;
+		}
+
+		static Split decode(String rec, GhidraScript s) {
+			if (rec == null) {
+				return null;
+			}
+			Map<String, String> kv = new HashMap<>();
+			for (String part : rec.split(";", -1)) {
+				int i = part.indexOf('=');
+				kv.put(part.substring(0, i), part.substring(i + 1));
+			}
+			Split sp = new Split();
+			sp.seq = Long.parseLong(kv.get("seq"));
+			sp.fEntry = s.toAddr(kv.get("f"));
+			for (String k : List.of("body", "dis")) {
+				for (String r : kv.get(k).split(",")) {
+					if (!r.isEmpty()) {
+						String[] ab = r.split("-");
+						(k.equals("body") ? sp.body : sp.dis).add(s.toAddr(ab[0]),
+							s.toAddr(ab[1]));
+					}
+				}
+			}
+			if (!kv.get("ins").isEmpty()) {
+				String[] ab = kv.get("ins").split("-");
+				sp.insMin = s.toAddr(ab[0]);
+				sp.insMax = s.toAddr(ab[1]);
+			}
+			for (String b : kv.get("marks").split(",")) {
+				if (!b.isEmpty()) {
+					String[] f = b.split("/", -1);
+					sp.marks.add(new String[] { dec(f[0]), dec(f[1]), dec(f[2]), dec(f[3]) });
+				}
+			}
+			return sp;
+		}
+	}
+
+	/** The farcall candidates now: targets of direct far calls (opcode 9Ah, 5 bytes, a
+	 *  relocation on the segment word) that pass farcallContainer. */
+	private Set<Address> farcallTargets() throws Exception {
+		Set<Address> out = new TreeSet<>();
+		Listing l = currentProgram.getListing();
+		for (MemoryBlock b : currentProgram.getMemory().getBlocks()) {
+			if (!b.isInitialized() || !b.isExecute() ||
+				!(b.getStart() instanceof SegmentedAddress)) {
+				continue;
+			}
+			for (Instruction i : l.getInstructions(new AddressSet(b.getStart(), b.getEnd()),
+				true)) {
+				if (i.getLength() != 5 || (i.getByte(0) & 0xff) != 0x9a ||
+					!i.getFlowType().isCall() || i.getFlowType().isComputed()) {
+					continue;
+				}
+				Address[] fl = i.getFlows();
+				if (fl.length != 1 || !currentProgram.getRelocationTable()
+						.hasRelocation(i.getMinAddress().add(3))) {
+					continue;
+				}
+				if (farcallContainer(fl[0]) != null) {
+					out.add(fl[0]);
+				}
+			}
+		}
+		return out;
+	}
+
+	/** The function a farcall target lies in, or null when the target is no candidate. */
+	private Function farcallContainer(Address t) {
+		Memory mem = currentProgram.getMemory();
+		Listing l = currentProgram.getListing();
+		MemoryBlock tb = mem.getBlock(t);
+		if (tb == null || !tb.isInitialized() || !tb.isExecute() || l.getFunctionAt(t) != null ||
+			l.getDefinedDataContaining(t) != null) {
+			return null;
+		}
+		Instruction ins = l.getInstructionContaining(t);
+		if (ins == null) {
+			return null;
+		}
+		Function f;
+		if (ins.getMinAddress().equals(t)) {
+			f = l.getFunctionContaining(t);
+			if (f == null || f.getEntryPoint().equals(t)) {
+				return null;
+			}
+		}
+		else {
+			if (tb.equals(mem.getBlock(ins.getMinAddress()))) {
+				return null;   // inside an instruction of its own block: never a candidate
+			}
+			// the straddling instruction must belong to F: its first byte in F's body.
+			// (Ghidra's body of F leaves the target byte itself out, measured on the probes:
+			// its ranges end at the block's last byte and resume after the target.)
+			f = l.getFunctionContaining(ins.getMinAddress());
+			if (f == null) {
+				return null;
+			}
+		}
+		for (FunctionTag tag : f.getTags()) {
+			if (tag.getName().equals(TAG) || tag.getName().equals(TENTATIVE)) {
+				return null;   // a function this script created: never split it
+			}
+		}
+		return f;
+	}
+
+	/** Record the split (before changing anything), then clear a straddling instruction. */
+	private void prepareSplit(Address t, AddressSet dis) throws Exception {
+		Listing l = currentProgram.getListing();
+		Function f = farcallContainer(t);
+		if (f == null) {
+			throw new IllegalStateException("farcall target " + t + " is no longer a candidate");
+		}
+		Split sp = new Split();
+		sp.fEntry = f.getEntryPoint();
+		sp.body = new AddressSet(f.getBody());
+		sp.dis = dis;   // filled by the disassembly at the target
+		Instruction ins = l.getInstructionContaining(t);
+		if (!ins.getMinAddress().equals(t)) {
+			sp.insMin = ins.getMinAddress();
+			sp.insMax = ins.getMaxAddress();
+			for (Bookmark b : marksIn(sp.insMin, sp.insMax)) {
+				sp.marks.add(new String[] { b.getAddress().toString(), b.getTypeString(),
+					b.getCategory(), b.getComment() });
+			}
+		}
+		splits.put(t, sp);
+		if (sp.insMin != null) {
+			l.clearCodeUnits(sp.insMin, sp.insMax, false, TaskMonitor.DUMMY);
+		}
+	}
+
+	private List<Bookmark> marksIn(Address min, Address max) {
+		List<Bookmark> out = new ArrayList<>();
+		Iterator<Bookmark> it =
+			currentProgram.getBookmarkManager().getBookmarksIterator(min, true);
+		while (it.hasNext()) {
+			Bookmark b = it.next();
+			if (b.getAddress().compareTo(max) > 0) {
+				break;
+			}
+			out.add(b);
+		}
+		return out;
+	}
+
+	/** True when the body the split function would get overlaps a function other than the
+	 *  containing one (the split is then not made: it must change F alone). */
+	private boolean splitOverlapsOther(Address t) throws Exception {
+		Split sp = splits.get(t);
+		AddressSetView body = CreateFunctionCmd.getFunctionBody(currentProgram, t, false,
+			TaskMonitor.DUMMY);
+		Iterator<Function> it =
+			currentProgram.getFunctionManager().getFunctionsOverlapping(body);
+		while (it.hasNext()) {
+			if (!it.next().getEntryPoint().equals(sp.fEntry)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** After the split function exists: F loses the split's body and (case b) the cleared
+	 *  instruction's bytes; the padding instructions before them stay in F. */
+	private void trimContaining(Split sp, Function split) throws Exception {
+		Function f = getFunctionAt(sp.fEntry);
+		AddressSet nb = new AddressSet(f.getBody());
+		nb.delete(split.getBody());
+		if (sp.insMin != null) {
+			nb.delete(sp.insMin, sp.insMax);
+		}
+		if (!nb.equals(f.getBody())) {
+			f.setBody(nb);
+		}
+	}
+
+	/** Put a split back exactly; the split function must be gone already. Clears the code
+	 *  disassembled for it, disassembles the straddling instruction again (only it), puts
+	 *  back the bookmarks its bytes carried, and sets the containing body back. */
+	private void restoreSplit(Split sp) throws Exception {
+		Listing l = currentProgram.getListing();
+		clear(sp.dis);   // minus every function's body, as for any candidate
+		if (sp.insMin != null) {
+			l.clearCodeUnits(sp.insMin, sp.insMax, false, TaskMonitor.DUMMY);
+			AddressSet one = new AddressSet(sp.insMin, sp.insMax);
+			DisassembleCommand dc = new DisassembleCommand(sp.insMin, one, false);
+			dc.applyTo(currentProgram, TaskMonitor.DUMMY);
+			Instruction back = l.getInstructionAt(sp.insMin);
+			if (back == null || !back.getMaxAddress().equals(sp.insMax)) {
+				throw new IllegalStateException("could not restore the instruction at " +
+					sp.insMin);
+			}
+			BookmarkManager bm = currentProgram.getBookmarkManager();
+			for (Bookmark b : marksIn(sp.insMin, sp.insMax)) {
+				bm.removeBookmark(b);
+			}
+			for (String[] b : sp.marks) {
+				bm.setBookmark(toAddr(b[0]), b[1], b[2], b[3]);
+			}
+		}
+		Function f = getFunctionAt(sp.fEntry);
+		if (f == null) {
+			throw new IllegalStateException("containing function at " + sp.fEntry + " is gone");
+		}
+		if (!f.getBody().equals(sp.body)) {
+			f.setBody(sp.body);
+		}
+	}
+
+	private StringPropertyMap splitRecords(boolean create) throws Exception {
+		var pm = currentProgram.getUsrPropertyManager();
+		StringPropertyMap m = pm.getStringPropertyMap(SPLITS);
+		if (m == null && create) {
+			m = pm.createStringPropertyMap(SPLITS);
+		}
+		return m;
 	}
 
 	private Set<Address> errorBookmarks() {
