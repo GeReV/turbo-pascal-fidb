@@ -7,7 +7,7 @@ from tpfidb import relations
 from tpfidb.relations import Relation, from_source
 
 ROOT = Path(__file__).parent.parent
-SLUGS = ("55", "60-1990", "60-1991", "70", "701")
+SLUGS = ("50", "55", "60-1990", "60-1991", "70", "701")
 
 
 def _rtl(slug):
@@ -46,10 +46,10 @@ def test_relations_from_source_7x():
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_relations_from_source_every_slug(slug):
-    """5.5 has no reviewed HeapFailure (and its InitTurbo stores no HeapError default)."""
+    """5.0 and 5.5 have no reviewed HeapFailure (their InitTurbo stores no HeapError default)."""
     _need_local(slug)
     got = from_source(slug, relations.reviewed_names(slug, ROOT), _rtl(slug))
-    want = SETVEC | STORE | (set() if slug == "55" else HEAP)
+    want = SETVEC | STORE | (set() if slug in ("50", "55") else HEAP)
     assert {_key(r) for r in got} == want
     assert all(r.slug == slug for r in got)
 

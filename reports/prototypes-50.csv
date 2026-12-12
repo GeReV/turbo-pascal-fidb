@@ -1,0 +1,319 @@
+name,kind,distance,params,returns,flags_out,clobbers,source,source_kind,reviewer
+Crt.AssignCrt,pascal_far,far,F:ptr(TextRec):stack+4,,,,CRT.DOC:74,pas_interface,controller+review
+Crt.BreakCheck,unknown,near,,,,,unknown: no prototype source (CRT.ASM:234),hand,controller+review
+Crt.ClrEol,pascal_far,far,,,,,CRT.DOC:83,pas_interface,controller+review
+Crt.ClrScr,pascal_far,far,,,,,CRT.DOC:82,pas_interface,controller+review
+Crt.CrtOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:549-555;CRT.ASM:570-572,hand,controller+review
+Crt.CrtRead,pascal_far,far,FileP:ptr:stack+4,uint16:AX,,,CRT.ASM:578;CRT.ASM:649-653,asm_arg,controller+review
+Crt.CrtSetup,unknown,near,,,,,unknown: no prototype source (CRT.ASM:170),hand,controller+review
+Crt.CrtWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,CRT.ASM:655-660;CRT.ASM:674-675,hand,controller+review
+Crt.CtrlBreak,unknown,,,,,,unknown: no prototype source (CRT.ASM:205),hand,controller+review
+Crt.DelLine,pascal_far,far,,,,,CRT.DOC:85,pas_interface,controller+review
+Crt.Delay,pascal_far,far,MS:uint16:stack+4,,,,CRT.DOC:91,pas_interface,controller+review
+Crt.DirectWrite,unknown,near,,,,,unknown: rejected: two params share one register,hand,controller+review
+Crt.GotoXY,pascal_far,far,X:uint8:stack+6;Y:uint8:stack+4,,,,CRT.DOC:79,pas_interface,controller+review
+Crt.Initialize,unknown,near,,,,,unknown: no prototype source (CRT.ASM:68),hand,controller+review
+Crt.KeyPressed,pascal_far,far,,bool8:AL,,,CRT.DOC:75,pas_interface,controller+review
+Crt.LineFeed,unknown,near,,,,,unknown: rejected: modified register not listed as output,hand,controller+review
+Crt.NoSound,pascal_far,far,,,,,CRT.DOC:93,pas_interface,controller+review
+Crt.ReadKey,pascal_far,far,,char:AL,,,CRT.DOC:76,pas_interface,controller+review
+Crt.Sound,pascal_far,far,Hz:uint16:stack+4,,,,CRT.DOC:92,pas_interface,controller+review
+Crt.TextBackground,pascal_far,far,Color:uint8:stack+4,,,,CRT.DOC:87,pas_interface,controller+review
+Crt.TextColor,pascal_far,far,Color:uint8:stack+4,,,,CRT.DOC:86,pas_interface,controller+review
+Crt.TextMode,pascal_far,far,Mode:int16:stack+4,,,,CRT.DOC:77,pas_interface,controller+review
+Crt.Video,unknown,near,,,,,unknown: no prototype source (CRT.ASM:929),hand,controller+review
+Crt.WhereX,pascal_far,far,,uint8:AL,,,CRT.DOC:80,pas_interface,controller+review
+Crt.WhereY,pascal_far,far,,uint8:AL,,,CRT.DOC:81,pas_interface,controller+review
+Crt.Window,pascal_far,far,X1:uint8:stack+10;Y1:uint8:stack+8;X2:uint8:stack+6;Y2:uint8:stack+4,,,,CRT.DOC:78,pas_interface,controller+review
+Crt.WriteChar,register,near,AL:uint8:AL,,,AX,CRT.ASM:693,asm_comment,controller+review
+Crt.WriteString,unknown,near,,,,,unknown: rejected: listed input register is not read,hand,controller+review
+Dos.DiskFree,pascal_far,far,Drive:uint8:stack+4,int32:DX:AX,,,DOS.DOC:128,pas_interface,controller+review
+Dos.DiskSize,pascal_far,far,Drive:uint8:stack+4,int32:DX:AX,,,DOS.DOC:129,pas_interface,controller+review
+Dos.EnvCount,pascal_far,far,,int16:AX,,,DOS.DOC:148,pas_interface,controller+review
+Dos.EnvStr,pascal_far,far,Index:int16:stack+4,ptr(pstr[256]):stack+6,,,DOS.DOC:149,hand,controller+review
+Dos.Exec,pascal_far,far,Path:ptr(pstr[80]):stack+8;ComLine:ptr(pstr[128]):stack+4,,,,DOS.DOC:142,pas_interface,controller+review
+Dos.FExpand,pascal_far,far,Path:ptr(pstr[80]):stack+4,ptr(pstr[80]):stack+8,,,DOS.DOC:145,hand,controller+review
+Dos.FSearch,pascal_far,far,Path:ptr(pstr[80]):stack+8;DirList:ptr(pstr[256]):stack+4,ptr(pstr[80]):stack+12,,,DOS.DOC:144,hand,controller+review
+Dos.FSplit,pascal_far,far,Path:ptr(pstr[80]):stack+16;Dir:ptr(pstr[68]):stack+12;Name:ptr(pstr[9]):stack+8;Ext:ptr(pstr[5]):stack+4,,,,DOS.DOC:146,pas_interface,controller+review
+Dos.FindFirst,pascal_far,far,Path:ptr(pstr[80]):stack+10;Attr:uint16:stack+8;F:ptr:stack+4,,,,DOS.DOC:134,hand,controller+review
+Dos.FindNext,pascal_far,far,F:ptr:stack+4,,,,DOS.DOC:135,hand,controller+review
+Dos.GetCBreak,pascal_far,far,Break:ptr(bool8):stack+4,,,,DOS.DOC:124,pas_interface,controller+review
+Dos.GetDate,pascal_far,far,Year:ptr(uint16):stack+16;Month:ptr(uint16):stack+12;Day:ptr(uint16):stack+8;DayOfWeek:ptr(uint16):stack+4,,,,DOS.DOC:120,pas_interface,controller+review
+Dos.GetEnv,pascal_far,far,EnvVar:ptr(pstr[256]):stack+4,ptr(pstr[256]):stack+8,,,DOS.DOC:150,hand,controller+review
+Dos.GetFAttr,pascal_far,far,F:ptr:stack+8;Attr:ptr(uint16):stack+4,,,,DOS.DOC:130,hand,controller+review
+Dos.GetFTime,pascal_far,far,F:ptr:stack+8;Time:ptr(int32):stack+4,,,,DOS.DOC:132,hand,controller+review
+Dos.GetIntVec,pascal_far,far,IntNo:uint8:stack+8;Vector:ptr(ptr(void)):stack+4,,,,DOS.DOC:138,pas_interface,controller+review
+Dos.GetTime,pascal_far,far,Hour:ptr(uint16):stack+16;Minute:ptr(uint16):stack+12;Second:ptr(uint16):stack+8;Sec100:ptr(uint16):stack+4,,,,DOS.DOC:122,pas_interface,controller+review
+Dos.GetVerify,pascal_far,far,Verify:ptr(bool8):stack+4,,,,DOS.DOC:126,pas_interface,controller+review
+Dos.Intr,pascal_far,far,IntNo:uint8:stack+8;Regs:ptr:stack+4,,,,DOS.DOC:118,hand,controller+review
+Dos.Keep,pascal_far,far,ExitCode:uint16:stack+4,,,,DOS.DOC:141,pas_interface,controller+review
+Dos.MsDos,pascal_far,far,Regs:ptr:stack+4,,,,DOS.DOC:119,hand,controller+review
+Dos.PackTime,pascal_far,far,T:ptr:stack+8;P:ptr(int32):stack+4,,,,DOS.DOC:137,hand,controller+review
+Dos.SetCBreak,pascal_far,far,Break:bool8:stack+4,,,,DOS.DOC:125,pas_interface,controller+review
+Dos.SetDate,pascal_far,far,Year:uint16:stack+8;Month:uint16:stack+6;Day:uint16:stack+4,,,,DOS.DOC:121,pas_interface,controller+review
+Dos.SetFAttr,pascal_far,far,F:ptr:stack+6;Attr:uint16:stack+4,,,,DOS.DOC:131,hand,controller+review
+Dos.SetFTime,pascal_far,far,F:ptr:stack+8;Time:int32:stack+4,,,,DOS.DOC:133,hand,controller+review
+Dos.SetIntVec,pascal_far,far,IntNo:uint8:stack+8;Vector:ptr(void):stack+4,,,,DOS.DOC:139,pas_interface,controller+review
+Dos.SetTime,pascal_far,far,Hour:uint16:stack+10;Minute:uint16:stack+8;Second:uint16:stack+6;Sec100:uint16:stack+4,,,,DOS.DOC:123,pas_interface,controller+review
+Dos.SetVerify,pascal_far,far,Verify:bool8:stack+4,,,,DOS.DOC:127,pas_interface,controller+review
+Dos.SwapVectors,pascal_far,far,,,,,DOS.DOC:140,pas_interface,controller+review
+Dos.UnpackTime,pascal_far,far,P:int32:stack+8;T:ptr:stack+4,,,,DOS.DOC:136,hand,controller+review
+Graph.Arc,pascal_far,far,X:int16:stack+12;Y:int16:stack+10;StAngle:uint16:stack+8;EndAngle:uint16:stack+6;Radius:uint16:stack+4,,,,GRAPH.DOC:295,pas_interface,controller+review
+Graph.Bar,pascal_far,far,x1:int16:stack+10;y1:int16:stack+8;x2:int16:stack+6;y2:int16:stack+4,,,,GRAPH.DOC:284,pas_interface,controller+review
+Graph.Bar3D,pascal_far,far,x1:int16:stack+14;y1:int16:stack+12;x2:int16:stack+10;y2:int16:stack+8;Depth:uint16:stack+6;Top:bool8:stack+4,,,,GRAPH.DOC:285,pas_interface,controller+review
+Graph.Circle,pascal_far,far,X:int16:stack+8;Y:int16:stack+6;Radius:uint16:stack+4,,,,GRAPH.DOC:297,pas_interface,controller+review
+Graph.ClearDevice,pascal_far,far,,,,,GRAPH.DOC:259,pas_interface,controller+review
+Graph.ClearViewPort,pascal_far,far,,,,,GRAPH.DOC:262,pas_interface,controller+review
+Graph.CloseGraph,pascal_far,far,,,,,GRAPH.DOC:251,pas_interface,controller+review
+Graph.DetectGraph,pascal_far,far,GraphDriver:ptr(int16):stack+8;GraphMode:ptr(int16):stack+4,,,,GRAPH.DOC:231,pas_interface,controller+review
+Graph.DrawPoly,pascal_far,far,NumPoints:uint16:stack+8;PolyPoints:ptr:stack+4,,,,GRAPH.DOC:286,hand,controller+review
+Graph.Ellipse,pascal_far,far,X:int16:stack+14;Y:int16:stack+12;StAngle:uint16:stack+10;EndAngle:uint16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.DOC:298,pas_interface,controller+review
+Graph.FillEllipse,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.DOC:301,pas_interface,controller+review
+Graph.FillPoly,pascal_far,far,NumPoints:uint16:stack+8;PolyPoints:ptr:stack+4,,,,GRAPH.DOC:287,hand,controller+review
+Graph.FloodFill,pascal_far,far,X:int16:stack+8;Y:int16:stack+6;Border:uint16:stack+4,,,,GRAPH.DOC:292,pas_interface,controller+review
+Graph.GetArcCoords,pascal_far,far,ArcCoords:ptr:stack+4,,,,GRAPH.DOC:296,hand,controller+review
+Graph.GetAspectRatio,pascal_far,far,Xasp:ptr(uint16):stack+8;Yasp:ptr(uint16):stack+4,,,,GRAPH.DOC:303,pas_interface,controller+review
+Graph.GetBkColor,pascal_far,far,,uint16:AX,,,GRAPH.DOC:314,pas_interface,controller+review
+Graph.GetColor,pascal_far,far,,uint16:AX,,,GRAPH.DOC:315,pas_interface,controller+review
+Graph.GetDefaultPalette,pascal_far,far,Palette:ptr:stack+4,,,,GRAPH.DOC:320,hand,controller+review
+Graph.GetDriverName,pascal_far,far,,ptr(pstr[256]):stack+4,,,GRAPH.DOC:232,hand,controller+review
+Graph.GetFillPattern,pascal_far,far,FillPattern:ptr:stack+4,,,,GRAPH.DOC:289,hand,controller+review
+Graph.GetFillSettings,pascal_far,far,FillInfo:ptr:stack+4,,,,GRAPH.DOC:288,hand,controller+review
+Graph.GetGraphMode,pascal_far,far,,int16:AX,,,GRAPH.DOC:248,pas_interface,controller+review
+Graph.GetImage,pascal_far,far,x1:int16:stack+14;y1:int16:stack+12;x2:int16:stack+10;y2:int16:stack+8;BitMap:ptr:stack+4,,,,GRAPH.DOC:326,hand,controller+review
+Graph.GetLineSettings,pascal_far,far,LineInfo:ptr:stack+4,,,,GRAPH.DOC:277,hand,controller+review
+Graph.GetMaxColor,pascal_far,far,,uint16:AX,,,GRAPH.DOC:321,pas_interface,controller+review
+Graph.GetMaxMode,pascal_far,far,,int16:AX,,,GRAPH.DOC:244,pas_interface,controller+review
+Graph.GetMaxX,pascal_far,far,,int16:AX,,,GRAPH.DOC:255,pas_interface,controller+review
+Graph.GetMaxY,pascal_far,far,,int16:AX,,,GRAPH.DOC:256,pas_interface,controller+review
+Graph.GetModeName,pascal_far,far,GraphMode:int16:stack+4,ptr(pstr[256]):stack+6,,,GRAPH.DOC:246,hand,controller+review
+Graph.GetModeRange,pascal_far,far,GraphDriver:int16:stack+12;LoMode:ptr(int16):stack+8;HiMode:ptr(int16):stack+4,,,,GRAPH.DOC:245,pas_interface,controller+review
+Graph.GetPalette,pascal_far,far,Palette:ptr:stack+4,,,,GRAPH.DOC:318,hand,controller+review
+Graph.GetPaletteSize,pascal_far,far,,int16:AX,,,GRAPH.DOC:319,pas_interface,controller+review
+Graph.GetPixel,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,uint16:AX,,,GRAPH.DOC:268,pas_interface,controller+review
+Graph.GetTextSettings,pascal_far,far,TextInfo:ptr:stack+4,,,,GRAPH.DOC:330,hand,controller+review
+Graph.GetViewSettings,pascal_far,far,ViewPort:ptr:stack+4,,,,GRAPH.DOC:261,hand,controller+review
+Graph.GetX,pascal_far,far,,int16:AX,,,GRAPH.DOC:253,pas_interface,controller+review
+Graph.GetY,pascal_far,far,,int16:AX,,,GRAPH.DOC:254,pas_interface,controller+review
+Graph.GraphDefaults,pascal_far,far,,,,,GRAPH.DOC:249,pas_interface,controller+review
+Graph.GraphErrorMsg,pascal_far,far,ErrorCode:int16:stack+4,ptr(pstr[256]):stack+6,,,GRAPH.DOC:227,hand,controller+review
+Graph.GraphResult,pascal_far,far,,int16:AX,,,GRAPH.DOC:228,pas_interface,controller+review
+Graph.ImageSize,pascal_far,far,x1:int16:stack+10;y1:int16:stack+8;x2:int16:stack+6;y2:int16:stack+4,uint16:AX,,,GRAPH.DOC:325,pas_interface,controller+review
+Graph.InitGraph,pascal_far,far,GraphDriver:ptr(int16):stack+12;GraphMode:ptr(int16):stack+8;PathToDriver:ptr(pstr[256]):stack+4,,,,GRAPH.DOC:234,pas_interface,controller+review
+Graph.InstallUserDriver,pascal_far,far,DriverFileName:ptr(pstr[256]):stack+8;AutoDetectPtr:ptr(void):stack+4,int16:AX,,,GRAPH.DOC:240,pas_interface,controller+review
+Graph.InstallUserFont,pascal_far,far,FontFileName:ptr(pstr[256]):stack+4,int16:AX,,,GRAPH.DOC:242,pas_interface,controller+review
+Graph.Line,pascal_far,far,x1:int16:stack+10;y1:int16:stack+8;x2:int16:stack+6;y2:int16:stack+4,,,,GRAPH.DOC:276,pas_interface,controller+review
+Graph.LineRel,pascal_far,far,Dx:int16:stack+6;Dy:int16:stack+4,,,,GRAPH.DOC:273,pas_interface,controller+review
+Graph.LineTo,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,,,,GRAPH.DOC:272,pas_interface,controller+review
+Graph.MoveRel,pascal_far,far,Dx:int16:stack+6;Dy:int16:stack+4,,,,GRAPH.DOC:275,pas_interface,controller+review
+Graph.MoveTo,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,,,,GRAPH.DOC:274,pas_interface,controller+review
+Graph.OutText,pascal_far,far,TextString:ptr(pstr[256]):stack+4,,,,GRAPH.DOC:331,pas_interface,controller+review
+Graph.OutTextXY,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;TextString:ptr(pstr[256]):stack+4,,,,GRAPH.DOC:332,pas_interface,controller+review
+Graph.PieSlice,pascal_far,far,X:int16:stack+12;Y:int16:stack+10;StAngle:uint16:stack+8;EndAngle:uint16:stack+6;Radius:uint16:stack+4,,,,GRAPH.DOC:305,pas_interface,controller+review
+Graph.PutImage,pascal_far,far,X:int16:stack+12;Y:int16:stack+10;BitMap:ptr:stack+6;BitBlt:uint16:stack+4,,,,GRAPH.DOC:327,hand,controller+review
+Graph.PutPixel,pascal_far,far,X:int16:stack+8;Y:int16:stack+6;Pixel:uint16:stack+4,,,,GRAPH.DOC:267,pas_interface,controller+review
+Graph.Rectangle,pascal_far,far,x1:int16:stack+10;y1:int16:stack+8;x2:int16:stack+6;y2:int16:stack+4,,,,GRAPH.DOC:283,pas_interface,controller+review
+Graph.RegisterBGIdriver,pascal_far,far,Driver:ptr(void):stack+4,int16:AX,,,GRAPH.DOC:239,pas_interface,controller+review
+Graph.RegisterBGIfont,pascal_far,far,Font:ptr(void):stack+4,int16:AX,,,GRAPH.DOC:238,pas_interface,controller+review
+Graph.RestoreCrtMode,pascal_far,far,,,,,GRAPH.DOC:250,pas_interface,controller+review
+Graph.Sector,pascal_far,far,X:int16:stack+14;Y:int16:stack+12;StAngle:uint16:stack+10;EndAngle:uint16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.DOC:306,pas_interface,controller+review
+Graph.SetActivePage,pascal_far,far,Page:uint16:stack+4,,,,GRAPH.DOC:264,pas_interface,controller+review
+Graph.SetAllPalette,pascal_far,far,Palette:ptr:stack+4,,,,GRAPH.DOC:316,hand,controller+review
+Graph.SetAspectRatio,pascal_far,far,Xasp:uint16:stack+6;Yasp:uint16:stack+4,,,,GRAPH.DOC:304,pas_interface,controller+review
+Graph.SetBkColor,pascal_far,far,ColorNum:uint16:stack+4,,,,GRAPH.DOC:312,pas_interface,controller+review
+Graph.SetColor,pascal_far,far,Color:uint16:stack+4,,,,GRAPH.DOC:313,pas_interface,controller+review
+Graph.SetFillPattern,pascal_far,far,Pattern:ptr:stack+6;Color:uint16:stack+4,,,,GRAPH.DOC:291;GRAPH.DOC:204,hand,controller+review
+Graph.SetFillStyle,pascal_far,far,Pattern:uint16:stack+6;Color:uint16:stack+4,,,,GRAPH.DOC:290,pas_interface,controller+review
+Graph.SetGraphBufSize,pascal_far,far,BufSize:uint16:stack+4,,,,GRAPH.DOC:243,pas_interface,controller+review
+Graph.SetGraphMode,pascal_far,far,Mode:int16:stack+4,,,,GRAPH.DOC:247,pas_interface,controller+review
+Graph.SetLineStyle,pascal_far,far,LineStyle:uint16:stack+8;Pattern:uint16:stack+6;Thickness:uint16:stack+4,,,,GRAPH.DOC:278,pas_interface,controller+review
+Graph.SetPalette,pascal_far,far,ColorNum:uint16:stack+6;Color:int8:stack+4,,,,GRAPH.DOC:317,pas_interface,controller+review
+Graph.SetRGBPalette,pascal_far,far,ColorNum:int16:stack+10;RedValue:int16:stack+8;GreenValue:int16:stack+6;BlueValue:int16:stack+4,,,,GRAPH.DOC:322,pas_interface,controller+review
+Graph.SetTextJustify,pascal_far,far,Horiz:uint16:stack+6;Vert:uint16:stack+4,,,,GRAPH.DOC:333,pas_interface,controller+review
+Graph.SetTextStyle,pascal_far,far,Font:uint16:stack+8;Direction:uint16:stack+6;CharSize:uint16:stack+4,,,,GRAPH.DOC:334,pas_interface,controller+review
+Graph.SetUserCharSize,pascal_far,far,MultX:uint16:stack+10;DivX:uint16:stack+8;MultY:uint16:stack+6;DivY:uint16:stack+4,,,,GRAPH.DOC:335,pas_interface,controller+review
+Graph.SetViewPort,pascal_far,far,x1:int16:stack+12;y1:int16:stack+10;x2:int16:stack+8;y2:int16:stack+6;Clip:bool8:stack+4,,,,GRAPH.DOC:260,pas_interface,controller+review
+Graph.SetVisualPage,pascal_far,far,Page:uint16:stack+4,,,,GRAPH.DOC:263,pas_interface,controller+review
+Graph.SetWriteMode,pascal_far,far,WriteMode:int16:stack+4,,,,GRAPH.DOC:271,pas_interface,controller+review
+Graph.TextHeight,pascal_far,far,TextString:ptr(pstr[256]):stack+4,uint16:AX,,,GRAPH.DOC:336,pas_interface,controller+review
+Graph.TextWidth,pascal_far,far,TextString:ptr(pstr[256]):stack+4,uint16:AX,,,GRAPH.DOC:337,pas_interface,controller+review
+Graph3.Arc,pascal_far,far,X:int16:stack+12;Y:int16:stack+10;Angle:int16:stack+8;Radius:int16:stack+6;Color:int16:stack+4,,,,GRAPH3.DOC:35,pas_interface,controller+review
+Graph3.Circle,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;Radius:int16:stack+6;Color:int16:stack+4,,,,GRAPH3.DOC:36,pas_interface,controller+review
+Graph3.ClearScreen,pascal_far,far,,,,,GRAPH3.DOC:45,pas_interface,controller+review
+Graph3.ColorTable,pascal_far,far,C1:int16:stack+10;C2:int16:stack+8;C3:int16:stack+6;C4:int16:stack+4,,,,GRAPH3.DOC:34,pas_interface,controller+review
+Graph3.Draw,pascal_far,far,X1:int16:stack+12;Y1:int16:stack+10;X2:int16:stack+8;Y2:int16:stack+6;Color:int16:stack+4,,,,GRAPH3.DOC:33,pas_interface,controller+review
+Graph3.FillPattern,pascal_far,far,X1:int16:stack+12;Y1:int16:stack+10;X2:int16:stack+8;Y2:int16:stack+6;Color:int16:stack+4,,,,GRAPH3.DOC:42,pas_interface,controller+review
+Graph3.FillScreen,pascal_far,far,Color:int16:stack+4,,,,GRAPH3.DOC:40,pas_interface,controller+review
+Graph3.FillShape,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;FillCol:int16:stack+6;BorderCol:int16:stack+4,,,,GRAPH3.DOC:41,pas_interface,controller+review
+Graph3.Forwd,pascal_far,far,Dist:int16:stack+4,,,,GRAPH3.DOC:46,pas_interface,controller+review
+Graph3.GetDotColor,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,int16:AX,,,GRAPH3.DOC:39,pas_interface,controller+review
+Graph3.GetPic,pascal_far,far,Buffer:ptr:stack+12;X1:int16:stack+10;Y1:int16:stack+8;X2:int16:stack+6;Y2:int16:stack+4,,,,GRAPH3.DOC:37,hand,controller+review
+Graph3.GraphWindow,pascal_far,far,X1:int16:stack+10;Y1:int16:stack+8;X2:int16:stack+6;Y2:int16:stack+4,,,,GRAPH3.DOC:31,pas_interface,controller+review
+Graph3.Heading,pascal_far,far,,int16:AX,,,GRAPH3.DOC:47,pas_interface,controller+review
+Graph3.HiRes,pascal_far,far,,,,,GRAPH3.DOC:27,pas_interface,controller+review
+Graph3.HideTurtle,pascal_far,far,,,,,GRAPH3.DOC:48,pas_interface,controller+review
+Graph3.Home,pascal_far,far,,,,,GRAPH3.DOC:49,pas_interface,controller+review
+Graph3.NoWrap,pascal_far,far,,,,,GRAPH3.DOC:50,pas_interface,controller+review
+Graph3.Palette,pascal_far,far,N:int16:stack+4,,,,GRAPH3.DOC:29,pas_interface,controller+review
+Graph3.Pattern,pascal_far,far,P:ptr:stack+4,,,,GRAPH3.DOC:43,hand,controller+review
+Graph3.Plot,unknown,far,,,,,unknown: rejected: code pops fewer bytes than declared,hand,controller+review
+Graph3.PutPic,pascal_far,far,Buffer:ptr:stack+8;X:int16:stack+6;Y:int16:stack+4,,,,GRAPH3.DOC:38,hand,controller+review
+Graph3.SetHeading,pascal_far,far,Angle:int16:stack+4,,,,GRAPH3.DOC:53,pas_interface,controller+review
+Graph3.SetPenColor,pascal_far,far,Color:int16:stack+4,,,,GRAPH3.DOC:54,pas_interface,controller+review
+Graph3.SetPosition,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,,,,GRAPH3.DOC:55,pas_interface,controller+review
+Graph3.ShowTurtle,pascal_far,far,,,,,GRAPH3.DOC:56,pas_interface,controller+review
+Graph3.TurnLeft,pascal_far,far,Angle:int16:stack+4,,,,GRAPH3.DOC:57,pas_interface,controller+review
+Graph3.TurtleDelay,pascal_far,far,Delay:int16:stack+4,,,,GRAPH3.DOC:59,pas_interface,controller+review
+Graph3.TurtleThere,pascal_far,far,,bool8:AL,,,GRAPH3.DOC:61,pas_interface,controller+review
+Graph3.TurtleWindow,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;W:int16:stack+6;H:int16:stack+4,,,,GRAPH3.DOC:60,pas_interface,controller+review
+Graph3.Wrap,pascal_far,far,,,,,GRAPH3.DOC:62,pas_interface,controller+review
+Graph3.Xcor,pascal_far,far,,int16:AX,,,GRAPH3.DOC:63,pas_interface,controller+review
+Graph3.Ycor,pascal_far,far,,int16:AX,,,GRAPH3.DOC:64,pas_interface,controller+review
+Overlay.OvrClearBuf,pascal_far,far,,,,,OVERLAY.DOC:33,pas_interface,controller+review
+Overlay.OvrGetBuf,pascal_far,far,,int32:DX:AX,,,OVERLAY.DOC:32,pas_interface,controller+review
+Overlay.OvrInit,pascal_far,far,FileName:ptr(pstr[256]):stack+4,,,,OVERLAY.DOC:29,pas_interface,controller+review
+Overlay.OvrInitEMS,pascal_far,far,,,,,OVERLAY.DOC:30,pas_interface,controller+review
+Overlay.OvrSetBuf,pascal_far,far,Size:int32:stack+4,,,,OVERLAY.DOC:31,pas_interface,controller+review
+System.AppendText,pascal_far,far,FileP:ptr:stack+4,,,,TCTL.ASM:140-153;TCTL.ASM:177,hand,controller+review
+System.AssignFile,pascal_far,far,stk8:ptr:stack+8;stk4:ptr:stack+4,,,,FCTL.ASM:47-55;FCTL.ASM:89,hand,controller+review
+System.AssignText,pascal_far,far,stk8:ptr:stack+8;stk4:ptr:stack+4,,,,TCTL.ASM:51-59;TCTL.ASM:107,hand,controller+review
+System.BlockMove,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,rtl00/VARH.ASM:23-25;rtl00/VARH.ASM:29-31;rtl00/VARH.ASM:35,hand,controller+review
+System.BufferText,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,TCTL.ASM:109-124;TCTL.ASM:117-120,hand,controller+review
+System.CalcSer1,unknown,near,,,,,unknown: rejected: register input not listed,hand,controller+review
+System.CalcSer2,unknown,,,,,,unknown: no prototype source (F48F.ASM:551),hand,controller+review
+System.Check8087,register,near,,uint8:AL,,,F87H.ASM:77,asm_comment,controller+review
+System.CloseFile,pascal_far,far,stk4:ptr:stack+4,,,,FCTL.ASM:165-170;FCTL.ASM:181,hand,controller+review
+System.CloseText,pascal_far,far,FileP:ptr:stack+4,,,,TCTL.ASM:186-199;TCTL.ASM:215,hand,controller+review
+System.DF48_DigitStr,unknown,near,,,,,unknown: register inputs CX and ES:DI and the caller frame not listed (as Real2Dec),hand,controller+review
+System.DF48_Power10,unknown,near,,,,,unknown: no prototype source (DF48.ASM:378),hand,controller+review
+System.DF87_DigitStr,unknown,near,,,,,unknown: register inputs CX and ES:DI and the x87 ST(0) result not listed,hand,controller+review
+System.DF87_Power10,unknown,near,,,,,unknown: x87 ST(0) scaled in place not listed (as StrFloat/ValFloat),hand,controller+review
+System.DirCreate,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:127,asm_arg,controller+review
+System.DirGet,pascal_far,far,Drive:uint8:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,DIRH.ASM:43,asm_arg,controller+review
+System.DirRemove,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:140,asm_arg,controller+review
+System.DirSet,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:96,asm_arg,controller+review
+System.DoFunction,register,near,ES_DI:ptr:ES:DI;BX:uint16:BX,,ZF,,TCTL.ASM:217-231;TCTL.ASM:174-175,hand,controller+review
+System.DosPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:180),hand,controller+review
+System.E086_Shortcut,unknown,,,,,,unknown: no label,hand,controller+review
+System.E087_Entry,unknown,,,,,,unknown: no label,hand,controller+review
+System.EraseFile,pascal_far,far,stk4:ptr:stack+4,,,,FDIR.ASM:39-45;FDIR.ASM:52,hand,controller+review
+System.FExtReal,unknown,far,,,,,unknown: no prototype source (F87H.ASM:430),hand,controller+review
+System.FFrac,unknown,far,,,,,unknown: no prototype source (F87H.ASM:502),hand,controller+review
+System.FInt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:491),hand,controller+review
+System.FRealExt,unknown,far,,,,,unknown: no prototype source (F87H.ASM:404),hand,controller+review
+System.FRound,unknown,far,,,,,unknown: no prototype source (F87H.ASM:481),hand,controller+review
+System.FTrunc,unknown,far,,,,,unknown: no prototype source (F87H.ASM:468),hand,controller+review
+System.FileAppend,unknown,near,,,,,unknown: no prototype source (TFIO.ASM:84),hand,controller+review
+System.FileClose,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:292-305,hand,controller+review
+System.FileData,unknown,near,,,,,unknown: several outputs (FFUN.ASM:79),hand,controller+review
+System.FileOpen,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TFIO.ASM:28-34;TFIO.ASM:76-82,hand,controller+review
+System.FileRead,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:233-252,hand,controller+review
+System.FileWrDev,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:274-290,hand,controller+review
+System.FileWrite,pascal_far,far,stk4:ptr:stack+4,uint16:AX,,,TCTL.ASM:254-272,hand,controller+review
+System.FillMem,pascal_far,far,stk8:ptr:stack+8;stk6:uint16:stack+6;stk4:uint8:stack+4,,,,rtl00/MEMH.ASM:45-47;rtl00/MEMH.ASM:50-52;rtl00/MEMH.ASM:55,hand,controller+review
+System.Float2Str,unknown,near,,,,,unknown: comment operand (DF87.ASM:54),hand,controller+review
+System.GetFEof,pascal_far,far,stk4:ptr:stack+4,bool8:AL,,,FFUN.ASM:65-77;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
+System.GetFPos,pascal_far,far,stk4:ptr:stack+4,uint32:DX:AX,,,FFUN.ASM:35-47;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
+System.GetFSize,pascal_far,far,stk4:ptr:stack+4,uint32:DX:AX,,,FFUN.ASM:49-63;FFUN.ASM:79-88;FFUN.ASM:113-118,hand,controller+review
+System.GetParCnt,register,far,,uint16:AX,,,rtl00/PARS.ASM:75-77;rtl00/PARS.ASM:79-82;rtl00/PARS.ASM:84-87,hand,controller+review
+System.GetParStr,pascal_far,far,Index:uint16:stack+4,ptr(pstr[256]):stack+6,,,PARS.ASM:35-36;PARS.ASM:73,hand,controller+review
+System.GetPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:149),hand,controller+review
+System.GetTEof,pascal_far,far,FileP:ptr:stack+4,bool8:AL,,,TFUN.ASM:48-59;TFUN.ASM:62-64,hand,controller+review
+System.InOutCheck,register,far,,,,none,ERRC.ASM:48-55,hand,controller+review
+System.Init8087,register,far,SI:uint16:SI;DI:uint16:DI,,,,F87H.ASM:155,asm_comment,controller+review
+System.InitEM86,unknown,,,,,,unknown: no prototype source (EI86.ASM:43),hand,controller+review
+System.InitEM87,unknown,,,,,,unknown: no prototype source (EI87.ASM:28),hand,controller+review
+System.InitRand,register,far,,,,,RAND.ASM:116-124,hand,controller+review
+System.InitTurbo,unknown,far,,,,,unknown: no prototype source (MAIN.ASM:43),hand,controller+review
+System.Int24Handler,unknown,,,,,,unknown: no prototype source (MAIN.ASM:160),hand,controller+review
+System.Int2Str,unknown,near,,,,,unknown: several outputs (DINT.ASM:23),hand,controller+review
+System.LongDiv,unknown,far,,,,,unknown: several outputs (LONG.ASM:70),hand,controller+review
+System.LongMul,register,far,DX_AX:uint32:DX:AX;BX_CX:uint32:BX:CX,uint32:DX:AX,,,LONG.ASM:35,asm_comment,controller+review
+System.LongShl,register,far,DX_AX:uint32:DX:AX;CX:uint16:CX,uint32:DX:AX,,,LONG.ASM:180,asm_comment,controller+review
+System.LongShr,register,far,DX_AX:uint32:DX:AX;CX:uint16:CX,uint32:DX:AX,,,LONG.ASM:159,asm_comment,controller+review
+System.MoveMem,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,MEMH.ASM:23-31;MEMH.ASM:43,hand,controller+review
+System.Normalize,unknown,near,,,,,unknown: no prototype source (F87H.ASM:377),hand,controller+review
+System.OpenCheck,register,near,ES_DI:ptr:ES:DI,,ZF,,FCTL.ASM:183-190;FCTL.ASM:155-156;FCTL.ASM:171-172;FCTL.ASM:216-217;FCTL.ASM:259-260;FCTL.ASM:305-306,hand,controller+review
+System.ParStrCnt,unknown,near,,,,,unknown: several outputs (PARS.ASM:84),hand,controller+review
+System.PrintChar,register,near,AL:uint8:AL,,,,MAIN.ASM:383,asm_comment,controller+review
+System.PrintDec,register,near,AL:uint8:AL,,,,MAIN.ASM:344,asm_comment,controller+review
+System.PrintHex,register,,AX:uint16:AX,,,,MAIN.ASM:363,asm_comment,controller+review
+System.PrintString,register,near,CS_BX:ptr:CS:BX,,,,MAIN.ASM:331,asm_comment,controller+review
+System.RArcTan,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:427;F48F.ASM:431;F48F.ASM:441-443,hand,controller+review
+System.RCos,register,,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30,hand,controller+review
+System.RDiv,register,far,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,Real48:DX:BX:AX,,CX;SI;DI,F48H.ASM:62-70;FP48.ASM:293-300,hand,controller+review
+System.RExp,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:350,hand,controller+review
+System.RFrac,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:132-134,hand,controller+review
+System.RInt,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:88-92,hand,controller+review
+System.RLn,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:272-274,hand,controller+review
+System.RRound,register,far,R1:Real48:DX:BX:AX,uint32:DX:AX,,BX;CX,F48H.ASM:95-102;FP48.ASM:432-439,hand,controller+review
+System.RSin,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:210;F48F.ASM:216,hand,controller+review
+System.RSqrt,register,far,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,CX;SI;DI,F48F.ASM:29-30;F48F.ASM:154-156,hand,controller+review
+System.RTrunc,register,far,R1:Real48:DX:BX:AX,uint32:DX:AX,,BX;CX,F48H.ASM:86-93;FP48.ASM:432-439,hand,controller+review
+System.RandFloat,unknown,far,,,,,unknown: no prototype source (RAND.ASM:65),hand,controller+review
+System.RandInt,pascal_far,far,stk4:uint16:stack+4,uint16:AX,,,RAND.ASM:31-45;RAND.ASM:83-87,hand,controller+review
+System.RandReal,register,far,,Real48:DX:BX:AX,,,RAND.ASM:47-63;RAND.ASM:83-87,hand,controller+review
+System.RangeCheck,register,far,DX_AX:uint32:DX:AX;DI:uint16:DI,,,SI;DI;ES,ERRC.ASM:59-61,hand,controller+review
+System.ReadFloat,unknown,,,,,,unknown: caller-retained argument (TF87.ASM:40),hand,controller+review
+System.ReadInt,unknown,,,,,,unknown: caller-retained argument (TINT.ASM:40),hand,controller+review
+System.ReadReal,unknown,,,,,,unknown: caller-retained argument (TF48.ASM:40),hand,controller+review
+System.ReadStr,unknown,,,,,,unknown: caller-retained argument (TSTR.ASM:29),hand,controller+review
+System.Real2Dec,unknown,near,,,,,unknown: rejected: register input not listed,hand,controller+review
+System.Real2Str,unknown,near,,,,,unknown: several outputs (DF48.ASM:28),hand,controller+review
+System.RealCmp,register,near,R1:Real48:DX:BX:AX;R2:Real48:DI:SI:CX,,ZF;CF,none,FP48.ASM:361,asm_comment,controller+review
+System.RealFloat,register,near,DX_AX:uint32:DX:AX,Real48:DX:BX:AX,,CX,FP48.ASM:395,asm_comment,controller+review
+System.RealTrunc,register,near,R1:Real48:DX:BX:AX;CH:uint8:CH,uint32:DX:AX,CF,BX;CX,FP48.ASM:432,asm_comment,controller+review
+System.RenameFile,pascal_far,far,FileP:ptr:stack+8;NameP:ptr:stack+4,,,,FDIR.ASM:64,asm_arg,controller+review
+System.ResetFile,pascal_far,far,FileP:ptr:stack+6;RecSize:uint16:stack+4,,,,FCTL.ASM:91-98;FCTL.ASM:109-115;FCTL.ASM:147,hand,controller+review
+System.Retry,unknown,near,,,,,unknown: no prototype source (F87H.ASM:284),hand,controller+review
+System.RewriteFile,pascal_far,far,FileP:ptr:stack+6;RecSize:uint16:stack+4,,,,FCTL.ASM:100-115;FCTL.ASM:147,hand,controller+review
+System.SChar,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:213),hand,controller+review
+System.SCompare,pascal_far,far,SourceP:ptr(pstr[256]):stack+8;DestP:ptr(pstr[256]):stack+4,,ZF;CF,,STRH.ASM:184-188;STRH.ASM:195-196;STRH.ASM:211,hand,controller+review
+System.SConcat,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:108),hand,controller+review
+System.SCopy,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:69),hand,controller+review
+System.SDelete,pascal_far,far,StrP:ptr:stack+8;Index:uint16:stack+6;Count:uint16:stack+4,,,,STRH.ASM:309,asm_arg,controller+review
+System.SInsert,pascal_far,far,SourceP:ptr:stack+12;DestP:ptr:stack+8;DestLen:uint16:stack+6;Index:uint16:stack+4,,,,STRH.ASM:254,asm_arg,controller+review
+System.SLoad,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:24),hand,controller+review
+System.SPacked,unknown,far,,,,,unknown: caller-retained argument (STRH.ASM:229),hand,controller+review
+System.SStore,pascal_far,far,SourceP:ptr(pstr[256]):stack+10;DestP:ptr(pstr[256]):stack+6;DestLen:uint16:stack+4,,,,STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67,hand,controller+review
+System.SeekFile,pascal_far,far,FileP:ptr:stack+8;FilePos:uint32:stack+4,,,,FCTL.ASM:300,asm_arg,controller+review
+System.Str2Float,unknown,near,,,,,unknown: comment operand (DF87.ASM:276),hand,controller+review
+System.Str2Int,unknown,near,,,,,unknown: several outputs (DINT.ASM:61),hand,controller+review
+System.Str2Real,unknown,near,,,,,unknown: several outputs (DF48.ASM:246),hand,controller+review
+System.StrFloat,unknown,far,,,,,unknown: x87 operand ST(0) (SF87.ASM:38),hand,controller+review
+System.StrInt,pascal_far,far,Value:uint32:stack+12;Width:uint16:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,SINT.ASM:31,asm_arg,controller+review
+System.StrReal,pascal_far,far,Value:uint8[6]:stack+14;Width:uint16:stack+12;Decimals:uint16:stack+10;StrP:ptr(pstr[256]):stack+6;StrLen:uint16:stack+4,,,,SF48.ASM:28-33;SF48.ASM:37-41,hand,controller+review
+System.Terminate,unknown,far,,,,,unknown: rejected: never returns,hand,controller+review
+System.Times10,register,near,R1:Real48:DX:BX:AX,Real48:DX:BX:AX,,none,DF48.ASM:437-440;DF48.ASM:482,hand,controller+review
+System.TruncFile,pascal_far,far,stk4:ptr:stack+4,,,,FCTL.ASM:149-154;FCTL.ASM:163,hand,controller+review
+System.UpperCase,pascal_far,far,stk4:uint8:stack+4,uint8:AL,,,rtl00/CHAR.ASM:23-25;rtl00/CHAR.ASM:28;rtl00/CHAR.ASM:33-34,hand,controller+review
+System.ValFloat,unknown,far,,,,,unknown: x87 operand ST(0) (SF87.ASM:94),hand,controller+review
+System.ValInt,unknown,far,,,,,unknown: rejected: result register not listed,hand,controller+review
+System.ValReal,pascal_far,far,StrP:ptr(pstr[256]):stack+8;ErrPosP:ptr:stack+4,Real48:DX:BX:AX,,,SF48.ASM:90-93;SF48.ASM:97-98,hand,controller+review
+System.WriteBlock,pascal_far,far,FileP:ptr:stack+14;BufferP:ptr:stack+10;Count:uint16:stack+8;ResultP:ptr:stack+4,,,,FCTL.ASM:241-258;FCTL.ASM:268;FCTL.ASM:277;FCTL.ASM:294,hand,controller+review
+System.WriteFile,unknown,,,,,,unknown: no prototype source (FCTL.ASM:200),hand,controller+review
+System.WriteFloat,unknown,far,,,,,unknown: caller-retained argument (TF87.ASM:90),hand,controller+review
+System.WriteInt,unknown,far,,,,,unknown: caller-retained argument (TINT.ASM:89),hand,controller+review
+System.WriteReal,unknown,far,,,,,unknown: caller-retained argument (TF48.ASM:90),hand,controller+review
+System.WriteStr,unknown,far,,,,,unknown: caller-retained argument (TSTR.ASM:68),hand,controller+review
+System.ZAddComp,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:68),hand,controller+review
+System.ZAddRange,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:89),hand,controller+review
+System.ZBitMask,unknown,far,,,,,unknown: several outputs (SETH.ASM:141),hand,controller+review
+System.ZDifference,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:190),hand,controller+review
+System.ZEqual,pascal_far,far,DestP:ptr:stack+8;SourceP:ptr:stack+4,,ZF,,SETH.ASM:232-235;SETH.ASM:242-243;SETH.ASM:247,hand,controller+review
+System.ZIntersect,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:211),hand,controller+review
+System.ZLoad,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:24),hand,controller+review
+System.ZRelation,pascal_far,far,DestP:ptr:stack+8;SourceP:ptr:stack+4,,ZF,,SETH.ASM:250-253;SETH.ASM:260-261;SETH.ASM:269,hand,controller+review
+System.ZStore,pascal_far,far,SourceP:ptr:stack+10;DestP:ptr:stack+6;SetData:uint16:stack+4,,,,SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139,hand,controller+review
+System.ZUnion,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:170),hand,controller+review
+System.ZWordLoad,unknown,far,,,,,unknown: caller-retained argument (SETH.ASM:51),hand,controller+review
+Turbo3.AssignKbd,pascal_far,far,F:ptr(TextRec):stack+4,,,,TURBO3.DOC:23,pas_interface,controller+review
+Turbo3.HighVideo,pascal_far,far,,,,,TURBO3.DOC:30,pas_interface,controller+review
+Turbo3.IOresult,pascal_far,far,,int16:AX,,,TURBO3.DOC:32,pas_interface,controller+review
+Turbo3.LongFilePos,pascal_far,far,F:ptr:stack+4,Real48:DX:BX:AX,,,TURBO3.DOC:27,hand,controller+review
+Turbo3.LongFileSize,pascal_far,far,F:ptr:stack+4,Real48:DX:BX:AX,,,TURBO3.DOC:26,hand,controller+review
+Turbo3.LongSeek,pascal_far,far,F:ptr:stack+10;Pos:Real48:stack+4,,,,TURBO3.DOC:28,hand,controller+review
+Turbo3.LowVideo,pascal_far,far,,,,,TURBO3.DOC:31,pas_interface,controller+review
+Turbo3.MaxAvail,pascal_far,far,,int16:AX,,,TURBO3.DOC:25,pas_interface,controller+review
+Turbo3.MemAvail,pascal_far,far,,int16:AX,,,TURBO3.DOC:24,pas_interface,controller+review
+Turbo3.NormVideo,pascal_far,far,,,,,TURBO3.DOC:29,pas_interface,controller+review

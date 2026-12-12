@@ -106,12 +106,13 @@ def write_all(outputs: list[tuple[Path, str]]) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def read_named_rows(path, full_link: dict[int, str]) -> tuple[list[NameRow], dict[str, NameRow]]:
+def read_named_rows(path, full_link: dict[int, str], sources: tuple[str, ...] = NAMED_TIERS
+                    ) -> tuple[list[NameRow], dict[str, NameRow]]:
     """(rows, address -> row) of a full-link System names CSV naming the unit whose full-link
     addresses are `full_link` (tiers.full_link_addresses). Every row must be unit System, at
-    some entry's full-link address, with a source in tiers.NAMED_TIERS, and each address
-    appear once; otherwise ValueError. The one check tpcarry (--names-from) and tpxmatch
-    (--names-old) share."""
+    some entry's full-link address, with a source in `sources` (default tiers.NAMED_TIERS), and
+    each address appear once; otherwise ValueError. The one check tpcarry (--names-from) and
+    tpxmatch (--names-old; `carried` added only with --names-old-carried) share."""
     rows = read_names(path)
     by_addr: dict[str, NameRow] = {}
     known = set(full_link.values())
@@ -121,9 +122,9 @@ def read_named_rows(path, full_link: dict[int, str]) -> tuple[list[NameRow], dic
         if r.address not in known:
             raise ValueError(f"{path}: row {r.address} {r.name}: no entry has that full-link "
                              f"address")
-        if r.source not in NAMED_TIERS:
+        if r.source not in sources:
             raise ValueError(f"{path}: row {r.address} {r.name}: source {r.source!r} is not a "
-                             f"naming tier {NAMED_TIERS}")
+                             f"naming tier {sources}")
         if r.address in by_addr:
             raise ValueError(f"{path}: address {r.address} listed twice")
         by_addr[r.address] = r

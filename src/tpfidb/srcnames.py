@@ -24,7 +24,17 @@ The candidate RULE (`candidates`):
     before the last matched source instruction (`unmatched_code`) is at most `total`, else
     `weak start (<equal>/<total>, <n> extra)` (controller ruling after the Task 5 review);
   - a label spelled the same in two modules is proposed in neither (`name in modules A, B`):
-    one (unit, name) names one routine, and a suffix would be an invented name.
+    one (unit, name) names one routine. With `qualify_twins` (opt-in; user decision
+    2026-12-12, spec addendum of the TP 5.0 round, superseding "a suffix would be an invented
+    name" for this case) every copy is instead named `<MODULE>_<label>` (`qualified_name`:
+    the module's source file stem as the aligner reports it, `_`, the label's source
+    spelling). A two-module label (`twin_modules`) is a code label (kind not `data`) placed
+    in two or more distinct modules of one unit, whether or not each copy is proposed. Each
+    copy still passes the rules above on its own (a weak or anchored copy stays unproposed,
+    the other is still named), and the qualified name must not already be the version's
+    name elsewhere (`name <q> already at <a>`) nor another placed label's spelling (`name
+    <q> is a label at <a>`). `twin_labels` lists every copy with its outcome (the scope
+    report, reports/twin-labels.csv).
 Evidence (one cell, `; `-separated): the status (`start-only` for start, `entry <k>` with
 `, start-only` when the entry's body differs), the matched instruction count, the anchors,
 `block <b> = <MODULE>` and `containing entry <k> <name|unnamed>` (System; the latter for
@@ -282,52 +292,143 @@ def _not_proposed_reason(p: AlignRow) -> str | None:
     return p.status
 
 
+def qualified_name(module: str, label: str) -> str:
+    """The name of one copy of a two-module label: module stem, `_`, label (spec addendum)."""
+    return f"{module}_{label}"
+
+
+def twin_modules(placements: list[AlignRow]) -> dict[tuple[str, str], list[str]]:
+    """(unit, label) -> its sorted modules, for every code label (kind not `data`) placed in
+    two or more distinct modules of the unit, whatever each copy's status."""
+    mods: dict[tuple[str, str], set[str]] = {}
+    for p in placements:
+        if p.kind != "data":
+            mods.setdefault((p.unit, p.label), set()).add(p.module)
+    return {k: sorted(v) for k, v in mods.items() if len(v) > 1}
+
+
+@dataclass(frozen=True)
+class TwinCopy:
+    """One copy of a two-module label and what `candidates(..., qualify_twins=True)` does
+    with it: `proposed <qualified name>` or the reason it is not proposed."""
+    unit: str
+    label: str
+    modules: str      # space-separated, sorted
+    module: str
+    kind: str
+    line: int
+    address: str
+    status: str
+    outcome: str
+
+
+def twin_labels(placements: list[AlignRow], existing: dict[tuple[str, str], str],
+                known_names: set[str]) -> list[TwinCopy]:
+    """Every copy of every two-module label (`twin_modules`), in (unit, label, module)
+    order, with its outcome under `qualify_twins` (the scope report)."""
+    twins = twin_modules(placements)
+    outcomes: dict[int, str] = {}
+    candidates(placements, existing, known_names, qualify_twins=True, outcomes=outcomes)
+    return [TwinCopy(p.unit, p.label, " ".join(twins[(p.unit, p.label)]), p.module, p.kind,
+                     p.line, p.address, p.status, outcomes[id(p)])
+            for p in sorted((p for p in placements
+                             if (p.unit, p.label) in twins and p.kind != "data"),
+                            key=lambda p: (UNITS.index(p.unit), p.label, p.module, p.line))]
+
+
 def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
                known_names: set[str], *,
-               other_names: dict[tuple[str, str, str], list[tuple[str, str]]] | None = None
+               other_names: dict[tuple[str, str, str], list[tuple[str, str]]] | None = None,
+               qualify_twins: bool = False, outcomes: dict[int, str] | None = None
                ) -> tuple[list[SrcRow], list[tuple[str, str]]]:
     """(pending rows, (label, reason) not proposed), by the module RULE. `existing`:
     (unit, address) -> the version's existing name; `known_names`: every version's existing
-    names; `other_names`: (unit, MODULE, label) -> [(version, that version's name on it)]."""
+    names; `other_names`: (unit, MODULE, label) -> [(version, that version's name on it)];
+    `qualify_twins`: name each copy of a two-module label `<MODULE>_<label>` (spec addendum)
+    instead of proposing neither; `outcomes`, when given, is filled with id(placement) ->
+    `proposed <name>` or the reason that placement is not proposed."""
     other_names = other_names or {}
+    # twin_modules counts distinct modules, so a code label one module held twice would be
+    # taken for a single copy: refuse that input rather than name it
+    copies: set[tuple[str, str, str]] = set()
+    for p in placements:
+        if p.kind != "data":
+            k = (p.unit, p.module, p.label)
+            if k in copies:
+                raise AssertionError(f"{p.unit}: label {p.label} placed twice in module {p.module}")
+            copies.add(k)
     np: list[tuple[str, str]] = []
+    seen: dict[int, str] = {}
+
+    def no(p: AlignRow, why: str) -> None:
+        np.append((p.label, why))
+        seen[id(p)] = why
+
+    twins = twin_modules(placements) if qualify_twins else {}
+    label_at: dict[tuple[str, str], str] = {}
+    for p in placements:
+        if p.kind != "data" and p.address:
+            label_at.setdefault((p.unit, p.label), p.address)
     groups: dict[tuple[str, str], list[AlignRow]] = {}
     for p in placements:
         why = _not_proposed_reason(p)
         if why is None and (p.offset is None or not p.address):
             why = "no address"
         if why is not None:
-            np.append((p.label, why))
+            no(p, why)
             continue
         groups.setdefault((p.unit, p.address), []).append(p)
     named_at = {(u, n): a for (u, a), n in existing.items()}
     winners: list[AlignRow] = []
     for key, ps in groups.items():
         if key in existing:
-            np += [(p.label, f"address named {existing[key]}") for p in ps]
+            for p in ps:
+                no(p, f"address named {existing[key]}")
             continue
         ps = sorted(ps, key=lambda p: p.line)
         win = (next((p for p in ps if p.label in known_names), None)
                or next((p for p in ps if p.kind == "public"), None) or ps[0])
-        np += [(p.label, f"alias of {win.label}") for p in ps if p is not win]
+        for p in ps:
+            if p is not win:
+                no(p, f"alias of {win.label}")
         winners.append(win)
     by_name: dict[tuple[str, str], list[AlignRow]] = {}
     for p in winners:
         by_name.setdefault((p.unit, p.label), []).append(p)
     rows = []
     for p in winners:
-        twins = by_name[(p.unit, p.label)]
-        if len(twins) > 1:
-            np.append((p.label, "name in modules " + ", ".join(sorted(t.module for t in twins))))
+        if (p.unit, p.label) in twins:
+            q = qualified_name(p.module, p.label)
+            if (p.unit, q) in named_at:
+                no(p, f"name {q} already at {named_at[(p.unit, q)]}")
+                continue
+            if (p.unit, q) in label_at:
+                no(p, f"name {q} is a label at {label_at[(p.unit, q)]}")
+                continue
+            others = [m for m in twins[(p.unit, p.label)] if m != p.module]
+            ev = evidence(p, other_names.get((p.unit, p.module, p.label), []))
+            ev += (f"; label {p.label} also in {', '.join(others)}: module-qualified name "
+                   f"(spec addendum)")
+            # `where` assumes an .ASM label: `pas` kinds are not twins today (DF48/DF87 only)
+            rows.append(SrcRow(p.unit, f"{p.unit_len:04x}", p.address, q, p.kind,
+                               f"{p.module}.ASM:{p.line}", ev, "pending"))
+            seen[id(p)] = f"proposed {q}"
+            continue
+        twins_here = by_name[(p.unit, p.label)]
+        if len(twins_here) > 1:
+            no(p, "name in modules " + ", ".join(sorted(t.module for t in twins_here)))
             continue
         if (p.unit, p.label) in named_at:
-            np.append((p.label, f"name already at {named_at[(p.unit, p.label)]}"))
+            no(p, f"name already at {named_at[(p.unit, p.label)]}")
             continue
         ext = "PAS" if p.kind == "pas" else "ASM"
         rows.append(SrcRow(p.unit, f"{p.unit_len:04x}", p.address, p.label, p.kind,
                            f"{p.module}.{ext}:{p.line}",
                            evidence(p, other_names.get((p.unit, p.module, p.label), [])),
                            "pending"))
+        seen[id(p)] = f"proposed {p.label}"
+    if outcomes is not None:
+        outcomes.update(seen)
     return rows, np
 
 

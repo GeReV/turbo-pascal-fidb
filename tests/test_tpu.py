@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 
 from tpfidb.tpu import (SIGNATURES, Block, Entry, Reloc, SystemUnit, TpuError, entry_record_size,
-                        read_system_unit)
+                        read_system_unit, unit_end)
 
 ROOT = Path(__file__).parent.parent
 TPL60 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
 TPL70 = ROOT / "local" / "tp" / "70" / "TURBO.TPL"
+TPL50 = ROOT / "local" / "tp" / "50" / "TURBO.TPL"
 # 5.5: the installed copy once Task 3 has run, else the extracted 3.5" disk.
 TPL55 = next((p for p in (ROOT / "local" / "tp" / "55" / "TURBO.TPL",
                           ROOT / "local" / "round2" / "x55a" / "files" /
@@ -21,13 +22,13 @@ WORK60 = ROOT / "local" / "round1" / "work60"
 WORK70 = ROOT / "local" / "round1" / "work70"
 
 # Per-signature header words: (header end, code size, typed-const size, reloc size).
-_LAYOUT = {"TPU6": (0x1A, 0x1C, 0x1E, 0x20), "TPU9": (0x1C, 0x1E, 0x20, 0x22),
-           "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
+_LAYOUT = {"TPU5": (0x18, 0x1A, 0x1E, 0x1C), "TPU6": (0x1A, 0x1C, 0x1E, 0x20),
+           "TPU9": (0x1C, 0x1E, 0x20, 0x22), "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
 
 
 def _entry_rec(sig, blockword, offset):
-    """TPU6 entry records are (block word, offset); later ones are (0, 0, block word, offset)."""
-    if sig == "TPU6":
+    """TPU5/TPU6 entry records are (block word, offset); later ones are (0, 0, block word, offset)."""
+    if sig in ("TPU5", "TPU6"):
         return struct.pack("<2H", blockword, offset)
     return struct.pack("<4H", 0, 0, blockword, offset)
 
@@ -42,35 +43,51 @@ def _tpu(sig="TPU9", name=b"SYSTEM", blocks=(), entries=(), first=(0xFFFF, 0xFFF
 
     blocks: (code bytes, [fixup patch offsets]); entries: (block index or None, offset),
     numbered from 1 (position 0 is the reserved record `first`).
+    TPU5 differs as measured on the 5.0 TURBO.TPL: the name record has no type byte before the
+    length, the block map precedes the entry table (+0x0C block map, +0x0E entry table, +0x10
+    its end), block-map word 3 is 0, and the relocs precede the typed consts.
     """
     he, cs, cz, rz = _LAYOUT[sig]
+    v5 = sig == "TPU5"
     hdr = bytearray(0x40)
     hdr[0:4] = sig.encode()
     name_ofs = len(hdr)
-    name_rec = b"\x00\x00Y" + bytes([len(name)]) + name + b"\x00\x00"
-    ent_ofs = name_ofs + len(name_rec)
+    if v5:
+        name_rec = b"\x00\x00" + bytes([len(name)]) + name + b"Z\x00"
+    else:
+        name_rec = b"\x00\x00Y" + bytes([len(name)]) + name + b"\x00\x00"
     recs = [_entry_rec(sig, *first)]
     for blk, off in entries:
         recs.append(_entry_rec(sig, 0xFFFF if blk is None else blk * 8,
                                0xFFFF if blk is None else off))
     ent = b"".join(recs)
-    blk_ofs = ent_ofs + len(ent)
-    bmap = b"".join(struct.pack("<4H", 0, len(code), 8 * len(fx), 0xFFFF) for code, fx in blocks)
-    blk_end = blk_ofs + len(bmap)
+    bmap = b"".join(struct.pack("<4H", 0, len(code), 8 * len(fx), 0 if v5 else 0xFFFF)
+                    for code, fx in blocks)
+    tables_ofs = name_ofs + len(name_rec)
+    if v5:
+        blk_ofs = tables_ofs
+        ent_ofs = blk_ofs + len(bmap)
+        tables = bmap + ent
+        struct.pack_into("<HHHH", hdr, 0x08, name_ofs, 0, blk_ofs, ent_ofs)
+    else:
+        ent_ofs = tables_ofs
+        blk_ofs = ent_ofs + len(ent)
+        tables = ent + bmap
+        struct.pack_into("<HHHH", hdr, 0x08, name_ofs, 0, ent_ofs, blk_ofs)
+    tables_end = tables_ofs + len(tables)
     code = b"".join(c for c, _ in blocks)
     # a fixup is a patch offset (a type-0xD0 record) or a full (type, ref, target, patch)
     relocs = b"".join(struct.pack("<BBHHH", 0, *((0xD0, 0, 0, p) if isinstance(p, int) else p))
                       for _, fx in blocks for p in fx)
-    struct.pack_into("<HHHH", hdr, 0x08, name_ofs, 0, ent_ofs, blk_ofs)
-    struct.pack_into("<H", hdr, 0x10, blk_end)
-    struct.pack_into("<H", hdr, he, blk_end)
+    struct.pack_into("<H", hdr, 0x10, tables_end)
+    struct.pack_into("<H", hdr, he, tables_end)
     struct.pack_into("<H", hdr, cs, len(code))
     struct.pack_into("<H", hdr, cz, len(consts))
     struct.pack_into("<H", hdr, rz, len(relocs))
-    head = bytes(hdr) + name_rec + ent + bmap
+    head = bytes(hdr) + name_rec + tables
     out = head.ljust(_align(len(head)), b"\x00") + code
-    out = out.ljust(_align(len(out)), b"\x00") + consts
-    out = out.ljust(_align(len(out)), b"\x00") + relocs
+    for area in ((relocs, consts) if v5 else (consts, relocs)):
+        out = out.ljust(_align(len(out)), b"\x00") + area
     return out.ljust(_align(len(out)), b"\x00") + pad
 
 
@@ -78,7 +95,7 @@ B0 = bytes(range(0x10, 0x10 + 12))
 B1 = bytes(range(0x40, 0x40 + 7))
 
 
-@pytest.mark.parametrize("sig", ["TPU6", "TPU9", "TPUQ"])
+@pytest.mark.parametrize("sig", ["TPU5", "TPU6", "TPU9", "TPUQ"])
 def test_synthetic_tpu(sig):
     data = _tpu(sig, blocks=[(B0, [1, 7]), (B1, [])],
                 entries=[(0, 0), (None, 0), (1, 3)], consts=b"\x01\x02\x03")
@@ -102,7 +119,7 @@ def test_synthetic_tpu_keeps_reloc_records():
     assert unit.blocks[0].fixups == [1, 2, 7, 8]
 
 
-@pytest.mark.parametrize("sig", ["TPU6", "TPU9", "TPUQ"])
+@pytest.mark.parametrize("sig", ["TPU5", "TPU6", "TPU9", "TPUQ"])
 def test_nonzero_reloc_unit_byte_raises(sig):
     """The record's first (unit?) byte is not kept by Reloc: a non-zero one must raise, not be
     dropped (only 0 has been measured)."""
@@ -116,7 +133,7 @@ def test_nonzero_reloc_unit_byte_raises(sig):
     assert read_system_unit(bytes(data)).blocks[0].relocs[1] == Reloc(0xD0, 0, 0, 7)
 
 
-@pytest.mark.parametrize("bad", [b"TPU0", b"TPU5"])
+@pytest.mark.parametrize("bad", [b"TPU0", b"TPU4"])
 def test_bad_signature_raises(bad):
     data = bytearray(_tpu(blocks=[(B0, [])], entries=[(0, 0)]))
     data[0:4] = bad
@@ -125,8 +142,20 @@ def test_bad_signature_raises(bad):
 
 
 def test_signatures_and_entry_record_size():
-    assert SIGNATURES == ("TPU6", "TPU9", "TPUQ")
-    assert [entry_record_size(s) for s in SIGNATURES] == [4, 8, 8]
+    assert SIGNATURES == ("TPU5", "TPU6", "TPU9", "TPUQ")
+    assert [entry_record_size(s) for s in SIGNATURES] == [4, 4, 8, 8]
+
+
+@pytest.mark.parametrize("sig", ["TPU5", "TPU6", "TPU9", "TPUQ"])
+def test_synthetic_unit_end(sig):
+    """unit_end is the aligned end of the unit's last area, from any base offset."""
+    unit = _tpu(sig, blocks=[(B0, [1, 7]), (B1, [])], entries=[(0, 0), (1, 3)],
+                consts=b"\x01\x02\x03")
+    assert unit_end(unit) == len(unit)
+    tpl = b"\x00" * 0x20 + unit + b"TPU?"
+    assert unit_end(tpl, 0x20) == 0x20 + len(unit)
+    with pytest.raises(TpuError, match="signature"):
+        unit_end(tpl, 0)
 
 
 def test_tpu6_entry_table_not_whole_records_raises():
@@ -187,6 +216,42 @@ def test_reserved_record_not_dummy_raises():
 needs60 = pytest.mark.skipif(not TPL60.exists(), reason="Borland input absent")
 needs70 = pytest.mark.skipif(not TPL70.exists(), reason="Borland input absent")
 needs55 = pytest.mark.skipif(not TPL55.exists(), reason="Borland input absent")
+needs50 = pytest.mark.skipif(not TPL50.exists(), reason="Borland input absent")
+
+
+@needs50
+def test_tpu5_units_chain():
+    """Every unit's end (from its own header) is the next unit's signature; the last unit ends
+    at the file length. Five units: SYSTEM, OVERLAY, CRT, DOS, PRINTER."""
+    data = TPL50.read_bytes()
+    starts = [0]
+    while (end := unit_end(data, starts[-1])) < len(data):
+        assert data[end:end + 4] == b"TPU5", hex(end)
+        starts.append(end)
+    assert end == len(data)
+    assert starts == [0, 0x7430, 0x8050, 0x8F90, 0xA690]
+
+
+@needs50
+def test_tpu5_system_entries():
+    unit = read_system_unit(TPL50.read_bytes())
+    assert unit.signature == "TPU5"
+    assert len(unit.blocks) == 38
+    assert len(unit.entries) == 158
+    assert [e.index for e in unit.entries] == list(range(1, 159))
+    assert all(e.block is not None for e in unit.entries)
+    assert sum(b.size for b in unit.blocks) == 0x5354
+    assert sum(len(b.relocs) for b in unit.blocks) == 535
+    assert (unit.entries[0].block, unit.entries[0].offset) == (0, 0)
+
+
+@needs50
+@needs55
+def test_tp50_block0_starts_like_tp55():
+    """InitTurbo's first 16 bytes agree across 5.0 and 5.5 (both files read at run time)."""
+    u50 = read_system_unit(TPL50.read_bytes())
+    u55 = read_system_unit(TPL55.read_bytes())
+    assert u50.blocks[0].code[:16] == u55.blocks[0].code[:16]
 
 
 @needs55
@@ -211,7 +276,7 @@ def test_tp55_block0_starts_like_tp60():
     assert u55.blocks[0].code[:16] == u60.blocks[0].code[:16]
 
 
-@pytest.mark.parametrize("tpl", [TPL55, TPL60])
+@pytest.mark.parametrize("tpl", [TPL50, TPL55, TPL60])
 def test_reloc_ref_kinds(tpl):
     """Types 0x00/0x10 reference an entry record; 0x50/0x60 reference their own block's record.
     Types 0x90, 0xA0, 0xD0 (and 7.0's 0x20) are undecoded and not checked here."""
@@ -274,7 +339,7 @@ def test_tp70_system():
     assert unit.entries[4].offset == 0
 
 
-@pytest.mark.parametrize("tpl", [TPL55, TPL60, TPL70])
+@pytest.mark.parametrize("tpl", [TPL50, TPL55, TPL60, TPL70])
 def test_second_unit_is_not_system(tpl):
     if not tpl.exists():
         pytest.skip("Borland input absent")
@@ -326,3 +391,52 @@ def test_code_matches_exe(tpl, work, entcsv):
     mask = set(blk.fixups)
     assert [None if e1.offset + i in mask else blk.code[e1.offset + i] for i in range(16)] == \
         [None if e1.offset + i in mask else image[at + i] for i in range(16)]
+
+
+BUILD50 = ROOT / "local" / "build" / "50"
+
+
+def _system_segment(map_path):
+    """(start, length) of the System CODE segment in a TPC detailed map."""
+    for line in map_path.read_text("ascii").splitlines():
+        m = re.match(r"^\s*([0-9A-F]{5})H [0-9A-F]{5}H ([0-9A-F]{5})H (\S+)\s+CODE", line)
+        if m and m.group(3).upper() == "SYSTEM":
+            return int(m.group(1), 16), int(m.group(2), 16)
+    raise AssertionError("no System CODE segment in map")
+
+
+@needs50
+def test_tp50_probes_place_every_system_entry():
+    """Review Focus 2: TPU5 extents checked against the 5.0 probes (scripts/tpprobes 50).
+
+    Per probe, independently of the TPU: the map's System segment length equals the summed
+    sizes of the blocks placed in it, and every placed block's TPU bytes equal the EXE's
+    except at fixup bytes. Across the probes the placed entries and blocks are exactly the
+    TPU's 158 entries and 38 blocks."""
+    probes = sorted(p for p in BUILD50.glob("*") if (p / "ENTRIES.csv").exists())
+    if not probes:
+        pytest.skip("5.0 probes not built (scripts/tpprobes 50)")
+    unit = read_system_unit(TPL50.read_bytes())
+    all_entries, all_blocks = set(), set()
+    for d in probes:
+        rows = list(csv.DictReader((d / "ENTRIES.csv").open()))
+        exe = next(d.glob("*.EXE"))
+        start, length = _system_segment(exe.with_suffix(".MAP"))
+        image = _exe_image(exe)
+        placed = {}
+        for r in rows:
+            e = unit.entries[int(r["index"]) - 1]
+            assert e.block == int(r["block"]), (d.name, r)
+            assert int(r["linked_size"]) == unit.blocks[e.block].size, (d.name, r)
+            at = int(r["address"].split(":")[1], 16) - e.offset
+            assert placed.setdefault(e.block, at) == at, (d.name, r)
+            all_entries.add(e.index)
+        assert sum(unit.blocks[b].size for b in placed) == length, d.name
+        for bi, at in placed.items():
+            blk = unit.blocks[bi]
+            linked = image[start + at:start + at + blk.size]
+            diffs = {i for i in range(blk.size) if blk.code[i] != linked[i]}
+            assert diffs <= set(blk.fixups), (d.name, bi, sorted(diffs - set(blk.fixups)))
+        all_blocks |= placed.keys()
+    assert all_entries == set(range(1, 159))
+    assert all_blocks == set(range(38))

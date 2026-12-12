@@ -1,0 +1,7 @@
+installer,kind,vector,ordinal,count,target,where,mechanism,probes_ok,probes_fail,probes_absent,probes_untruthed,ships
+Crt.CrtOpen,store,,3,3,Crt.CrtReturn,CRT.ASM:557,Crt text-file flush/close procedure,1,0,6,0,yes
+Crt.Initialize,setvec,0x1b,,,Crt.CtrlBreak,CRT.ASM:126,Ctrl-Break interrupt 1Bh handler,1,0,6,0,yes
+System.FileOpen,store,,4,4,System.FileClose,TFIO.ASM:78,text-file close procedure,7,0,0,0,yes
+System.InitTurbo,setvec,0x00,,,System.Int00Handler,MAIN.ASM:86,divide-error interrupt 00h handler,7,0,0,0,yes
+System.InitTurbo,setvec,0x24,,,System.Int24Handler,MAIN.ASM:92,DOS critical-error interrupt 24h handler,7,0,0,0,yes
+System.InitTurbo,setvec,0x3f,,,System.Int3FHandler,MAIN.ASM:95,overlay manager interrupt 3Fh handler,7,0,0,0,yes

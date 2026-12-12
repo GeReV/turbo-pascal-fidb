@@ -22,6 +22,7 @@ NAMES55 = ROOT / "reports" / "names-55.csv"
 REPORT55 = ROOT / "reports" / "xmatch-55.md"
 SRC90 = ROOT / "inputs" / "rtl-names-60-1990.csv"
 SRC55 = ROOT / "inputs" / "rtl-names-55.csv"
+SRC50 = ROOT / "inputs" / "rtl-names-50.csv"
 
 
 def _unit(blocks, entries, relocs=None, sig="TPU9"):
@@ -706,3 +707,143 @@ def test_xmatch_rtlsrc_conflict_with_55_row_is_error(tmp_path):
             (rows, r.stderr)
         assert not out.exists() and not rep.exists()
         new.unlink()
+
+
+# --- TP 5.0: 5.5 as the reference, 6.0 (1990) as a check-only reference ------------------
+
+TPL50 = ROOT / "local" / "tp" / "50" / "TURBO.TPL"
+HAND50 = ROOT / "inputs" / "hand-names-50.csv"
+NAMES50 = ROOT / "reports" / "names-50.csv"
+REPORT50 = ROOT / "reports" / "xmatch-50.md"
+
+
+def test_xmatch_50_from_55_reproduces_55_run(tmp_path):
+    """The 5.5 run from 6.0 (no check reference, no --names-old-carried) is unchanged: the
+    committed names-55.csv and xmatch-55.md come out byte-identical."""
+    if not (TPL55.exists() and TPL90.exists()):
+        pytest.skip("Borland input absent")
+    test_committed_55_names_are_fresh(tmp_path)
+
+
+def _check_fixture(tmp_path, primary, check, hand=""):
+    """new = old = check = one block X (entry 1) and one block Y (entry 2), all TPU9. primary
+    and check: the names CSV bodies of the reference and the check reference."""
+    unit = _tpu("TPU9", blocks=[(X, []), (Y, [])], entries=[(0, 0), (1, 0)])
+    for f in ("N.TPL", "O.TPL", "C.TPL"):
+        (tmp_path / f).write_bytes(unit)
+    hdr = "address,name,unit,source\n"
+    (tmp_path / "o.csv").write_text(hdr + primary)
+    (tmp_path / "c.csv").write_text(hdr + check)
+    (tmp_path / "h.csv").write_text("index,name,evidence,reviewer\n" + hand)
+    out, rep = tmp_path / "out.csv", tmp_path / "rep.md"
+    return ["--tpl-new", tmp_path / "N.TPL", "--tpl-old", tmp_path / "O.TPL",
+            "--names-old", tmp_path / "o.csv", "--hand", tmp_path / "h.csv",
+            "--check-tpl", tmp_path / "C.TPL", "--check-names", tmp_path / "c.csv",
+            "--out", out, "--report", rep], out, rep
+
+
+def test_xmatch_check_ref_disagreement_unnamed(tmp_path):
+    """Ruling 1: an entry the reference and the check reference name differently stays
+    unnamed and is listed; an agreeing one is named; a check-only name names nothing."""
+    args, out, rep = _check_fixture(
+        tmp_path, "0000:0000,Foo,System,exact\n0000:0010,Same,System,exact\n",
+        "0000:0000,Bar,System,exact\n0000:0010,Same,System,exact\n")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0010,Same,System,carried"]
+    assert _last(r).endswith(" check-disagree=1 check-only=0")
+    text = rep.read_text()
+    assert "## Check reference" in text
+    assert "| 1 | 0000:0000 | Foo | carried | Bar |" in text
+    assert "| 1 | 0000:0000 | check-disagree |" in text
+
+
+def test_xmatch_check_only_name_names_nothing(tmp_path):
+    args, out, rep = _check_fixture(tmp_path, "0000:0010,Same,System,exact\n",
+                                    "0000:0000,Bar,System,exact\n0000:0010,Same,System,exact\n")
+    r = _run(*args)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0010,Same,System,carried"]
+    assert _last(r).endswith(" check-disagree=0 check-only=1")
+    assert "| 1 | 0000:0000 | Bar |" in rep.read_text()
+
+
+def test_xmatch_check_options_go_together(tmp_path):
+    args, out, rep = _check_fixture(tmp_path, "", "")
+    i = args.index("--check-names")
+    r = _run(*(args[:i] + args[i + 2:]))
+    assert r.returncode == 2 and "--check-tpl" in r.stderr
+
+
+def test_xmatch_names_old_carried_needs_the_flag(tmp_path):
+    """A reference that was itself named by tpxmatch (source `carried`, e.g. 5.5 for 5.0) is
+    accepted only with --names-old-carried; without it the old rule still refuses it."""
+    unit = _tpu("TPU9", blocks=[(X, [])], entries=[(0, 0)])
+    (tmp_path / "N.TPL").write_bytes(unit)
+    (tmp_path / "O.TPL").write_bytes(unit)
+    (tmp_path / "o.csv").write_text("address,name,unit,source\n0000:0000,Foo,System,carried\n")
+    (tmp_path / "h.csv").write_text("index,name,evidence,reviewer\n")
+    base = ["--tpl-new", tmp_path / "N.TPL", "--tpl-old", tmp_path / "O.TPL", "--names-old",
+            tmp_path / "o.csv", "--hand", tmp_path / "h.csv", "--out", tmp_path / "out.csv",
+            "--report", tmp_path / "rep.md"]
+    r = _run(*base)
+    assert r.returncode == 1 and "carried" in r.stderr
+    r = _run(*base, "--names-old-carried")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "out.csv").read_text().splitlines()[1:] == ["0000:0000,Foo,System,carried"]
+
+
+def test_entry_ref_tpu5_scaled_by_record_size_is_matched():
+    """TPU5 entry records are 4 bytes, like TPU6: ref 8 names entry 2."""
+    old = _unit([X, Y], [(0, 0), (1, 0)], {0: [_call(2)]})
+    new = _unit([X, Y], [(0, 0), (1, 0)], {0: [Reloc(0x10, 8, 0, 2)]}, sig="TPU5")
+    pairs, _ = xmatch.match(new, old)
+    assert pairs == {1: frozenset({1}), 2: frozenset({2})}
+
+
+@pytest.mark.skipif(not (TPL50.exists() and TPL55.exists() and TPL90.exists()),
+                    reason="Borland input absent")
+def test_committed_50_names_are_fresh(tmp_path, hand=None):
+    """reports/names-50.csv and reports/xmatch-50.md are what tpxmatch makes today: 5.0 from
+    5.5 (names-55.csv, a carried reference), checked against 6.0 (10-23-1990), and agreeing
+    with the reviewed 5.0 RTL-source rows (--rtlsrc-new)."""
+    out, rep = tmp_path / "names.csv", tmp_path / "xmatch.md"
+    rel = [str(x.relative_to(ROOT)) for x in (TPL50, TPL55, NAMES55, HAND50, SRC55, TPL90,
+                                               NAMES90, SRC90, SRC50)]
+    r = _run("--tpl-new", rel[0], "--tpl-old", rel[1], "--names-old", rel[2],
+             "--names-old-carried", "--hand", str(hand) if hand else rel[3],
+             "--rtlsrc-old", rel[4], "--rtlsrc-new", rel[8], "--check-tpl", rel[5],
+             "--check-names", rel[6], "--check-rtlsrc", rel[7], "--out", out, "--report", rep,
+             cwd=ROOT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.read_bytes() == NAMES50.read_bytes(), "names-50.csv is stale: rerun tpxmatch"
+    assert rep.read_bytes() == REPORT50.read_bytes(), "xmatch-50.md is stale: rerun tpxmatch"
+
+
+
+def test_xmatch_reviewed_hand_row_differing_from_check_candidate_is_unnamed(tmp_path):
+    """Controller ruling (Tasks 2-3 review): a reviewed hand row stays unnamed and is listed
+    when the check reference names the entry otherwise, by a carry or by a hand candidate.
+    _fixture: new 2 is a hand candidate (Two) of the reference; with the check reference's
+    names giving old 2 the name Deux, it is the check's hand candidate Deux."""
+    args, out, rep = _fixture(tmp_path, "2,Two,e,controller+review\n")
+    chk = tmp_path / "names-chk.csv"
+    chk.write_text("address,name,unit,source\n0000:0000,One,System,exact\n"
+                   "0000:0008,Deux,System,same-slot\n0000:0010,Three,System,hand\n")
+    i = args.index("--tpl-old")
+    r = _run(*args, "--check-tpl", args[i + 1], "--check-names", chk)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().splitlines()[1:] == ["0000:0020,Three,System,carried"]
+    assert _last(r).endswith(" check-disagree=1 check-only=0")
+    text = rep.read_text()
+    assert "| 2 | 0000:0008 | Two | hand | Deux (hand candidate) |" in text
+    assert "| 2 | 0000:0008 | check-disagree |" in text
+
+
+def test_xmatch_reviewed_hand_row_agreeing_with_check_candidate_is_named(tmp_path):
+    args, out, rep = _fixture(tmp_path, "2,Two,e,controller+review\n")
+    i = args.index("--tpl-old")
+    r = _run(*args, "--check-tpl", args[i + 1], "--check-names", args[i + 3])
+    assert r.returncode == 0, r.stderr
+    assert "0000:0008,Two,System,hand" in out.read_text()
+    assert _last(r).endswith(" check-disagree=0 check-only=0")

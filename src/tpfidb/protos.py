@@ -98,12 +98,13 @@ CARRY = {"70": ("60-1991", ("GRAPH3", "TURBO3")), "701": ("60-1991", ("GRAPH3", 
 STRUCT_HEADER = ["struct", "field", "offset", "size"]
 # FP48.ASM:23-26 names the 6-byte real kernel's pseudo-registers
 PSEUDO = {"R1": "DX:BX:AX", "R2": "DI:SI:CX"}
-SLUG_LIBRARY = {"55": "5.5", "60-1990": "6.0 (10-23-1990)", "60-1991": "6.0 (6-11-1991)",
+SLUG_LIBRARY = {"50": "5.0", "55": "5.5", "60-1990": "6.0 (10-23-1990)", "60-1991": "6.0 (6-11-1991)",
                 "70": "7.0 (1992)", "701": "7.01"}
 # The stem of every per-release output (<stem>.gdt, <stem>.gdt-spec.json,
 # <stem>.prototypes.json), after the FidDb naming convention. The one table: the Java
 # scripts mirror it (a test compares them).
-RELEASE_STEMS = {"55": "turbo-pascal-5.5-real-mode",
+RELEASE_STEMS = {"50": "turbo-pascal-5.0-real-mode",
+                 "55": "turbo-pascal-5.5-real-mode",
                  "60-1990": "turbo-pascal-6.0-1990-real-mode",
                  "60-1991": "turbo-pascal-6.0-1991-real-mode",
                  "70": "turbo-pascal-7.0-real-mode",
@@ -1356,7 +1357,8 @@ def write_structs(rows: list[tuple[str, str, int, int]], path: Path) -> None:
 
 # The FidDb files a slug's .gdt pairs with: the combined file plus the slug's family file
 COMBINED_FIDB = "turbo-pascal-real-mode.fidb"
-SLUG_FIDB_FAMILY = {"55": "turbo-pascal-5-real-mode.fidb",
+SLUG_FIDB_FAMILY = {"50": "turbo-pascal-5-real-mode.fidb",
+                    "55": "turbo-pascal-5-real-mode.fidb",
                     "60-1990": "turbo-pascal-6.0-real-mode.fidb",
                     "60-1991": "turbo-pascal-6.0-real-mode.fidb",
                     "70": "turbo-pascal-7-real-mode.fidb",

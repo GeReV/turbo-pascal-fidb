@@ -243,6 +243,10 @@ System.CloseFile,pascal_far,far,stk4:ptr:stack+4,,,,FCTL.ASM:165-170;FCTL.ASM:18
 System.CloseText,pascal_far,far,FileP:ptr:stack+4,,,,TCTL.ASM:186-199;TCTL.ASM:215,hand,controller+review
 System.Construct,register,far,DI:uint16:DI;BP:uint16:BP,,ZF,,OBJH.ASM:27,asm_comment,controller+review
 System.CopyObject,pascal_far,far,stk10:ptr:stack+10;stk6:ptr:stack+6;stk4:uint16:stack+4,,,,OBJH.ASM:126-139;OBJH.ASM:145,hand,controller+review
+System.DF48_DigitStr,unknown,near,,,,,unknown: register inputs CX and ES:DI and the caller frame not listed (as Real2Dec),hand,controller+review
+System.DF48_Power10,unknown,near,,,,,unknown: no prototype source (DF48.ASM:378),hand,controller+review
+System.DF87_DigitStr,unknown,near,,,,,unknown: register inputs CX and ES:DI and the x87 ST(0) result not listed,hand,controller+review
+System.DF87_Power10,unknown,near,,,,,unknown: x87 ST(0) scaled in place not listed (as StrFloat/ValFloat),hand,controller+review
 System.Destruct,register,far,DI:uint16:DI;BP:uint16:BP,,,,OBJH.ASM:83,asm_comment,controller+review
 System.DirCreate,pascal_far,far,StrP:ptr:stack+4,,,,DIRH.ASM:127,asm_arg,controller+review
 System.DirGet,pascal_far,far,Drive:uint8:stack+10;StrP:ptr:stack+6;StrLen:uint16:stack+4,,,,DIRH.ASM:43,asm_arg,controller+review
@@ -252,7 +256,6 @@ System.DisMemory,register,near,AX:uint16:AX;BX_CX:ptr:BX:CX,,CF,,HEAP.ASM:252,as
 System.DisposePtr,pascal_far,far,stk6:ptr:stack+6;stk4:uint16:stack+4,,,,HEAP.ASM:55-67;HEAP.ASM:252-254,hand,controller+review
 System.DoFunction,register,near,ES_DI:ptr:ES:DI;BX:uint16:BX,,ZF,,TCTL.ASM:217-231;TCTL.ASM:174-175,hand,controller+review
 System.DosPath,unknown,near,,,,,unknown: no prototype source (DIRH.ASM:180),hand,controller+review
-System.E086_Entry,unknown,,,,,,unknown: no label,hand,controller+review
 System.E086_Shortcut,unknown,,,,,,unknown: no label,hand,controller+review
 System.E087_Entry,unknown,,,,,,unknown: no label,hand,controller+review
 System.E087_Shortcut,unknown,,,,,,unknown: no label,hand,controller+review

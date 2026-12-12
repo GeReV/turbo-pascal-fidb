@@ -811,13 +811,93 @@ def _module_publics(rtl: Path, mod: str) -> tuple[str, set[str]]:
 
 
 def block_modules(unit: SystemUnit, named: dict[int, str], rtl: Path,
-                  linked: list[str]) -> tuple[dict[int, str], dict[int, str]]:
+                  linked: list[str], content: bool = False,
+                  content_evidence: dict[int, str] | None = None
+                  ) -> tuple[dict[int, str], dict[int, str]]:
     """(block -> module, block -> reason unmapped). A block maps to the one linked module whose
     PUBLIC list (ASM; PUBDEFs for an OBJ-only module) holds the most of its named entries'
     names, and only if every one of them is PUBLIC there. Unmapped: `no named entry`,
     `names in several modules: ...` (or in none), `OBJ only: <MOD>` (no source to align).
     When the TPU has one block per linked module (7.x), block b must be module b: a mapped
-    block elsewhere, or an OBJ-only block of another module, raises."""
+    block elsewhere, or an OBJ-only block of another module, raises.
+    content (opt-in, TP 5.0 round): then a `no named entry` block is mapped by its code when
+    `content_fits` gives it exactly one module (see there); `content_evidence` (when given)
+    gets block -> the fit's description."""
+    mods, why = _block_modules_by_name(unit, named, rtl, linked)
+    if content:
+        for b, (mod, ev) in content_modules(unit, mods, why, rtl, linked).items():
+            mods[b] = mod
+            del why[b]
+            if content_evidence is not None:
+                content_evidence[b] = ev
+    return mods, why
+
+
+# A content-mapped block needs at least this many distinct entry offsets: a one-entry block
+# at offset 0 fits any module whose first label is PUBLIC (measured: 4-5 such blocks per
+# version fit several modules), so it is never mapped by content.
+CONTENT_MIN_ENTRIES = 2
+
+
+def content_fits(unit: SystemUnit, b: int, rtl: Path, modules: list[str]) -> list[tuple[str, list[str]]]:
+    """The ASM modules of `modules` whose code fits block b: the module placed over the whole
+    block without anchors (`place`), every distinct entry offset of the block is the placed
+    offset (status clean or start) of a PUBLIC label of the module. [(module, the label at
+    each entry offset, in offset order)]."""
+    code = unit.blocks[b].code
+    offs = sorted({e.offset for e in unit.entries if e.block == b})
+    out = []
+    for m in modules:
+        kind, pubs = _module_publics(rtl, m)
+        if kind != "ASM":
+            continue
+        asm = _find(rtl, f"{m}.ASM")
+        module = parse_asm(asm.read_bytes().decode("latin-1"), m)
+        try:
+            pl = place(module, code, {}, 0, len(code), set(offs), [])
+        except AlignError:
+            continue
+        at: dict[int, str] = {}
+        for p in pl:
+            if p.status in ("clean", "start") and p.offset is not None and p.label.upper() in pubs:
+                at.setdefault(p.offset, p.label)
+        if offs and all(o in at for o in offs):
+            out.append((m, [at[o] for o in offs]))
+    return out
+
+
+def content_modules(unit: SystemUnit, mods: dict[int, str], why: dict[int, str], rtl: Path,
+                    linked: list[str]) -> dict[int, tuple[str, str]]:
+    """Blocks to map by content: each `no named entry` block with at least
+    CONTENT_MIN_ENTRIES distinct entry offsets whose `content_fits` over ALL linked modules is
+    exactly one module, and that module is mapped to no other block (free); a module that two
+    blocks fit maps neither. The fit must be unique among all modules, not among the free ones:
+    restricted to the free modules, a block whose own module is taken can be left with one
+    wrong fit (5.0/5.5 block 21, TSTR, then fits TCHR alone). Measured on the production path
+    (`block_modules(..., content=True)` with each name-mapped block's names hidden in turn;
+    tests/test_rtlalign.py): no block of 5.0, 5.5 or either 6.0 release is mapped to another
+    module than its own. {block: (module, evidence)}."""
+    taken = set(mods.values())
+    got: dict[int, tuple[str, str]] = {}
+    for b in sorted(why):
+        if why[b] != "no named entry":
+            continue
+        offs = sorted({e.offset for e in unit.entries if e.block == b})
+        if len(offs) < CONTENT_MIN_ENTRIES:
+            continue
+        fits = content_fits(unit, b, rtl, linked)
+        if len(fits) == 1 and fits[0][0] not in taken:
+            m, labels = fits[0]
+            got[b] = (m, "content fit: " + ", ".join(
+                f"{o:04x} {lab}" for o, lab in zip(offs, labels)))
+    claimed: dict[str, list[int]] = {}
+    for b, (m, _) in got.items():
+        claimed.setdefault(m, []).append(b)
+    return {b: v for b, v in got.items() if len(claimed[v[0]]) == 1}
+
+
+def _block_modules_by_name(unit: SystemUnit, named: dict[int, str], rtl: Path,
+                           linked: list[str]) -> tuple[dict[int, str], dict[int, str]]:
     pubs = {m: _module_publics(rtl, m) for m in linked}
     mods: dict[int, str] = {}
     why: dict[int, str] = {}

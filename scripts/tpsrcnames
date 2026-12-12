@@ -23,6 +23,16 @@
 #       --dump-dir $TMPDIR/r3dump/55 --out inputs/rtl-names-55.csv
 #   scripts/tpsrcnames ... --slug 70 (no --names-csv: 7.x System names are SYSTEM.PAS's
 #       externals plus the reviewed --rtl-names rows of that version)
+#   scripts/tpsrcnames --slug 50 --content-map --align local/r10/align-cm/50-Crt.csv \
+#       --align local/r10/align-cm/50-System.csv --align local/r10/align-cm/50-System-TFIO.csv \
+#       --names-csv reports/names-50.csv --rtl-names inputs/hand-names-7x.csv \
+#       --existing local/build/50/PROBEUNI/NAMES.csv --exe local/build/50/PROBEUNI/PROBEUNI.EXE \
+#       --map local/build/50/PROBEUNI/PROBEUNI.MAP --tpl local/tp/50/TURBO.TPL \
+#       --rtl local/round1/rtl00 --known $TMPDIR/r10known.txt --other 55 --other 60-1990 \
+#       --other 60-1991 --other 70 --other 701 --dump-dir $TMPDIR/r10dump/50 \
+#       --out $TMPDIR/rtl-names-50.csv
+#       (5.0; --content-map is REQUIRED, with align CSVs made by `tpalign --content-map`;
+#       the committed batch holds reviewed rows, so regenerate to a scratch file and compare)
 #   scripts/tpsrcnames --help
 #
 # Inputs:
@@ -39,6 +49,16 @@
 #                layout: local/r6/align/S-{Crt,System}.csv, local/tp/S/TURBO.TPL,
 #                local/build/S/PROBEUNI/, reports/names-S.csv (5.5/6.0) or --rtl-names (7.x),
 #                RTL local/round1/rtl01 for 701, else rtl00.
+#   --content-map  map --slug's System blocks as `tpalign --content-map` does (needed to read
+#                an align CSV made with it); the --other versions keep the name mapping.
+#   --qualify-twins  name each copy of a label spelled the same in two modules
+#                `<MODULE>_<label>` (e.g. DF48_GetDigit) instead of proposing neither
+#                (srcnames.candidates; user decision 2026-12-12, TP 5.0 spec addendum). Off by
+#                default: without it the output is unchanged.
+#   --twins-out CSV  also write the scope report of --slug's two-module labels: one row per
+#                copy (slug,unit,label,modules,module,kind,where,address,status,outcome), the
+#                outcome being what --qualify-twins does with it (`proposed <name>` or the
+#                reason it is not proposed). Written whether or not --qualify-twins is given.
 #   --notes CSV  hand notes (default inputs/rtl-names-notes.csv; slug,unit,label,note, each
 #                note starting `hand note: `): this slug's notes are appended to the
 #                (unit, label) row's evidence; a note whose row is not proposed is an error.
@@ -69,6 +89,8 @@ from tpfidb.names import read_names  # noqa: E402
 from tpfidb.tpmap import parse_tpmap  # noqa: E402
 
 DUMP_LINES = 40
+TWINS_HEADER = ["slug", "unit", "label", "modules", "module", "kind", "where", "address",
+                "status", "outcome"]
 
 
 class _Parser(argparse.ArgumentParser):
@@ -99,7 +121,8 @@ def _guard_out(out: Path) -> str | None:
 class Version:
     """One version's inputs: TPU, block modules, existing names, align rows."""
 
-    def __init__(self, slug, aligns, names_csv, rtl_names, existing, exe, mapf, tpl, rtl):
+    def __init__(self, slug, aligns, names_csv, rtl_names, existing, exe, mapf, tpl, rtl,
+                 content_map=False):
         self.slug, self.rtl = slug, rtl
         self.unit = tpu.read_system_unit(tpl.read_bytes())
         self.sys_len = sum(b.size for b in self.unit.blocks)
@@ -108,7 +131,7 @@ class Version:
             raise ValueError(f"no SYSTEM.PAS in {rtl}")
         self.named = rtlalign.named_entries(slug, self.unit, rtl, names_csv, rtl_names)
         linked = rtlnames.link_modules(pas.read_bytes().decode("latin-1"), {"MSDOS"})
-        self.mods, _ = rtlalign.block_modules(self.unit, self.named, rtl, linked)
+        self.mods, _ = rtlalign.block_modules(self.unit, self.named, rtl, linked, content_map)
         self.existing: dict[tuple[str, str], str] = {}
         fl = tiers.full_link_addresses(self.unit)
         for k in sorted(fl):
@@ -254,6 +277,9 @@ def main(argv) -> int:
                     help="hand notes CSV (slug,unit,label,note)")
     ap.add_argument("--dump-dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--content-map", action="store_true")
+    ap.add_argument("--qualify-twins", action="store_true")
+    ap.add_argument("--twins-out", type=Path)
     a = ap.parse_args(argv)
     if not a.notes.is_file():
         ap.error(f"--notes {a.notes}: no such file")
@@ -263,7 +289,7 @@ def main(argv) -> int:
         return 3
     try:
         v = Version(a.slug, a.align, a.names_csv, a.rtl_names, a.existing, a.exe, a.map,
-                    a.tpl, a.rtl)
+                    a.tpl, a.rtl, a.content_map)
         other: dict = {}
         for s in a.other:
             if s == a.slug:
@@ -273,7 +299,17 @@ def main(argv) -> int:
                 other.setdefault(k, []).extend(lst)
         notes = srcnames.read_notes(a.notes, a.slug)
         known = srcnames.read_known(a.known)
-        rows, np = srcnames.candidates(v.rows, v.existing, known, other_names=other)
+        rows, np = srcnames.candidates(v.rows, v.existing, known, other_names=other,
+                                       qualify_twins=a.qualify_twins)
+        if a.twins_out is not None:
+            twins = srcnames.twin_labels(v.rows, v.existing, known)
+            a.twins_out.parent.mkdir(parents=True, exist_ok=True)
+            with open(a.twins_out, "w", newline="") as f:
+                w = csv.writer(f, lineterminator="\n")
+                w.writerow(TWINS_HEADER)
+                for t in twins:
+                    w.writerow([a.slug, t.unit, t.label, t.modules, t.module, t.kind,
+                                f"{t.module}.ASM:{t.line}", t.address, t.status, t.outcome])
         unit_of = {}
         for p in v.rows:
             unit_of.setdefault(p.label, p.unit)
@@ -296,7 +332,10 @@ def main(argv) -> int:
                 _dump(dpath, f"{a.slug} Crt {r.address} {r.name} ({r.where})", v.crt, off,
                       rtlalign._find(v.rtl, "CRT.PAS"), int(r.where.split(":")[1]))
             else:
-                p = by[(r.unit, r.address, r.name)]
+                p = by.get((r.unit, r.address, r.name))
+                if p is None:   # a module-qualified name: <MODULE>_<label>
+                    mod = r.where.split(".")[0]
+                    p = by[(r.unit, r.address, r.name[len(mod) + 1:])]
                 if r.unit == "System":
                     code, org = v.unit.blocks[p.block].code, p.offset
                 else:

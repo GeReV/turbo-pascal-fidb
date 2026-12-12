@@ -56,7 +56,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from tpfidb import relations  # noqa: E402
 from tpfidb.names import read_names, write_names  # noqa: E402
 
-SLUGS = ("55", "60-1990", "60-1991", "70", "701")
+SLUGS = ("50", "55", "60-1990", "60-1991", "70", "701")
 UNTRUTHED_HEADER = ["program", "installer", "target", "reason"]
 
 

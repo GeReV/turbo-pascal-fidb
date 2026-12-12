@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# round1-build — build the TP 5.5/6.0 (two releases)/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
+# round1-build — build the TP 5.0/5.5/6.0 (two releases)/7.0/7.01 real-mode FidDb from the probes; score it on held-out demos.
 #
 # Why it exists: round 1's verdict (spec §6, §10, §12) is one long serial pipeline over
 # the versions: name and import the probe programs of each version (five versions since round 2
-# step 2: 5.5, 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01; 10 probes each, 8 for 5.5, which
-# has no Turbo Vision so no PROBETV or PROBETVX), build one database, compile Borland's
+# step 2: 5.5, 6.0 (10-23-1990), 6.0 (6-11-1991), 7.0, 7.01; six since the TP 5.0 round, which
+# adds 5.0; 10 probes each, 8 for 5.5, which has no Turbo Vision so no PROBETV or PROBETVX, and
+# 7 for 5.0, which has no objects either, so no PROBEOBJ), build one database, compile Borland's
 # demo programs as held-out tests, match each against the WHOLE database and score it. One
 # driver keeps every switch (folders, units, truth source per version) in one place, so the
 # measurement can be rerun exactly.
@@ -12,21 +13,29 @@
 # Usage:
 #   scripts/round1-build                 # full run; refuses (exit 3) if the database exists
 #   scripts/round1-build --rescore       # keep the database; (re)match missing programs, rescore
+#   scripts/round1-build --hashes-only   # steps 1-4b only, then exit 0 before the FidDb build
+#                                        # (exclusion pricing: WORK/exclude.tsv, collisions.csv);
+#                                        # a later full run with the same paths resumes from it
 #   scripts/round1-build --db FILE --work DIR --project DIR/NAME   # override the defaults
 #   scripts/round1-build --help
 #
-#   Defaults: the current generation GEN (r9, derived-names work): --db
-#             dist/r9/turbo-pascal-real-mode.fidb, --work local/r9,
-#             --project local/ghidra/tpfid9/tpfid9 (gpr name tpfid9).
+#   Defaults: the current generation GEN (r10, the TP 5.0 round): --db
+#             dist/r10/turbo-pascal-real-mode.fidb, --work local/r10,
+#             --project local/ghidra/tpfid10/tpfid10 (gpr name tpfid10).
+#   An override inside the repository must stay in its GEN place (--db under dist/r10,
+#   --work local/r10 or below, --project under local/ghidra/tpfid10); anything else in the
+#   repository (dist/ top level, dist/r5..r9, the root release files, local/r9, ...) is
+#   refused with exit 2 before any other check. Paths outside the repository are allowed.
 #
 # Steps (each resumable: a step whose output is already there is skipped):
 #   1 lib      per version and probe, WORK/lib/SLUG/PROBE/: the probe EXE copied as PROBE.EXE
 #              (PROBE87-87 builds PROBE87.EXE too; one folder cannot hold two programs of one
 #              name), NAMES.csv and SEEDS.csv. 7.x: the probe build's own (tpmap + syspas).
-#              5.5 and 6.0: tpnames rerun with --tiers reports/names-SLUG.csv (60-1990: the
-#              round-1 tiers; 60-1991: the names carried from 1990 plus
+#              5.0, 5.5 and 6.0: tpnames rerun with --tiers reports/names-SLUG.csv (60-1990:
+#              the round-1 tiers; 60-1991: the names carried from 1990 plus
 #              inputs/hand-names-60-1991.csv; 55: the names carried by tpxmatch plus the
-#              reviewed rows of inputs/hand-names-55.csv),
+#              reviewed rows of inputs/hand-names-55.csv; 50: the same, from 5.5, with
+#              inputs/hand-names-50.csv),
 #              so System is named by tier and the seeds carry the no-return flags of the tier names.
 #              7.x with reviewed rows in inputs/hand-names-7x.csv (reviewer controller+review):
 #              tpnames rerun with --syspas --rtl-names, so entries past the externals are
@@ -38,25 +47,26 @@
 #              NAMES.csv and SEEDS.csv is therefore dead while RTLSRC is set; it is kept so
 #              round 2 can be reproduced with RTLSRC unset.
 #              File-routines work: every slug also gets --offset-src (RTL source tree: rtl01
-#              for 701, else rtl00), so a reviewed row at a STORED OFFSET (a routine reached
+#              for 701, else rtl00, 5.0 included), so a reviewed row at a STORED OFFSET (a routine reached
 #              only through a far pointer stored to memory: text-file open/in-out/flush/close
 #              procedures, HeapError's default, Crt's text-file procedures) is named and seeded
 #              too (scripts/tpnames). Step 3 passes the same flags.
 #   2 import   scripts/fidimport into folder "/Turbo Pascal/<VERSION>/real-mode" with seeds and
-#              names (VERSION: "5.5", "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
+#              names (VERSION: "5.0", "5.5", "6.0 (10-23-1990)", "6.0 (6-11-1991)", "7.0 (1992)", "7.01").
 #   3 held     per version, WORK/held/SLUG/src = scripts/tpheldout stage (the install's .PAS
 #              minus units shipped as .TPU); each program (tpheldout programs) is compiled with
 #              scripts/tpcompile and named with scripts/tpnames (7.x --syspas --rtl-names,
-#              5.5 and 6.0 --tiers with its own release's CSV; every version --rtlsrc, so the
+#              5.0, 5.5 and 6.0 --tiers with its own release's CSV; every version --rtlsrc, so the
 #              reviewed RTL-source names are held-out truth too):
 #              WORK/held/SLUG/PROG/TRUTH.csv. A program that does not compile, or that tpnames
 #              cannot place, is skipped: WORK/held/SLUG/PROG/SKIP holds the reason (TPC's
 #              `Error N:` line). Delete a SKIP to retry that program.
 #   4 units    tpheldout units over every WORK/lib NAMES.csv (probe units dropped) ->
 #              WORK/units.txt; the same list goes to fidbuild, and to fidvalidate for every
-#              version but 5.5 (so their scores stay comparable with step 1). 5.5 is scored
-#              with the units of its own library only (val_units): its demos ship their own
-#              Objects/Drivers units, which are program code there, not library truth.
+#              version but 5.0 and 5.5 (so their scores stay comparable with step 1). 5.5 is
+#              scored with the units of its own library only (val_units): its demos ship their
+#              own Objects/Drivers units, which are program code there, not library truth;
+#              5.0 is scored the same way (its own library's units).
 #   4b hashes  scripts/ghidra-headless ExportFidHashes.java per imported library program ->
 #              WORK/hashes/SLUG-PROBE.csv; scripts/fidcollisions over all of them ->
 #              WORK/exclude.tsv and WORK/collisions.csv (spec §11 tuning: a name stays out
@@ -84,7 +94,7 @@
 # WORK/score/**/matches.csv was made with another database (its DB.sha256, written beside it
 # by step 6, differs or is missing). Any run exits 3 when the naming inputs differ from those
 # WORK/lib was built with (WORK/names.fp: the reviewed 7.x rows plus sha256 of the 5.5 names
-# and its hand rows, both 6.0 tier CSVs, the 1991 hand rows, SYSTEM.PAS, the five
+# and its hand rows (5.0's too), both 6.0 tier CSVs, the 1991 hand rows, SYSTEM.PAS, the six
 # inputs/rtl-names-SLUG.csv and every probe build's EXE, NAMES.csv and SEEDS.csv; a WORK/lib
 # without it
 # counts as different): the project holds names from the old inputs, so the run needs a new
@@ -112,14 +122,15 @@ die() { echo "round1-build: $*" >&2; exit 2; }
 fail() { echo "round1-build: FAILED: $*" >&2; exit 1; }
 say() { echo "[round1 $(date +%H:%M:%S)] $*" >&2; }
 
-GEN=r9
+GEN=r10
 db="$root/dist/$GEN/turbo-pascal-real-mode.fidb" work="$root/local/$GEN"
 project="$root/local/ghidra/tpfid${GEN#r}/tpfid${GEN#r}"
-rescore=0
+rescore=0 hashes_only=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --rescore) rescore=1; shift ;;
+    --hashes-only) hashes_only=1; shift ;;
     --db|--work|--project)
       [ "$#" -ge 2 ] || { usage >&2; die "$1 needs a value"; }
       case "$1" in --db) db="$2" ;; --work) work="$2" ;; --project) project="$2" ;; esac
@@ -127,6 +138,33 @@ while [ "$#" -gt 0 ]; do
     *) usage >&2; die "unknown argument: $1" ;;
   esac
 done
+[ "$rescore" -eq 0 ] || [ "$hashes_only" -eq 0 ] || die "--hashes-only and --rescore exclude each other"
+
+# guard_paths: exit 2 unless every one of db, work and project that lies inside the
+# repository lies in GEN's place: db under dist/GEN, work at or under local/GEN, project under
+# local/ghidra/tpfidN (N = GEN without the r). Judged on the absolute, normalized path (`..`
+# resolved), before anything exists. The earlier generations, the dist/ top level and the
+# root release files are therefore never written; paths outside the repository (scratch) pass.
+guard_paths() {
+  local n="${GEN#r}" r a what place
+  r="$(realpath -m "$root")"
+  for what in db work project; do
+    a="$(realpath -m "${!what}")"
+    case "$a" in "$r"/*) ;; *) continue ;; esac
+    case "$what" in
+      db) place="$r/dist/$GEN" ;;
+      work) place="$r/local/$GEN"; [ "$a" = "$place" ] && continue ;;
+      project) place="$r/local/ghidra/tpfid$n" ;;
+    esac
+    case "$a" in "$place"/*) ;; *)
+      echo "round1-build: --$what $a is in the repository but outside the $GEN place" \
+        "${place#"$r"/}; refusing (the earlier generations, dist/ and the root release" \
+        "files are never written)" >&2
+      exit 2 ;;
+    esac
+  done
+}
+guard_paths
 
 if [ "$rescore" -eq 0 ]; then
   [ ! -e "$db" ] || { echo "round1-build: $db already exists; refusing (remove it, or --rescore)" >&2; exit 3; }
@@ -146,24 +184,27 @@ else
   fi
 fi
 
-SLUGS=(55 60-1990 60-1991 70 701)
-declare -A VER=([55]="5.5" [60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
+SLUGS=(50 55 60-1990 60-1991 70 701)
+declare -A VER=([50]="5.0" [55]="5.5" [60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
 # probes_of SLUG: the probe programs of a version, one per line. 5.5 has no Turbo Vision
 # (Objects/Views ship as demo source, not as library units), so it has no PROBETV or PROBETVX (Task 4, round 4 Task 6).
+# 5.0 has no objects either, so no PROBEOBJ (the list is tpprobes' minus `tpprobes --skips 50`).
 probes_of() {
   case "$1" in
+    50) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBETXT PROBEUNI PROBE7X ;;
     55) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBE7X ;;
     *) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X ;;
   esac
 }
-# the System names of 5.5 and each 6.0 release (tpnames --tiers); TIERS (1990) also gives
+# the System names of 5.0, 5.5 and each 6.0 release (tpnames --tiers); TIERS (1990) also gives
 # fidaccuracy the tier of every applied 6.0 name (the 1991 names are the same names, source
 # carried/hand)
 TIERS="$root/reports/names-60-1990.csv"
-declare -A TIERCSV=([55]="$root/reports/names-55.csv" [60-1990]="$TIERS"
+declare -A TIERCSV=([50]="$root/reports/names-50.csv" [55]="$root/reports/names-55.csv" [60-1990]="$TIERS"
                     [60-1991]="$root/reports/names-60-1991.csv")
 HAND601991="$root/inputs/hand-names-60-1991.csv"
 HAND55="$root/inputs/hand-names-55.csv"
+HAND50="$root/inputs/hand-names-50.csv"
 SYSPAS="$root/local/round1/rtl00/SYSTEM.PAS"
 HAND7X="$root/inputs/hand-names-7x.csv"
 # the reviewed RTL-source names of each version (round 3; tpnames --rtlsrc, every slug)
@@ -184,6 +225,7 @@ for s in "${!TIERCSV[@]}"; do
 done
 [ -f "$HAND601991" ] || die "no 6.0 (6-11-1991) hand names at $HAND601991"
 [ -f "$HAND55" ] || die "no 5.5 hand names at $HAND55"
+[ -f "$HAND50" ] || die "no 5.0 hand names at $HAND50"
 [ -f "$SYSPAS" ] || die "no SYSTEM.PAS at $SYSPAS"
 [ -f "$HAND7X" ] || die "no 7.x RTL names at $HAND7X"
 for s in "${SLUGS[@]}"; do
@@ -203,14 +245,15 @@ for v in ([sys.argv[3]] if len(sys.argv) > 3 else rtlnames.VERSIONS):
         print(f"{v},{k},{n}")' "$root/src" "$HAND7X" "$@" || die "bad $HAND7X"
 }
 # inputs_fp: everything WORK/lib and the held-out truth are derived from: the reviewed 7.x
-# rows, then sha256 of the 5.5 names and its hand rows (the reviewed source of the 5.5 hand
-# rows), both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of the 1991 tier
-# rows), SYSPAS, the five RTL-source name files and each probe build's EXE, NAMES.csv and
+# rows, then sha256 of the 5.0 and 5.5 names and their hand rows (the reviewed source of their
+# hand rows), both 6.0 tier CSVs, the 1991 hand rows (the reviewed source of 6 of the 1991 tier
+# rows), SYSPAS, the six RTL-source name files and each probe build's EXE, NAMES.csv and
 # SEEDS.csv
 # (paths relative to the repo, so the fingerprint does not depend on where it is checked out).
 inputs_fp() {
   reviewed || return 1
-  local files=("reports/names-55.csv" "inputs/hand-names-55.csv"
+  local files=("reports/names-50.csv" "inputs/hand-names-50.csv"
+               "reports/names-55.csv" "inputs/hand-names-55.csv"
                "reports/names-60-1990.csv" "reports/names-60-1991.csv"
                "inputs/hand-names-60-1991.csv" "local/round1/rtl00/SYSTEM.PAS") s p f
   for s in "${SLUGS[@]}"; do
@@ -232,7 +275,7 @@ if [ -d "$work/lib" ]; then
   fp_was=""
   [ -f "$work/names.fp" ] && fp_was="$(cat "$work/names.fp")"
   if [ "$fp_now" != "$fp_was" ]; then
-    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 5.5 or 1991 hand rows, SYSTEM.PAS," \
+    echo "round1-build: the naming inputs (reviewed 7.x rows, tier names, 5.0, 5.5 or 1991 hand rows, SYSTEM.PAS," \
       "RTL-source names or a probe" \
       "build's EXE/NAMES/SEEDS) differ from those $work/lib was built with; refusing" \
       "(use a new --work, --project and --db)" >&2
@@ -293,13 +336,13 @@ log_fid_prefs() {
   done
   say "FID prefs ($1): ${lines:-none}"
 }
-# val_units SLUG WORK UNITS: the --units list a version is scored with. 5.5: the units of
-# its own library (tpheldout units over WORK/lib/55/*/NAMES.csv), so a 5.5 demo's own
-# Objects/Drivers code counts as program code, not truth; every other version: UNITS (the
-# global list), so its scores stay comparable with step 1.
+# val_units SLUG WORK UNITS: the --units list a version is scored with. 5.0 and 5.5: the
+# units of its own library (tpheldout units over WORK/lib/SLUG/*/NAMES.csv), so a 5.5 demo's
+# own Objects/Drivers code counts as program code, not truth (5.0 is scored the same way);
+# every other version: UNITS (the global list), so its scores stay comparable with step 1.
 val_units() {
-  if [ "$1" = 55 ]; then
-    "$root/scripts/tpheldout" units --own-dir "$root/probes" "$2"/lib/55/*/NAMES.csv
+  if [ "$1" = 50 ] || [ "$1" = 55 ]; then
+    "$root/scripts/tpheldout" units --own-dir "$root/probes" "$2"/lib/"$1"/*/NAMES.csv
   else
     echo "$3"
   fi
@@ -439,6 +482,10 @@ say "hashes: no ANALYSIS-named function in $(ls "$work/hashes"/*.csv | wc -l) ex
 "$root/scripts/fidcollisions" --init-blocks --unnamed-twins --named-twins "${twinargs[@]}" --out "$work/exclude.tsv" --report "$work/collisions.csv" \
   "${hashargs[@]}" > "$work/collisions.txt" || fail "fidcollisions"
 say "$(tail -1 "$work/collisions.txt")"
+if [ "$hashes_only" -eq 1 ]; then
+  say "--hashes-only: stopping before the FidDb build ($work/exclude.tsv, $work/collisions.csv)"
+  exit 0
+fi
 
 # --- 5 build ----------------------------------------------------------------------------------
 if [ "$rescore" -eq 0 ]; then
@@ -448,7 +495,7 @@ if [ "$rescore" -eq 0 ]; then
   "$root/scripts/fidbuild" --project "$project" --root / --out "$db" --units "$units" \
     --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (see above)"
   cat "$work/fidbuild.txt"
-  grep -q "^FIDB .*: 5 libraries" "$work/fidbuild.txt" || fail "the database does not hold 5 libraries"
+  grep -q "^FIDB .*: 6 libraries" "$work/fidbuild.txt" || fail "the database does not hold 6 libraries"
 fi
 
 # --- 6 match ----------------------------------------------------------------------------------

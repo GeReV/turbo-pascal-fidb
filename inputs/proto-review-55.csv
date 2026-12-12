@@ -187,6 +187,10 @@ System.CloseFile,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review
 System.CloseText,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.Construct,confirm,
 System.CopyObject,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
+System.DF48_DigitStr,reject,register inputs CX and ES:DI and the caller frame not listed (as Real2Dec)
+System.DF48_Power10,unknown-ok,
+System.DF87_DigitStr,reject,register inputs CX and ES:DI and the x87 ST(0) result not listed
+System.DF87_Power10,reject,x87 ST(0) scaled in place not listed (as StrFloat/ValFloat)
 System.Destruct,confirm,
 System.DirCreate,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.DirGet,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
@@ -194,7 +198,6 @@ System.DirRemove,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review
 System.DirSet,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.DoFunction,confirm,round 4 follow-up reviewed (reviewers A/B/C + re-review)
 System.DosPath,unknown-ok,
-System.E086_Entry,unknown-ok,
 System.E086_Shortcut,unknown-ok,
 System.E087_Entry,unknown-ok,
 System.E087_Shortcut,unknown-ok,

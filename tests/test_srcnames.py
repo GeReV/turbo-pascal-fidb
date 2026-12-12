@@ -250,27 +250,36 @@ TCTL_FILES = {"55": ("201c", "204c", "2071", "2091"), "60-1990": ("078c", "07bc"
               "60-1991": ("078e", "07be", "07e3", "0803")}
 
 
-@pytest.mark.parametrize("slug", ["55", "60-1990", "60-1991", "70", "701"])
+@pytest.mark.parametrize("slug", ["50", "55", "60-1990", "60-1991", "70", "701"])
 def test_real_tpsrcnames_batches(tmp_path, slug):
     """The real CLI path (7.x full-link existing names, Crt existing names, Break gate,
     hand notes), every version: 7.x gets Break and drops Int23Handler on LibEntry's address;
     5.5/6.0 have the TCTL file routines (5.5 also the five open-gap entries) and DoFunction's
-    hand note; and the run reproduces the committed batch, every column but reviewer."""
+    hand note; and the run, with --qualify-twins (TP 5.0 spec addendum), reproduces the
+    committed batch, every column but reviewer. 5.0 is made with --content-map (README
+    "TP 5.0 RTL-source rows") from local/r10/align-cm; its Str2Real row (entry 144, start-only)
+    is in the batch since the user reversed ruling 10 (notes/STATE.md). The --known list is a dummy:
+    it only picks among aliases, and the batches are the same with it."""
     _need(ROOT / "local" / "tp" / slug / "TURBO.TPL")
     import shutil
     if shutil.which("ndisasm") is None:
         pytest.skip("host ndisasm absent")
     b = ROOT / "local" / "build" / slug / "PROBEUNI"
     rtl = "rtl01" if slug == "701" else "rtl00"
-    al = ROOT / "local" / "r6" / "align"
+    al = ROOT / "local" / ("r10/align-cm" if slug == "50" else "r6/align")
     _need(b / "PROBEUNI.EXE", al / f"{slug}-System.csv", al / f"{slug}-Crt.csv",
           ROOT / "local" / "round1" / rtl / "SYSTEM.PAS")
     known = tmp_path / "known.txt"
     known.write_text("LibEntry\nHaltError\n")
     out = tmp_path / f"rtl-names-{slug}.csv"
     seven = slug in ("70", "701")
-    extra = [] if seven else ["--names-csv", ROOT / "reports" / f"names-{slug}.csv"]
-    if not seven:
+    extra = ["--qualify-twins"]
+    extra += [] if seven else ["--names-csv", ROOT / "reports" / f"names-{slug}.csv"]
+    if slug == "50":
+        _need(al / "50-System-TFIO.csv")
+        extra += ["--content-map", "--align", al / "50-System-TFIO.csv"]
+        extra += [x for s in ("55", "60-1990", "60-1991", "70", "701") for x in ("--other", s)]
+    elif not seven:
         extra += ["--align", _tfio_align(slug, tmp_path)]
     r = _run("--slug", slug, "--align", al / f"{slug}-Crt.csv", "--align", al / f"{slug}-System.csv",
              "--rtl-names", ROOT / "inputs" / "hand-names-7x.csv", "--existing", b / "NAMES.csv",
@@ -280,7 +289,9 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
              "--dump-dir", tmp_path / "dump", "--out", out, *extra)
     assert r.returncode == 0, r.stderr
     rows = {(x.unit, x.name): x for x in read_rows(out)}
-    if seven:
+    if slug == "50":
+        assert rows[("System", "Real2Str")].kind == "entry:143"
+    elif seven:
         brk = rows[("Crt", "Break")]
         assert (brk.address, brk.kind, brk.where) == ("0000:0000", "pas", "CRT.PAS:129")
         assert "not proposed System Int23Handler: address named LibEntry" in r.stdout.splitlines()
@@ -304,8 +315,9 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
     committed = read_rows(ROOT / "inputs" / f"rtl-names-{slug}.csv")
     # the TFIO rows (file-routines work) carry their stored-offset anchors after the
     # generated evidence: compare that prefix
-    ins = {x.name: x for x in committed if "inserted (align-inserts)" in x.evidence}
-    assert set(ins) == (set() if seven else {"FileOpen", "FileAppend"})
+    ins = {x.name: x for x in committed if "inserted (align-inserts)" in x.evidence
+           and slug != "50"}     # 5.0's TFIO rows carry no stored-offset suffix
+    assert set(ins) == (set() if seven or slug == "50" else {"FileOpen", "FileAppend"})
     for n, x in ins.items():
         got = key(rows.pop(("System", n)))
         assert key(x)[:6] == got[:6]
@@ -313,8 +325,13 @@ def test_real_tpsrcnames_batches(tmp_path, slug):
     # rows placed through a stored-offset relation (derived-names work), not by the aligner:
     # 6.0 HeapFailure, which tpalign leaves unplaced, so the CLI never proposes it
     rel = {x.name for x in committed if x.evidence.startswith("stored-offset relation: ")}
-    assert rel == (set() if slug in ("55", "70", "701") else {"HeapFailure"})
+    assert rel == (set() if slug in ("50", "55", "70", "701") else {"HeapFailure"})
     assert not rel & {n for _, n in rows}
+    if slug == "50":   # ruling 10 reversed by the user: Str2Real is in the batch
+        assert rows[("System", "Str2Real")].kind == "entry:144"
+    twins = {n for (_, n) in rows if n.startswith(("DF48_", "DF87_"))}
+    assert twins == {f"{m}_{n}" for m in ("DF48", "DF87")
+                     for n in ("GetDigit", "DigitStr", "Power10")}
     assert {key(x) for x in rows.values()} == {key(x) for x in committed
                                                if x.name not in ins and x.name not in rel}
 
@@ -404,3 +421,74 @@ def test_read_align_takes_an_inserted_modules_own_column(tmp_path):
     rows = srcnames.read_align(p, {0: "AAA"}, 0x40)
     assert [(r.module, r.into, r.address) for r in rows] == [("III", "AAA", "0000:0016")]
     assert "block 0 = AAA, III inserted (align-inserts)" in srcnames.evidence(rows[0])
+
+
+# --- module-qualified names for labels shared by two modules (spec addendum, Task 8) ---
+
+def _twins(**kw48):
+    return [_row("GetDigit", 0x10, block=13, module="DF48", **kw48),
+            _row("GetDigit", 0x20, block=14, module="DF87")]
+
+
+def test_qualify_twins_names_both_copies():
+    rows, np = candidates(_twins(), {}, set(), qualify_twins=True)
+    assert [(r.name, r.address, r.where) for r in rows] == [
+        ("DF48_GetDigit", "0000:0010", "DF48.ASM:26"), ("DF87_GetDigit", "0000:0020", "DF87.ASM:42")]
+    assert np == []
+    ev = rows[0].evidence.split("; ")
+    assert "label GetDigit also in DF87: module-qualified name (spec addendum)" in ev
+    # the qualified name is two source spellings joined by `_`: label and module stem
+    assert srcnames.qualified_name("DF48", "GetDigit") == "DF48_GetDigit"
+
+
+def test_candidates_refuses_a_label_placed_twice_in_one_module():
+    # the twin rule counts modules, so one module holding a code label twice would be
+    # silently treated as a single copy: refuse it instead
+    ps = [_row("GetDigit", 0x10, module="DF48"), _row("GetDigit", 0x30, module="DF48")]
+    for qualify in (False, True):
+        with pytest.raises(AssertionError, match="GetDigit placed twice in module DF48"):
+            candidates(ps, {}, set(), qualify_twins=qualify)
+
+
+def test_qualify_twins_respects_weak_start():
+    rows, np = candidates(_twins(status="start", equal=1, total=22), {}, set(),
+                          qualify_twins=True)
+    assert [r.name for r in rows] == ["DF87_GetDigit"]
+    assert np == [("GetDigit", "weak start (1/22, 0 extra)")]
+
+
+def test_qualify_twins_off_by_default():
+    rows, np = candidates(_twins(), {}, set())
+    assert rows == [] and np == [("GetDigit", "name in modules DF48, DF87")] * 2
+    # and off by default, a lone surviving copy keeps today's plain name
+    rows, _ = candidates(_twins(status="start", equal=1, total=22), {}, set())
+    assert [r.name for r in rows] == ["GetDigit"]
+
+
+def test_qualified_name_clash_not_proposed():
+    # the version already has the qualified name elsewhere
+    rows, np = candidates(_twins(), {("System", "0000:0099"): "DF48_GetDigit"}, set(),
+                          qualify_twins=True)
+    assert [r.name for r in rows] == ["DF87_GetDigit"]
+    assert np == [("GetDigit", "name DF48_GetDigit already at 0000:0099")]
+    # a source label spelled like the qualified name
+    pl = _twins() + [_row("DF48_GetDigit", 0x30, module="OTHER")]
+    rows, np = candidates(pl, {}, set(), qualify_twins=True)
+    assert sorted(r.name for r in rows) == ["DF48_GetDigit", "DF87_GetDigit"]
+    assert [r.address for r in rows if r.name == "DF48_GetDigit"] == ["0000:0030"]
+    assert np == [("GetDigit", "name DF48_GetDigit is a label at 0000:0030")]
+
+
+def test_qualify_twins_ignores_data_labels_and_single_module_labels():
+    pl = [_row("Buf", 0x10, "data", kind="data", module="A"), _row("Buf", 0x20, module="B"),
+          _row("Solo", 0x30, module="A")]
+    rows, _ = candidates(pl, {}, set(), qualify_twins=True)
+    assert [r.name for r in rows] == ["Buf", "Solo"]
+
+
+def test_twin_labels_lists_every_copy():
+    pl = _twins(status="start", equal=1, total=22) + [_row("Solo", 0x30)]
+    got = srcnames.twin_labels(pl, {}, set())
+    assert [(t.label, t.modules, t.module, t.address, t.outcome) for t in got] == [
+        ("GetDigit", "DF48 DF87", "DF48", "0000:0010", "weak start (1/22, 0 extra)"),
+        ("GetDigit", "DF48 DF87", "DF87", "0000:0020", "proposed DF87_GetDigit")]

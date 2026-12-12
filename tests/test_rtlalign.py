@@ -471,6 +471,42 @@ def test_block_with_names_in_two_modules_is_unmapped(rtl):
     assert 0 not in mods and why[0] == "missing from every module: NOPE"
 
 
+@needs_ndisasm
+def test_content_map_maps_a_block_with_no_named_entry(rtl):
+    """--content-map (TP 5.0 round): a block with no named entry and 2+ entry offsets maps to
+    the one free ASM module that puts a PUBLIC label on every entry offset; off by default."""
+    u = _unit(AAA_CODE, RET, entries=[(0, 0), (0, 11), (1, 0)])
+    named = {3: "Baz"}
+    mods, why = rtlalign.block_modules(u, named, rtl, ["AAA", "BBB", "CCC"])
+    assert mods == {1: "BBB"} and why == {0: "no named entry"}
+    ev: dict = {}
+    mods, why = rtlalign.block_modules(u, named, rtl, ["AAA", "BBB", "CCC"], True, ev)
+    assert mods == {0: "AAA", 1: "BBB"} and why == {}
+    assert ev == {0: "content fit: 0000 Foo, 000b Bar"}
+    pl = rtlalign.system_placements(u, named, mods, rtl)
+    got = {p.label: (p.status, p.entry, p.offset) for p in pl if p.block == 0}
+    assert got["Foo"] == ("entry", 1, 0) and got["Bar"] == ("entry", 2, 11), got
+    assert got["Help"][0] == "clean" and got["Help"][2] == 6, got
+
+
+@needs_ndisasm
+def test_content_map_refuses_weak_or_ambiguous_fits(rtl):
+    # one entry offset only: never mapped by content
+    # (link lists longer than the block list: the 7.x link-position check stays out)
+    u = _unit(AAA_CODE, entries=[(0, 0)])
+    assert rtlalign.block_modules(u, {}, rtl, ["AAA", "CCC"], True)[0] == {}
+    # a module already mapped by name is not free
+    u = _unit(AAA_CODE, AAA_CODE, entries=[(0, 0), (0, 11), (1, 0), (1, 11)])
+    mods, why = rtlalign.block_modules(u, {1: "Foo"}, rtl, ["AAA", "BBB", "CCC"], True)
+    assert mods == {0: "AAA"} and why == {1: "no named entry"}
+    # two blocks fitting the same module: neither is mapped
+    mods, why = rtlalign.block_modules(u, {}, rtl, ["AAA", "BBB", "CCC"], True)
+    assert mods == {} and why == {0: "no named entry", 1: "no named entry"}
+    # an entry offset no PUBLIC label lands on (Help at 6 is not PUBLIC): no fit
+    u = _unit(AAA_CODE, entries=[(0, 0), (0, 6)])
+    assert rtlalign.block_modules(u, {}, rtl, ["AAA", "CCC"], True)[0] == {}
+
+
 def test_7x_block_modules_must_equal_link_order(rtl):
     # one block per linked module (7.x): block b must be the b-th module
     u = _unit(AAA_CODE, RET, entries=[(0, 0), (1, 0)])
@@ -699,6 +735,13 @@ def test_committed_quarantine_file_reads():
     spans = {(s, m, a.upper()) for s in ("60-1990", "60-1991", "55") for m, a in (
         ("LONG", "LongMul"), ("LONG", "LongDiv"), ("LONG", "LongShr"), ("LONG", "LongShl"),
         ("STRH", "SPos"), ("TCTL", "AssignText"), ("FCTL", "AssignFile"), ("FDIR", "RenameFile"))}
+    # 5.0 (TP 5.0 round, Task 4): the failures measured with the carried and reviewed hand
+    # names, all on blocks masked-identical to 5.5's; 5.0's STRH block differs from 5.5's and
+    # SPos does not fail there
+    mods |= {("50", "SETH", ""), ("50", "DINT", "")}
+    spans |= {("50", m, a.upper()) for m, a in (
+        ("LONG", "LongMul"), ("LONG", "LongDiv"), ("LONG", "LongShr"), ("LONG", "LongShl"),
+        ("FCTL", "AssignFile"), ("TCTL", "AssignText"), ("FDIR", "RenameFile"))}
     assert set(q) == mods | spans
 
 
@@ -970,3 +1013,58 @@ def test_tfio_inserted_in_the_tctl_block(slug, start, end, addrs):
     assert (mods[b], e, gate) == ("TCTL", end, [])
     got = {p.label: (p.status, f"0000:{starts[b] + p.offset:04x}") for p in ipl}
     assert got == {"FileOpen": ("start", addrs[0]), "FileAppend": ("clean", addrs[1])}
+
+
+# --- --content-map on the real releases (TP 5.0 round) -------------------------------------
+
+_CM_SLUGS = ("50", "55", "60-1990", "60-1991")
+_CM_RTL = ROOT / "local" / "round1" / "rtl00"
+
+
+def _cm_inputs(slug):
+    tpl = ROOT / "local" / "tp" / slug / "TURBO.TPL"
+    if not tpl.exists() or not (_CM_RTL / "SYSTEM.PAS").exists() or shutil.which("ndisasm") is None:
+        pytest.skip("Borland input or ndisasm absent")
+    unit = read_system_unit(tpl.read_bytes())
+    named = rtlalign.named_entries(slug, unit, _CM_RTL,
+                                   ROOT / "reports" / f"names-{slug}.csv", None)
+    linked = rtlnames.link_modules((_CM_RTL / "SYSTEM.PAS").read_bytes().decode("latin-1"),
+                                   {"MSDOS"})
+    return unit, named, linked
+
+
+@pytest.mark.parametrize("slug", _CM_SLUGS)
+def test_content_map_real_adds_only_50_block_13(slug):
+    """--content-map changes one block of the four name-mapped releases: 5.0's block 13
+    (DF48, entries 143 and 144 unnamed) -> DF48, Real2Str and Str2Real on the entry offsets."""
+    unit, named, linked = _cm_inputs(slug)
+    m0, _ = rtlalign.block_modules(unit, named, _CM_RTL, linked)
+    ev: dict = {}
+    m1, _ = rtlalign.block_modules(unit, named, _CM_RTL, linked, True, ev)
+    added = {b: m for b, m in m1.items() if b not in m0}
+    assert {b: m1[b] for b in m0} == m0
+    if slug == "50":
+        assert added == {13: "DF48"} and ev == {13: "content fit: 0000 Real2Str, 0183 Str2Real"}
+    else:
+        assert added == {} and ev == {}
+
+
+@pytest.mark.parametrize("slug", _CM_SLUGS)
+def test_content_map_never_maps_a_wrong_module(slug):
+    """The measurement behind content_modules, on the production path: hide the names of one
+    name-mapped block at a time and run block_modules(..., content=True); the block is either
+    left unmapped or mapped to its own module, never to another. 5.0 and 5.5 block 21 (TSTR,
+    whose content also fits TCHR) stays unmapped: ambiguous over all linked modules."""
+    unit, named, linked = _cm_inputs(slug)
+    mods, _ = rtlalign.block_modules(unit, named, _CM_RTL, linked)
+    own = 0
+    for b, m in sorted(mods.items()):
+        hidden = {k: n for k, n in named.items()
+                  if not any(e.index == k and e.block == b for e in unit.entries)}
+        got, _ = rtlalign.block_modules(unit, hidden, _CM_RTL, linked, True)
+        assert got.get(b) in (None, m), (slug, b, m, got.get(b))
+        if got.get(b) == m:
+            own += 1
+        if slug in ("50", "55") and b == 21:
+            assert m == "TSTR" and b not in got, (slug, got.get(b))
+    assert own >= 12, own

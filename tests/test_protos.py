@@ -1261,6 +1261,8 @@ R7_FIDBS = [R7 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
 R8 = ROOT / "dist" / "r8"
 R8_FIDBS = [R8 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
 R9 = ROOT / "dist" / "r9"
+R9_FIDBS = [R9 / protos.COMBINED_FIDB, R9 / protos.SLUG_FIDB_FAMILY["70"]]
+R10 = ROOT / "dist" / "r10"
 
 
 def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
@@ -1272,7 +1274,7 @@ def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
                  ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path),
                 mixed, mixed78):
         r = _gdt_cli(tmp_path, tmp_path / "spec.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9, dist/r10" in r.stderr, r.stderr
         assert not (tmp_path / "spec.json").exists()
 
 
@@ -1295,31 +1297,44 @@ def test_gdt_spec_cli_pairs_with_dist_r8(tmp_path):
     assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R8_FIDBS]
 
 
-def test_gdt_spec_cli_refuses_out_in_dist_outside_r9(tmp_path):
-    # dist/r6..r8 are read (their FidDbs pair) but never written, like dist/ and r5
+@pytest.mark.skipif(not all(f.exists() for f in R9_FIDBS), reason="dist/r9 FidDbs absent")
+def test_gdt_spec_cli_pairs_with_dist_r9(tmp_path):
+    # r9 became an earlier generation with r10 (TP 5.0 round): its FidDbs still pair
+    out = tmp_path / "spec.json"
+    r = _gdt_cli(tmp_path, out, R9_FIDBS)   # read only, for their sha256
+    assert r.returncode == 0, r.stderr
+    assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R9_FIDBS]
+
+
+def test_gdt_spec_cli_refuses_out_in_dist_outside_r10(tmp_path):
+    # dist/r6..r9 are read (their FidDbs pair) but never written, like dist/ and r5
     for cli in (_gdt_cli, _sidecar_cli):
         for out in (ROOT / "dist" / "gdt-spec-test.json",
                     ROOT / "dist" / "r5" / "gdt-spec-test.json",
                     ROOT / "dist" / "r6" / "gdt-spec-test.json",
                     ROOT / "dist" / "r7" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r8" / "gdt-spec-test.json"):
+                    ROOT / "dist" / "r8" / "gdt-spec-test.json",
+                    ROOT / "dist" / "r9" / "gdt-spec-test.json"):
             assert not out.exists()
             r = cli(tmp_path, out, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
+            assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
             assert not out.exists()
 
 
-@pytest.mark.skipif(not (R9 / protos.COMBINED_FIDB).exists(), reason="dist/r9 FidDbs absent")
-def test_cli_out_in_dist_r9_passes_the_dist_rule(tmp_path):
-    # an existing dist/r9 file is refused as existing (3), not as outside dist/r9 (1): the
-    # directory rule lets dist/r9 through without the test writing there; an existing
-    # dist/r8, r7 or r6 file is refused by the directory rule first
+def test_cli_out_in_dist_r10_passes_the_dist_rule(tmp_path):
+    # a new dist/r10 path passes the directory rule (the run then stops at the scratch FidDb
+    # pairing, before anything is written); an existing dist/r9, r8, r7 or r6 file is refused
+    # by the directory rule first
+    out = R10 / "dist-rule-test.json"
+    assert not out.exists()
     for cli in (_gdt_cli, _sidecar_cli):
-        r = cli(tmp_path, R9 / protos.COMBINED_FIDB, _fidbs(tmp_path))
-        assert r.returncode == 3 and "already exists" in r.stderr, r.stderr
-        for old in (R8, R7, R6):
+        r = cli(tmp_path, out, _fidbs(tmp_path))
+        assert r.returncode == 1 and "outside dist/r10" not in r.stderr, r.stderr
+        assert "one of dist/r6" in r.stderr, r.stderr
+        assert not out.exists()
+        for old in (R9, R8, R7, R6):
             r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
+            assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
 
 
 # --- the prototype sidecar (Task 11) -----------------------------------------------------
@@ -1551,19 +1566,19 @@ def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_sidecar_cli_refuses_out_in_dist_outside_r9_and_fidb_outside_r6_to_r9(tmp_path):
+def test_sidecar_cli_refuses_out_in_dist_outside_r10_and_fidb_outside_r6_to_r10(tmp_path):
     for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json",
                 ROOT / "dist" / "r6" / "sidecar-test.json", ROOT / "dist" / "r7" / "sidecar-test.json",
-                ROOT / "dist" / "r8" / "sidecar-test.json"):
+                ROOT / "dist" / "r8" / "sidecar-test.json", ROOT / "dist" / "r9" / "sidecar-test.json"):
         assert not out.exists()
         r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r9" in r.stderr, r.stderr
+        assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
         assert not out.exists()
     mixed = [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]
     mixed78 = [R8 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
     for bad in (_fidbs(tmp_path), mixed, mixed78):
         r = _sidecar_cli(tmp_path, tmp_path / "sc.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9, dist/r10" in r.stderr, r.stderr
         assert not (tmp_path / "sc.json").exists()
 
 
@@ -1768,6 +1783,7 @@ def test_apply_script_slug_tables_match_protos():
 
 def test_release_stem_values():
     assert protos.RELEASE_STEMS == {
+        "50": "turbo-pascal-5.0-real-mode",
         "55": "turbo-pascal-5.5-real-mode",
         "60-1990": "turbo-pascal-6.0-1990-real-mode",
         "60-1991": "turbo-pascal-6.0-1991-real-mode",

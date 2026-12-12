@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tpprobes — build every probe under one TP version and name it with tpnames.
 #
-# Why it exists: the probe set is built the same way for 55, 60-1990, 60-1991, 70 and 701,
+# Why it exists: the probe set is built the same way for 50, 55, 60-1990, 60-1991, 70 and 701,
 # and later tasks (FID import, tier report) read the outputs from one fixed layout. One
 # command per version keeps the per-probe switches (the -87 build) and the --syspas rule in
 # one place.
@@ -11,6 +11,8 @@
 #   scripts/tpprobes 60-1991
 #   scripts/tpprobes 70
 #   scripts/tpprobes 55
+#   scripts/tpprobes 50
+#   scripts/tpprobes --skips 50      # print the slug's SKIP lines only; needs no install
 #
 # For each probe P it runs
 #   scripts/tpcompile --tp local/tp/SLUG --src probes/P.PAS [--define E-] --out local/build/SLUG/P
@@ -20,26 +22,57 @@
 # Probes: OVERLAP PROBE87 PROBE87-87 (PROBE87.PAS with /$E-) PROBEOVR PROBEOBJ PROBETXT
 # PROBEUNI PROBETV PROBETVX PROBE7X (PROBETVX calls Drivers.PrintStr and Memory.SetMemTop, which
 # no 6.0 probe links); 55 skips PROBETV and PROBETVX (5.5 has no Turbo Vision) and prints
-# `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` (and the same for PROBETVX) in their place. local/build/SLUG is emptied
+# `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` (and the same for PROBETVX) in their place;
+# 50 also skips PROBEOBJ (`SKIP 50 PROBEOBJ: no objects in TP 5.0`; measured: TPC 5.0 stops
+# at PROBEOBJ's object type with Error 3, and at PROBETV/PROBETVX's directives with Error 17).
+# OVERLAP, PROBEOVR and PROBETXT build under 5.0 through same-line IFNDEF VER50 guards. local/build/SLUG is emptied
 # first, so it holds exactly these probes (scripts/tpcoverage counts every */ENTRIES.csv
 # there; a renamed probe's leftover dir would otherwise count). Prints one `OK SLUG PROBE`
 # line per probe; stops at the first failure.
 #
-# Exit codes: 0 all built and named; 1 a compile or tpnames run failed (its stderr is
+# Exit codes: 0 all built and named (--skips: listed); 1 a compile or tpnames run failed (its stderr is
 #             passed through); 2 usage error.
 set -uo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 
+probes=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X)
+
+# skip_reason SLUG PROBE: print why PROBE is not built for SLUG; status 1 if it is built
+skip_reason() {
+  case "$1:$2" in
+    50:PROBEOBJ) echo "no objects in TP 5.0" ;;
+    50:PROBETV|50:PROBETVX) echo "no Turbo Vision in TP 5.0" ;;
+    55:PROBETV|55:PROBETVX) echo "no Turbo Vision in TP 5.5" ;;
+    *) return 1 ;;
+  esac
+}
+
+check_slug() {
+  case "$1" in
+    50|55|60-1990|60-1991|70|701) return 0 ;;
+  esac
+  echo "tpprobes: unknown version slug: $1 (50, 55, 60-1990, 60-1991, 70 or 701)" >&2
+  exit 2
+}
+
+if [ "$#" -eq 2 ] && [ "$1" = --skips ]; then
+  check_slug "$2"
+  for p in "${probes[@]}"; do
+    if reason=$(skip_reason "$2" "$p"); then
+      echo "SKIP $2 $p: $reason"
+    fi
+  done
+  exit 0
+fi
 if [ "$#" -ne 1 ]; then
   usage >&2
   exit 2
 fi
 case "$1" in
   -h|--help) usage; exit 0 ;;
-  55|60-1990|60-1991|70|701) slug=$1 ;;
-  *) echo "tpprobes: unknown version slug: $1 (55, 60-1990, 60-1991, 70 or 701)" >&2; exit 2 ;;
+  *) check_slug "$1"; slug=$1 ;;
 esac
 
 tp=$root/local/tp/$slug
@@ -56,13 +89,9 @@ build=$root/local/build/$slug
 rm -rf -- "$build"
 mkdir -p -- "$build"
 
-for p in OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X; do
-  if [ "$slug" = 55 ] && [ "$p" = PROBETV ]; then
-    echo "SKIP 55 PROBETV: no Turbo Vision in TP 5.5"
-    continue
-  fi
-  if [ "$slug" = 55 ] && [ "$p" = PROBETVX ]; then
-    echo "SKIP 55 PROBETVX: no Turbo Vision in TP 5.5"
+for p in "${probes[@]}"; do
+  if reason=$(skip_reason "$slug" "$p"); then
+    echo "SKIP $slug $p: $reason"
     continue
   fi
   src=$p

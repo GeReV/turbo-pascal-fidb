@@ -73,6 +73,7 @@ public class BuildTpGdt extends GhidraScript {
 	private static final int FAR_POINTER = 4;
 	// mirror protos.RELEASE_STEMS (a test compares them): the file name is <stem>.gdt
 	private static final Map<String, String> STEMS = Map.of(
+		"50", "turbo-pascal-5.0-real-mode",
 		"55", "turbo-pascal-5.5-real-mode",
 		"60-1990", "turbo-pascal-6.0-1990-real-mode",
 		"60-1991", "turbo-pascal-6.0-1991-real-mode",

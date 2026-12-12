@@ -1,7 +1,7 @@
 { PROBEOVR.PAS -- probe for the overlay manager.
-  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 6.0, 7.0 and 7.01;
-  avoids 7.0-only syntax. Overlays unit PROBOVLU and calls every Overlay routine.
-  TPC writes PROBEOVR.OVR beside the EXE.
+  Our own code (tp-fidb). Compiles under TP 5.0 (same-line IFNDEF VER50 guards), 5.5, 6.0, 7.x;
+  avoids 7.0-only syntax. Overlays unit PROBOVLU and calls every Overlay routine (5.0:
+  those it has; IFNDEF VER50). TPC writes PROBEOVR.OVR beside the EXE.
   It is only compiled and disassembled, never meant to be run. }
 {$O+,F+}
 program ProbeOvr;
@@ -20,13 +20,13 @@ begin
     Halt(1);
   OvrInitEMS;
   OvrSetBuf(OvrGetBuf + 4096);
-  OvrSetRetry(OvrGetBuf div 3);
+  {$IFNDEF VER50} OvrSetRetry(OvrGetBuf div 3);
   L := OvrGetRetry;
-  OvrFileMode := 0;
+  OvrFileMode := 0; {$ENDIF}
   L := L + OvlWork(5);
   S := 'overlay';
   OvlText(S);
   OvrClearBuf;
-  L := L + OvlWork(3) + OvrTrapCount + OvrLoadCount;
+  L := L + OvlWork(3) {$IFNDEF VER50} + OvrTrapCount + OvrLoadCount {$ENDIF};
   WriteLn(L, S);
 end.

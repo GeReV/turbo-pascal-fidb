@@ -4,7 +4,7 @@
 # dependencies = []
 # ///
 # tpxmatch — name one TP release's System entries from another's by identical code, at any
-# entry index (5.5 from 6.0 10-23-1990).
+# entry index (5.5 from 6.0 10-23-1990; 5.0 from 5.5, checked against 6.0 10-23-1990).
 #
 # Why it exists: TP 5.5 has no source that names its System entries, and its entry table is
 # not 6.0's index for index, so tpcarry's same-index rule cannot be used. A reviewed 6.0 name
@@ -18,6 +18,12 @@
 #       --names-old reports/names-60-1990.csv --hand inputs/hand-names-55.csv \
 #       --rtlsrc-old inputs/rtl-names-60-1990.csv --rtlsrc-new inputs/rtl-names-55.csv \
 #       --out reports/names-55.csv --report reports/xmatch-55.md
+#   scripts/tpxmatch --tpl-new local/tp/50/TURBO.TPL --tpl-old local/tp/55/TURBO.TPL \
+#       --names-old reports/names-55.csv --names-old-carried --hand inputs/hand-names-50.csv \
+#       --rtlsrc-old inputs/rtl-names-55.csv --rtlsrc-new inputs/rtl-names-50.csv \
+#       --check-tpl local/tp/60-1990/TURBO.TPL --check-names reports/names-60-1990.csv \
+#       --check-rtlsrc inputs/rtl-names-60-1990.csv \
+#       --out reports/names-50.csv --report reports/xmatch-50.md
 #   scripts/tpxmatch --help
 #
 # Inputs: --names-old is a full-link names CSV of the --tpl-old unit, checked as tpcarry checks
@@ -32,6 +38,21 @@
 #   exit 1. --rtlsrc-new (optional): the --tpl-new release's file. A written row on an address
 #   one of its reviewed System rows names otherwise, or a written name it places at another
 #   address, is exit 1 (tpnames joins both files in one program). See xmatch RTL-SOURCE NAMES.
+#   --names-old-carried (TP 5.0 round): also accept --names-old rows of source `carried`, for a
+#   reference release that was itself named by tpxmatch (5.5 for 5.0). Without it they are exit 1.
+#   The reference must be a committed tpxmatch output whose freshness test pins it (5.5:
+#   reports/names-55.csv, tests/test_xmatch.py::test_committed_55_names_are_fresh), so a carried
+#   name rests on reviewed inputs, never on a stale or hand-edited file.
+#   --check-tpl/--check-names [--check-rtlsrc] (TP 5.0 round, spec ruling 1): a second, CHECK-ONLY
+#   reference, read like --tpl-old/--names-old/--rtlsrc-old and matched the same way. It names
+#   nothing. An entry that the run would name (carried or reviewed hand) and that the check
+#   reference carries under ANOTHER name is left unnamed (match outcome `check-disagree`); so is
+#   a reviewed hand row whose entry is a hand candidate of the check reference under another
+#   name (controller ruling, TP 5.0 Tasks 2-3 review; the check name column then reads
+#   `<name> (hand candidate)`). The
+#   report's "Check reference" section lists those, the entries only the check reference
+#   names, and every hand candidate beside the check reference's outcome for it. --check-tpl
+#   and --check-names go together. Without them the outputs are as before, byte for byte.
 # Output: --out, names CSV (address,name,unit,source) in the --tpl-new unit's FULL-LINK
 #   addresses, source `carried` or `hand`, one row per address (lowest index first; two names
 #   at one address is an error). --report: Markdown with the counts, the hand candidates with
@@ -39,7 +60,8 @@
 #   old names with an unnamed new twin, any old name on two or more new addresses, and one row
 #   per entry. Neither output holds Borland bytes. Stdout ends with
 #   `TPXMATCH carried=<n indices> rows=<n> hand=<n> pending=<n> candidates=<n> ambiguous=<n>
-#   unnamed-only=<n> unmatched=<n>`.
+#   unnamed-only=<n> unmatched=<n>`, plus ` check-disagree=<n> check-only=<n>` with a check
+#   reference.
 #
 # Exit codes: 0 written; 1 missing/malformed input or an output that cannot be written;
 #   2 usage error, including --out and --report resolving to one path or either being an
@@ -83,9 +105,19 @@ def main(argv=None) -> int:
                    "(inputs/rtl-names-<slug>.csv); entry rows name old entries")
     p.add_argument("--rtlsrc-new", help="reviewed RTL-source names of --tpl-new; the output "
                    "must agree with them")
+    p.add_argument("--names-old-carried", action="store_true", help="accept --names-old rows "
+                   "of source `carried` (a reference itself named by tpxmatch; it must be a "
+                   "committed tpxmatch output covered by a freshness test)")
+    p.add_argument("--check-tpl", help="TURBO.TPL of a check-only reference (6.0 1990 for 5.0)")
+    p.add_argument("--check-names", help="full-link names CSV of --check-tpl")
+    p.add_argument("--check-rtlsrc", help="reviewed RTL-source names of --check-tpl")
     p.add_argument("--out", required=True, help="names CSV to write")
     p.add_argument("--report", required=True, help="Markdown report to write")
     a = p.parse_args(argv)
+    if bool(a.check_tpl) != bool(a.check_names):
+        p.error("--check-tpl and --check-names go together")
+    if a.check_rtlsrc and not a.check_tpl:
+        p.error("--check-rtlsrc needs --check-tpl and --check-names")
     if Path(a.out).resolve() == Path(a.report).resolve():
         p.error(f"--out and --report are the same path ({a.out}, {a.report})")
     for opt, path in (("--out", a.out), ("--report", a.report)):
@@ -96,7 +128,8 @@ def main(argv=None) -> int:
         u_old = tpu.read_system_unit(Path(a.tpl_old).read_bytes())
         full_new = tiers.full_link_addresses(u_new)
         full_old = tiers.full_link_addresses(u_old)
-        rows_old, by_addr = carry.read_named_rows(a.names_old, full_old)
+        old_sources = tiers.NAMED_TIERS + (("carried",) if a.names_old_carried else ())
+        rows_old, by_addr = carry.read_named_rows(a.names_old, full_old, old_sources)
         named = {k: by_addr[ad].name for k, ad in full_old.items() if ad in by_addr}
         if a.rtlsrc_old:
             named = xmatch.rtlsrc_named(srcnames.reviewed(srcnames.read_rows(a.rtlsrc_old)),
@@ -120,6 +153,45 @@ def main(argv=None) -> int:
 
         applied: dict[int, tuple[str, str]] = {k: (n, "carried") for k, n in carried.items()}
         applied.update({k: (n, "hand") for k, n in hand.items()})
+
+        # check-only reference (spec ruling 1): it names nothing; a disagreeing name is dropped
+        disagree: dict[int, tuple[str, str, str]] = {}  # k -> (name, source, check name)
+        check_only: dict[int, str] = {}
+        if a.check_tpl:
+            u_chk = tpu.read_system_unit(Path(a.check_tpl).read_bytes())
+            full_chk = tiers.full_link_addresses(u_chk)
+            _, by_addr_chk = carry.read_named_rows(a.check_names, full_chk)
+            named_chk = {k: by_addr_chk[ad].name for k, ad in full_chk.items()
+                         if ad in by_addr_chk}
+            if a.check_rtlsrc:
+                named_chk = xmatch.rtlsrc_named(
+                    srcnames.reviewed(srcnames.read_rows(a.check_rtlsrc)), u_chk, full_chk,
+                    named_chk, a.check_rtlsrc)
+            pairs_chk, _ = xmatch.match(u_new, u_chk)
+            carried_chk, unnamed_chk = xmatch.name(pairs_chk, named_chk)
+            cands_chk = xmatch.hand_candidates(u_new, u_chk, pairs_chk, named_chk)
+            for k in sorted(applied):
+                n, src = applied[k]
+                if k in carried_chk and carried_chk[k] != n:
+                    disagree[k] = (n, src, carried_chk[k])
+                elif (src == "hand" and k not in carried_chk and k in cands_chk
+                      and cands_chk[k].name != n):
+                    # controller ruling: a reviewed hand row also yields to the check
+                    # reference's hand-candidate name for the entry
+                    disagree[k] = (n, src, f"{cands_chk[k].name} (hand candidate)")
+            for k in disagree:
+                del applied[k]
+            check_only = {k: n for k, n in carried_chk.items()
+                          if k not in carried and k not in hand}
+
+            def check_outcome(k: int) -> str:
+                if k in carried_chk:
+                    return f"carried {carried_chk[k]}"
+                if k in cands_chk:
+                    return f"hand candidate {cands_chk[k].name} ({cands_chk[k].clause})"
+                if k in unnamed_chk:
+                    return unnamed_chk[k]
+                return "no route"
         out_rows: dict[str, names.NameRow] = {}
         for k in sorted(applied):
             n, src = applied[k]
@@ -144,6 +216,8 @@ def main(argv=None) -> int:
         ambiguous = sorted(k for k in unnamed if k not in unnamed_only)
 
         def match_outcome(k: int) -> str:
+            if k in disagree:
+                return "check-disagree"
             if k in carried:
                 return "carried"
             if k in ambiguous:
@@ -269,6 +343,34 @@ def main(argv=None) -> int:
         L += ["", "## Old names on two or more new addresses", ""]
         L += [f"- {n}: {', '.join(sorted(by_name[n], key=linear))}" for n in multi] or ["none"]
 
+        if a.check_tpl:
+            agree = [k for k in sorted(carried_chk)
+                     if (k in carried or k in hand) and k not in disagree]
+            L += ["", "## Check reference", "",
+                  f"Check-only reference `{a.check_tpl}` with `{a.check_names}`"
+                  + (f" and `{a.check_rtlsrc}`" if a.check_rtlsrc else "")
+                  + " (spec ruling 1): it names nothing. An entry this run would name and the "
+                  "check reference carries under another name is left unnamed.", "",
+                  f"- check reference carries {len(carried_chk)} entries: agree {len(agree)}, "
+                  f"disagree {len(disagree)} (left unnamed), check-only {len(check_only)} "
+                  f"(listed, not named)", "",
+                  "### Disagreements (left unnamed)", "",
+                  "| index | address | name | source | check name |", "|---|---|---|---|---|"]
+            L += [f"| {k} | {full_new[k]} | {n} | {src} | {cn} |"
+                  for k, (n, src, cn) in sorted(disagree.items())]
+            L += ["", "### Named only by the check reference (not named)", "",
+                  "| index | address | check name | this run |", "|---|---|---|---|"]
+            L += [f"| {k} | {full_new[k]} | {n} | {match_outcome(k)} |"
+                  for k, n in sorted(check_only.items())]
+            L += ["", "### Hand candidates against the check reference", "",
+                  "| index | address | candidate name | check outcome | names differ |",
+                  "|---|---|---|---|---|"]
+            for k in sorted(cands):
+                cn = carried_chk.get(k) or (cands_chk[k].name if k in cands_chk else None)
+                differ = "yes" if cn is not None and cn != cands[k].name else ""
+                L.append(f"| {k} | {full_new[k]} | {cands[k].name} | {check_outcome(k)} | "
+                         f"{differ} |")
+
         L += ["", "## Per entry", "",
               "| index | address | match | old indices | reason | name | source | hand file |",
               "|---|---|---|---|---|---|---|---|"]
@@ -287,7 +389,9 @@ def main(argv=None) -> int:
     print(f"wrote {a.out} ({len(rows)} rows) and {a.report}")
     print(f"TPXMATCH carried={len(carried)} rows={len(rows)} hand={len(hand)} "
           f"pending={len(pending)} candidates={len(cands)} ambiguous={len(ambiguous)} "
-          f"unnamed-only={len(unnamed_only)} unmatched={len(unmatched)}")
+          f"unnamed-only={len(unnamed_only)} unmatched={len(unmatched)}"
+          + (f" check-disagree={len(disagree)} check-only={len(check_only)}"
+             if a.check_tpl else ""))
     return 0
 
 

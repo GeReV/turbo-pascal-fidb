@@ -10,21 +10,76 @@ and `docs/superpowers/specs/2026-12-09-tp-fidb-round2-55-design.md`, and round 3
 are in `reports/round3-rtl.md` (round 3: RTL-source names and the prototype companion);
 round 2's are in `reports/round2-55.md` (step 2, TP 5.5 added) and `reports/round2.md` (step
 1, TP 6.0 (6-11-1991) added), and round 1's in `reports/round1.md` (start with its Final
-section). The derived-names round (r9; the current release, at the repo root, built in
-`dist/r9/`) is measured in `reports/derived-names.md`. The file-routines round (r8, the
-previous release, built in `dist/r8/`) is measured in `reports/file-routines.md`, and round 4
+section). TP 5.0 (r10; the current release, at the repo root, built in `dist/r10/`) is measured in
+`reports/tp50.md`. The derived-names round (r9, the previous release, built in
+`dist/r9/`) is measured in `reports/derived-names.md`. The file-routines round (r8, built in `dist/r8/`) is measured in `reports/file-routines.md`, and round 4
 (cleanup; r7, built in `dist/r7/`) in `reports/round4-cleanup.md`.
 The project state is in `notes/STATE.md`.
 
 Borland files are never committed: not the archives, binaries, TPL/TPU/EXE/MAP files, RTL
 source, Ghidra projects, `dist/*.fidb`, or the `.gdt` and `.json` prototype files. Everything
-Borland-derived lives under the git-ignored `local/` and `dist/`, plus the 14 git-ignored
+Borland-derived lives under the git-ignored `local/` and `dist/`, plus the 16 git-ignored
 release files at the repo root; only names, addresses, hashes and reviewed rows are
 committed, in `reports/` and `inputs/`.
 
-## Derived names (r9): the current release
+## TP 5.0 (r10): the current release
 
-**The 14 files at the repo root are the current release, r9.** They are byte-identical
+**The 16 files at the repo root are the current release, r10** (promoted with the user's approval on 2026-12-13). They are byte-identical to the build tree `dist/r10/` (checked with `cmp`, file by file): the 14 r9 file names plus 5.0's `.gdt` and sidecar. r9 (next section) is the previous release, kept in `dist/r9/`. Measurements are in `reports/tp50.md`; the controller rulings, confirmed by the user, are in `notes/STATE.md` ("TP 5.0 result").
+
+What r10 adds:
+- **TP 5.0 as a sixth library** (`/Turbo Pascal/5.0/real-mode`, 364 functions). It joins 5.5 in the per-version file `turbo-pascal-5-real-mode.fidb` (758 functions; r9: 391).
+- **Module-qualified names** for the DF48/DF87 twins (`System.DF48_DigitStr`, `System.DF87_Power10`, …; below), in every version. GetDigit is named but excluded: its two copies share a full hash.
+- **The FidDb** has 2959 functions (r9: 2572).
+- **A `.gdt` and a sidecar for 5.0.** The `.gdt` has 183 functions; the sidecar has 231 functions and 6 relations.
+
+The file names follow r9's.
+
+In the five existing versions every r9 row keeps its outcome and name (`tpattribute`: 3003 changed rows, explained, lost_correct=0); correct rises by 3–8 per version from the qualified names, and wrong is unchanged. 5.0 scores wrong fraction 0.0028 and recall 0.3921 on 13 held-out programs. The one cost is `System.E086_Entry`, now excluded in every library: it had 0 correct rows. The outside check gives 60 Function ID matches, 6 derived names and 37 prototypes, equal to r9.
+
+r10 held-out scores (same measure as below; r9 recall in brackets):
+
+| version | programs | correct | wrong | false pos. | missed | wrong fraction | recall |
+|---|---|---|---|---|---|---|---|
+| 5.0 (new) | 13 | 356 | 1 | 0 | 551 | **0.0028** PASS | 0.3921 |
+| 5.5 | 16 | 534 | 1 | 0 | 750 | **0.0019** PASS | 0.4156 (0.4145) |
+| 6.0 (10-23-1990) | 47 | 2693 | 0 | 0 | 2521 | **0.0000** PASS | 0.5165 (0.5159) |
+| 6.0 (6-11-1991) | 47 | 2691 | 0 | 0 | 2521 | **0.0000** PASS | 0.5163 (0.5160) |
+| 7.0 (1992) | 23 | 1419 | 0 | 0 | 1274 | **0.0000** PASS | 0.5269 (0.5255) |
+| 7.01 | 23 | 1428 | 0 | 0 | 1267 | **0.0000** PASS | 0.5299 (0.5285) |
+
+sha256 of `dist/r10/`, measured with `sha256sum`:
+
+| file | sha256 |
+|---|---|
+| `turbo-pascal-real-mode.fidb` | `8d791975a3c7f2cf95c8e64e46b9f6bcb6d40a47905022cc144c371f742f4c8d` |
+| `turbo-pascal-5-real-mode.fidb` | `0db55f0b0989ac2f169b627575f8970861f19989a24a5148a3623dfd88d3ad2a` |
+| `turbo-pascal-6.0-real-mode.fidb` | `b4fb0ae42d1e637ab1902f67e6d5921a8d631c894fb527f2a9140f34bf80ac02` |
+| `turbo-pascal-7-real-mode.fidb` | `3f6a2bb098495bd64c61c8d838c6fcf1e6353bb93e4e1d73503413ae4743e431` |
+| `turbo-pascal-5.0-real-mode.gdt` | `513d262870bc5671750e0f193c6a427f1f68d765ea32d3a849552cb2831411f5` |
+| `turbo-pascal-5.5-real-mode.gdt` | `3119079be650d492734db1d9fee3599d9c56e4b7372c7e2db7c16727289f8126` |
+| `turbo-pascal-6.0-1990-real-mode.gdt` | `cb077cae72320316f4e7708bbda27116e28a9a208f70d1caca46ed08a94008a2` |
+| `turbo-pascal-6.0-1991-real-mode.gdt` | `da674c9d3328b76d1a3ee3779f070c490d99a75e856eb503283ee8e90dd0ce1f` |
+| `turbo-pascal-7.0-real-mode.gdt` | `f21ce764ca6b676001f4f1b9164679b97eb3ec7858e952979c6d0b1f7db81e93` |
+| `turbo-pascal-7.01-real-mode.gdt` | `9f8bf8cae2c668a633590c900c68a5a57354834f69e043eeaed20546ed86fc3f` |
+| `turbo-pascal-5.0-real-mode.prototypes.json` | `a1b0965db095c924cb8fbb8ef4e377255fe6da701861b0b04319050659e6a718` |
+| `turbo-pascal-5.5-real-mode.prototypes.json` | `100629e187163d6db4a727cd45e821585c062f3611070bce4b17ef9441889313` |
+| `turbo-pascal-6.0-1990-real-mode.prototypes.json` | `fa77b86488c63248c92d7f00b90da94fc1547afda92b6d2947a8698afbe446b6` |
+| `turbo-pascal-6.0-1991-real-mode.prototypes.json` | `9dbb85a77fae708efaaeff27a2aa725d7e95ddeb66b354a535cda5c37ddf065a` |
+| `turbo-pascal-7.0-real-mode.prototypes.json` | `9c4027397dd94fbac4742033f6fe01ee5e224c841725d884565d8f05ef334840` |
+| `turbo-pascal-7.01-real-mode.prototypes.json` | `c2eb519a0f5ef9abc6aa367ab6617c2ba278bc23496a09932772a064b922c3db` |
+
+The five existing `.gdt` and sidecar files differ from r9's only in three places:
+- the FidDb pairing hashes;
+- `skipped.unknown`: one lower for the removed E086_Entry row, 4 higher for the DF48/DF87 rows, which have no prototype;
+- the table hash.
+
+Their functions, conventions, structures and relations are equal to r9's.
+
+**`round1-build --hashes-only`** (new) runs steps 1–4b and exits 0 before fidbuild. Use it for exclusion pricing; a later full run with the same paths resumes from that point. It creates the `--db` directory (`dist/r10/`) and leaves it empty. Delete that directory if the build is not resumed.
+
+## Derived names (r9): the previous release
+
+**Until the r10 refresh, the 14 files at the repo root were this release, r9.** They are byte-identical
 copies of `dist/r9/`, the build tree they come from: the root was refreshed from `dist/r9/`
 and every file was checked with `cmp`. `dist/r8/` (file routines) is now the previous
 release, then `dist/r7/` and `dist/r6/`. `dist/r8/`, `dist/r7/`, `dist/r6/` and the
@@ -441,7 +496,7 @@ routines, with the right return-address size, so callers count the stack correct
    - `--fidb FILE` uses that file, as the only active FidDb, for the check alone; the
      FidDb preferences are put back afterwards. Without it, the script uses the FidDbs that
      are already active. Pass the combined FidDb of the current release:
-     `turbo-pascal-real-mode.fidb` at the repo root (= `dist/r9/`).
+     `turbo-pascal-real-mode.fidb` at the repo root (= `dist/r10/`).
    - `--dry-run` lists the first round's candidates and changes nothing.
    - `--undo` removes every function it created (kept or, after a failure, tentative), with
      its bookmark. The instructions disassembled for them stay, except at a far-call split,
@@ -459,8 +514,8 @@ routines, with the right return-address size, so callers count the stack correct
      results are in `reports/file-routines.md`.
 2. **Attach the database.** In the CodeBrowser: Tools > Function ID > Attach existing
    FidDb..., choose `turbo-pascal-real-mode.fidb` or a per-version file at the repo root
-   (the current release, byte-identical to `dist/r9/`, see "Derived names (r9)"). The
-   previous releases are in `dist/r8/`, `dist/r7/` and `dist/r6/`. Do not mix generations: attach files
+   (the current release, byte-identical to `dist/r10/`, see "TP 5.0 (r10)"). The
+   previous releases are in `dist/r9/`, `dist/r8/`, `dist/r7/` and `dist/r6/`. Do not mix generations: attach files
    of one release only, and use step 4's files of the same release. Then
    check it is ticked
    under Tools > Function ID > Choose active FidDbs... (untick the others to see only its
@@ -468,8 +523,8 @@ routines, with the right return-address size, so callers count the stack correct
 3. **Run Function ID.** Analysis > One Shot > Function ID (or re-run auto-analysis with the
    Function ID analyzer on). Matches are labelled `Unit.Name`.
 4. **Apply the prototypes (optional), after Function ID.** Pick the files of the target's
-   release. Names below are the current ones (the repo root, = `dist/r9/`; `dist/r8/` and
-   `dist/r7/` use the same names): `<stem>.gdt` and `<stem>.prototypes.json`, with `<stem>` =
+   release. Names below are the current ones (the repo root, = `dist/r10/`, which adds `<R>` = `5.0`;
+   `dist/r9/`, `dist/r8/` and `dist/r7/` use the same names): `<stem>.gdt` and `<stem>.prototypes.json`, with `<stem>` =
    `turbo-pascal-<R>-real-mode` (see "Round 4").
    The round-3 files in `dist/r6/` are `TP-RTL-<slug>.gdt` and `prototypes-<slug>.json`;
    this branch's `ApplyTpPrototypes.java` refuses those names, so apply an `r6` sidecar with
@@ -573,6 +628,62 @@ scripts/tpinstall --from local/round2/x55a --from local/round2/x55a-arc --out lo
 
 Expected: `UNARCED …: 9 archives, 110 files` and `INSTALLED local/tp/55: 128 files`.
 
+**TP 5.0 install.** The same way: disk 3 holds five `.ARC` archives (BGI, DEMOS, DOC,
+MCALC, TURBO3) and `UNPACK.COM`. From the manifest archive
+`Borland Turbo Pascal 5.0 (5.25-360k).7z`:
+
+```bash
+scripts/manifest check --dir DIR
+scripts/extract "DIR/Borland Turbo Pascal 5.0 (5.25-360k).7z" local/extract/50
+timeout 1800 scripts/tpunarc --from local/extract/50 --out local/extract/50-arc
+scripts/tpinstall --from local/extract/50 --from local/extract/50-arc --out local/tp/50
+```
+
+Expected: `UNARCED …: 5 archives, 61 files` and `INSTALLED local/tp/50: 84 files`. No
+`--skip` is needed. The nested `BGIEXAMP.ARC` (69 one-routine Graph examples) is deliberately
+left packed, so it stays out of the held-out set (see `notes/STATE.md`).
+
+**TP 5.0 RTL-source rows** (`inputs/rtl-names-50.csv`). These rows are made the 5.5 way, with one addition: **`--content-map` on tpalign System and on tpsrcnames is load-bearing.**
+- 5.0's block 13 (DF48) has no named entry, so only its code maps it.
+- Without the flag, Real2Str, Real2Dec and Times10 are not proposed. Fidcollisions then drops Real2Str and Real2Dec from every existing library, which loses 26 correct held-out rows.
+
+```bash
+A=local/r10/align-cm; B=local/build/50/PROBEUNI
+scripts/tpalign --slug 50 --unit Crt --exe $B/PROBEUNI.EXE --map $B/PROBEUNI.MAP \
+    --names $B/NAMES.csv --rtl local/round1/rtl00 --out $A/50-Crt.csv
+scripts/tpalign --slug 50 --unit System --tpl local/tp/50/TURBO.TPL --rtl local/round1/rtl00 \
+    --names-csv reports/names-50.csv --content-map --out $A/50-System.csv
+scripts/tpsrcnames --slug 50 --content-map --qualify-twins --align $A/50-Crt.csv --align $A/50-System.csv \
+    --align $A/50-System-TFIO.csv --names-csv reports/names-50.csv \
+    --rtl-names inputs/hand-names-7x.csv --existing $B/NAMES.csv --exe $B/PROBEUNI.EXE \
+    --map $B/PROBEUNI.MAP --tpl local/tp/50/TURBO.TPL --rtl local/round1/rtl00 \
+    --known $TMPDIR/r10known.txt --other 55 --other 60-1990 --other 60-1991 --other 70 \
+    --other 701 --dump-dir $TMPDIR/r10dump/50 --out $TMPDIR/rtl-names-50.csv
+```
+
+**Expected output.**
+- tpalign System prints `content-mapped block 13: DF48 (content fit: 0000 Real2Str, 0183 Str2Real)`. The System run also writes `50-System-TFIO.csv`, the TFIO insert from `inputs/align-inserts.csv`.
+- The quarantine and insert rows for slug 50 are already in `inputs/align-quarantine.csv` and `inputs/align-inserts.csv`.
+
+**Module-qualified names (`--qualify-twins`; user decision 2026-12-12, TP 5.0 spec addendum).** A label spelled the same in two linked modules used to be proposed in neither. With the flag, each copy is named `<MODULE>_<label>`.
+- The case is `GetDigit`, `DigitStr` and `Power10`, which are in both DF48.ASM and DF87.ASM. They become `System.DF48_GetDigit`, `System.DF87_GetDigit`, and so on.
+- Each copy must still pass the usual placement rules and clash checks.
+- The scope over all six versions is `reports/twin-labels.csv`: 36 copies, those three labels in every version, all proposed. tpsrcnames writes this report with `--twins-out`.
+- Every `inputs/rtl-names-<slug>.csv` holds the 6 qualified rows, appended for the independent review and now `controller+review` (36/36 confirmed). `tests/test_srcnames.py::test_real_tpsrcnames_batches` regenerates all six batches with the flag.
+
+**`--known`.** It lists every version's existing System and Crt names, one per line. The 5.0 run's list had 278 names:
+- every `reports/names-*.csv`;
+- the reviewed `inputs/rtl-names-*.csv` rows;
+- the reviewed rows of `inputs/hand-names-7x.csv`;
+- every PROBEUNI `NAMES.csv`;
+- the MSDOS externals of rtl00/rtl01.
+
+It only affects which alias is chosen.
+
+**Comparing with the committed batch.** tpsrcnames refuses to overwrite a batch that holds reviewed rows, so write to a scratch file and compare.
+- The scratch batch has the committed rows (same unit, address and name): the 60 reviewed rows and the 6 module-qualified rows (`--qualify-twins`, below). It also has `Str2Real` (`entry:144`), which is committed too since the user reversed ruling 10 (`notes/STATE.md`, "TP 5.0 result").
+- In the evidence text, only the dump directory differs.
+
 ### Where each name comes from (`source` column of every names CSV)
 
 | source | versions | meaning |
@@ -622,7 +733,7 @@ Every command takes `--help`, exits 2 on a usage error, and runs as `scripts/<na
 | `tpexports` | import a version's probes into a scratch Ghidra project and export tptiers' `FIDHASH.csv` and `FARCALLS.csv` beside each |
 | `tptiers` | name TP 6.0's System entries from 7.x by tier |
 | `tpcarry` | carry 6.0 (10-23-1990) System names to 6.0 (6-11-1991) where the entry's bytes are equal |
-| `tpxmatch` | name 5.5 System entries from 6.0 (10-23-1990) by identical code, at any index; list the hand candidates |
+| `tpxmatch` | name 5.5 System entries from 6.0 (10-23-1990) by identical code, at any index; list the hand candidates. For 5.0: from 5.5 (`--names-old-carried`), with 6.0 (10-23-1990) as a check-only reference (`--check-tpl`/`--check-names`/`--check-rtlsrc`) whose disagreeing names leave the entry unnamed |
 | `tpunarc` | unpack a disk set's `.ARC` archives with its own `UNPACK.COM` under DOSBox-X, CRC-checked |
 | `tprtlnames` | propose names for 7.x System entries past the externals, from the BP7 RTL source |
 | `tplabels` | index the code labels of the BP/TP RTL source into a CSV |

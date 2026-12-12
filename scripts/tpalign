@@ -23,6 +23,10 @@
 #   scripts/tpalign --slug 70 --unit System --tpl local/tp/70/TURBO.TPL --rtl local/round1/rtl00 \
 #       --syspas local/round1/rtl00/SYSTEM.PAS --rtl-names inputs/hand-names-7x.csv \
 #       --rtl-version 70 --out local/r6/align/70-System.csv
+#   scripts/tpalign --slug 50 --unit System --tpl local/tp/50/TURBO.TPL --rtl local/round1/rtl00 \
+#       --names-csv reports/names-50.csv --content-map --out local/r10/align-cm/50-System.csv
+#       (5.0: --content-map is REQUIRED to reproduce inputs/rtl-names-50.csv; without it
+#       block 13 (DF48) is unmapped and Real2Str, Real2Dec and Times10 are not proposed)
 #   scripts/tpalign --help
 #
 # System: named entries are the --names-csv System rows (5.5/6.0, at full-link addresses), or
@@ -37,6 +41,14 @@
 # The System gate, on stderr: `call gate: ...` (a matched CALL/JMP to a module label misses
 # that label's placed offset) and `anchor: ...` (a named entry's label aligns elsewhere than
 # its entry offset: the code at the entry does not start as the source does).
+# --content-map (TP 5.0 round, opt-in): a block with no named entry and at least 2 entry
+# offsets is mapped by its code when exactly one of ALL the linked ASM modules fits it and that
+# module is mapped to no other block (rtlalign.content_modules: the module placed over the
+# block without anchors puts a PUBLIC label, clean or start, on every entry offset; a fit that
+# is unique only among the free modules is not enough, and a module two blocks fit maps
+# neither). Stdout gains `content-mapped block <b>:
+# <MOD> (content fit: <offset> <label>, ...)` before the last line; the block's labels are
+# placed without anchors and those on an unnamed entry's offset get status `entry`.
 # Quarantine (--quarantine, default inputs/align-quarantine.csv, columns slug,module,anchor,
 # reason; an empty anchor = the whole module, else that anchor's span up to the next anchor):
 # a failure in a listed (slug, module[, span]) is covered (stdout `covered by quarantine: ...`), and
@@ -114,6 +126,7 @@ def main() -> int:
                     default=Path(__file__).resolve().parent.parent / "inputs/align-inserts.csv")
     ap.add_argument("--rtl", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--content-map", action="store_true")
     a = ap.parse_args()
     if a.unit == "System":
         if a.tpl is None:
@@ -169,7 +182,8 @@ def system(a) -> int:
         named = rtlalign.named_entries(a.rtl_version or a.slug, unit, pas.parent, a.names_csv,
                                        a.rtl_names)
         linked = rtlnames.link_modules(pas.read_bytes().decode("latin-1"), {"MSDOS"})
-        mods, why = rtlalign.block_modules(unit, named, a.rtl, linked)
+        cev: dict[int, str] = {}
+        mods, why = rtlalign.block_modules(unit, named, a.rtl, linked, a.content_map, cev)
         gate: list[str] = []
         pl = rtlalign.system_placements(unit, named, mods, a.rtl, gate)
         quar = rtlalign.read_quarantine(a.quarantine) if a.quarantine.exists() else {}
@@ -200,6 +214,8 @@ def system(a) -> int:
             print(f"covered by quarantine: {g}")
     for ln in ins_lines:
         print(ln)
+    for b, ev in sorted(cev.items()):
+        print(f"content-mapped block {b}: {mods[b]} ({ev})")
     print(f"TPALIGN {a.slug} System: {len(mods)}/{len(unit.blocks)} blocks mapped, {len(pl)} labels, "
           f"clean {n['clean']}, start {n['start']}, unplaced {n['unplaced']}, data {n['data']}, "
           f"entry {n['entry']}, boundary {n['boundary']}, quarantined {n['quarantined']}")
