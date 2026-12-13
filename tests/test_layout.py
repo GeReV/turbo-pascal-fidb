@@ -154,8 +154,8 @@ def test_license_is_mit():
     assert "<year>" not in text and "<copyright holders>" not in text
 
 
-README_SECTIONS = ["Use the databases in Ghidra", "Apply the prototypes",
-                   "Which version does my program use", "Accuracy", "Rebuild",
+README_SECTIONS = ["Use the databases in Ghidra", "Apply the prototypes", "Known issues",
+                   "Which version does my program use", "Rebuild",
                    "How names are decided", "License"]
 
 

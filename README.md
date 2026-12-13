@@ -33,6 +33,39 @@ This is optional. After Function ID, run `ApplyTpPrototypes.java` with your vers
 `.prototypes.json`, or apply its `.gdt` from the Data Type Manager. See
 [docs/usage.md](docs/usage.md#4-apply-the-prototypes-optional).
 
+## Known issues
+
+On its own, Function ID names about half of the library functions in a typical program. It
+almost never gives a wrong name, because a name it could confuse is left out. Most of the rest
+can be recovered:
+
+- **Routines nothing calls directly.** The runtime reaches its file routines
+  (`System.FileOpen`, `FileRead`, `FileWrite`, ...), Crt's output driver and the critical-error
+  handler only through stored pointers. Ghidra creates no function there, so Function ID has
+  nothing to match. **Fix:** run `CreateTpStoredTargets.java` before Function ID.
+- **Routines that are installed, not called.** `System.FileClose`, `HeapFailure`, the interrupt
+  handlers, `Crt.CtrlBreak` and `Crt.CrtReturn` cannot be matched by Function ID. **Fix:** run
+  `ApplyTpPrototypes.java`, which names them from the code that installs them.
+- **Very short routines** stay unnamed. They are below Function ID's matching threshold
+  (`System.StackCheck`, `HaltTurbo`, `RangeError`, ...). Rarely, a very short routine gets the
+  wrong name: in one Borland demo, the 14-byte `System.RTrunc` was named `RRound`. Treat names
+  on functions under 16 bytes with suspicion.
+- **Library code the program never calls.** A program carries whole runtime modules, including
+  routines it never uses (for example `System.AppendText`). Ghidra creates no function for
+  them. If you need one, define a function at its start and run Function ID again. It is
+  named if it is long enough.
+- **Routines that run into each other.** `System.HaltTurbo` falls through into
+  `System.Terminate`, so Ghidra makes one function, named `HaltTurbo`.
+- **Names left out on purpose.** When two routines have identical code, neither name is in the
+  database, because Function ID cannot tell them apart. Examples are unit initialization
+  blocks such as `Crt.@init`, and routines another version uses under a different name.
+- **Identical code across versions** may be named from another version's library. The name is
+  still right.
+
+With both fixes applied, about 62% of the library functions in Borland's 7.0 demo programs get
+their correct name, up from 53% with Function ID alone, with no wrong names on functions of 16
+bytes or more. The figures for every version are in [docs/data.md](docs/data.md#accuracy).
+
 ## Which version does my program use
 
 | notice in the EXE | version | database |
@@ -43,40 +76,6 @@ This is optional. After Function ID, run `ApplyTpPrototypes.java` with your vers
 | `Portions Copyright (c) 1983,92 Borland` | 7.0 or 7.01 | `turbo-pascal-7-real-mode.fidb` |
 
 When in doubt, attach the combined file.
-
-## Accuracy
-
-The databases were tested on the demo programs Borland shipped with each version (BGIDEMO,
-TVDEMO and others), none of which was used to build them. For every library function in a
-demo, the compiler's map file gives its true name, which was compared with what Function ID
-called it. A function counts once per program it appears in. Functions under 16 bytes are left
-out, because Function ID does not match them reliably.
-
-- **correct:** Function ID gave the right name.
-- **wrong:** Function ID gave a name, but not the right one.
-- **missed:** Function ID gave no name; the function stays unnamed, as it would without the
-  databases.
-- **recall:** the share of functions named correctly: correct / (correct + wrong + missed).
-
-| version | correct | wrong | missed | recall |
-|---|---|---|---|---|
-| 5.0 | 356 | 1 | 551 | 0.39 |
-| 5.5 | 534 | 1 | 750 | 0.42 |
-| 6.0 (1990) | 2693 | 0 | 2521 | 0.52 |
-| 6.0 (1991) | 2691 | 0 | 2521 | 0.52 |
-| 7.0 | 1419 | 0 | 1274 | 0.53 |
-| 7.01 | 1428 | 0 | 1267 | 0.53 |
-
-A wrong name is worse than none, so the databases leave a function unnamed when it could be
-confused with another. That is why so many are missed and almost none are wrong. Misses
-include functions whose code is identical to a different function's, and routines the
-programs used to build the databases never link.
-
-The single wrong result in 5.0 and 5.5 is the same case: `System.Check8087` in the demo
-FIB8087. It gets its correct name, but from the 6.0 entry in the database rather than a 5.x
-one, so the test counts it as wrong. The name in your program would still be right.
-
-[docs/data.md](docs/data.md) has the full method.
 
 ## Rebuild
 
