@@ -1,9 +1,10 @@
 # turbo-pascal-fidb
 
-Ghidra Function ID databases for the Borland Turbo Pascal runtime and units. When you analyse a
-real-mode DOS program written in Turbo Pascal, Ghidra names its library functions
-(`System.WriteStr`, `Crt.ClrScr`, `Dos.Intr`, ...) on its own, so the program's own code stands
-out. Companion files add the routines' prototypes.
+Ghidra's Function ID feature recognizes known library functions by matching hashes of their code
+against a database (a `.fidb` file). This repository provides such databases for the Borland
+Turbo Pascal runtime and units. Attach them in Ghidra, and it names the library functions in a
+real-mode DOS program written in Turbo Pascal (`System.WriteStr`, `Crt.ClrScr`, `Dos.Intr`,
+...), so the program's own code stands out. Companion files add the routines' prototypes.
 
 Covered: Turbo Pascal 5.0, 5.5, 6.0 (the 10-23-1990 and 6-11-1991 releases), 7.0 and 7.01.
 
@@ -21,7 +22,7 @@ Covered: Turbo Pascal 5.0, 5.5, 6.0 (the 10-23-1990 and 6-11-1991 releases), 7.0
 
 1. In the CodeBrowser, choose Tools > Function ID > Attach existing FidDb..., and pick
    `fidb/turbo-pascal-real-mode.fidb`, or the family file for your version.
-2. Run Analysis > One Shot > Function ID. Matches are labelled `Unit.Name`.
+2. Run Analysis > One Shot > Function ID. Matches are labeled `Unit.Name`.
 
 For best results, import with `MzLastPage.java` and run `CreateTpStoredTargets.java` first.
 [docs/usage.md](docs/usage.md) explains both.
@@ -45,8 +46,17 @@ When in doubt, attach the combined file.
 
 ## Accuracy
 
-These figures come from Borland's demo programs for each version, which were not used to build
-the databases. Functions under 16 bytes are excluded.
+The databases were tested on the demo programs Borland shipped with each version (BGIDEMO,
+TVDEMO and others), none of which was used to build them. For every library function in a
+demo, the compiler's map file gives its true name, which was compared with what Function ID
+called it. A function counts once per program it appears in. Functions under 16 bytes are left
+out, because Function ID does not match them reliably.
+
+- **correct:** Function ID gave the right name.
+- **wrong:** Function ID gave a name, but not the right one.
+- **missed:** Function ID gave no name; the function stays unnamed, as it would without the
+  databases.
+- **recall:** the share of functions named correctly: correct / (correct + wrong + missed).
 
 | version | correct | wrong | missed | recall |
 |---|---|---|---|---|
@@ -57,8 +67,16 @@ the databases. Functions under 16 bytes are excluded.
 | 7.0 | 1419 | 0 | 1274 | 0.53 |
 | 7.01 | 1428 | 0 | 1267 | 0.53 |
 
-The databases favour being right over naming everything: names Function ID could confuse are
-left out. [docs/data.md](docs/data.md) has the method and the definitions.
+A wrong name is worse than none, so the databases leave a function unnamed when it could be
+confused with another. That is why so many are missed and almost none are wrong. Misses
+include functions whose code is identical to a different function's, and routines the
+programs used to build the databases never link.
+
+The single wrong result in 5.0 and 5.5 is the same case: `System.Check8087` in the demo
+FIB8087. It gets its correct name, but from the 6.0 entry in the database rather than a 5.x
+one, so the test counts it as wrong. The name in your program would still be right.
+
+[docs/data.md](docs/data.md) has the full method.
 
 ## Rebuild
 

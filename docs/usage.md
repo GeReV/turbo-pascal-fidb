@@ -48,7 +48,7 @@ In the CodeBrowser:
 3. Run Analysis > One Shot > Function ID, or re-run auto-analysis with the Function ID analyzer
    on.
 
-Matches are labelled `Unit.Name`.
+Matches are labeled `Unit.Name`.
 
 ## 4. Apply the prototypes (optional)
 
