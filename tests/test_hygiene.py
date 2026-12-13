@@ -5,7 +5,7 @@ together with its operands ("a transcript") must not appear in evidence cells,
 reports or notes. Describe the comparison in prose instead (same reserve
 constant, same comparison, same exit path), or cite `FILE:line`.
 
-Scope: every CSV and Markdown file under `data/`, and `README.md`.
+Scope: every CSV and Markdown file under `data/`, the Markdown under `docs/`, and `README.md`.
 Deliberately NOT scanned:
   * `tests/`: synthetic ASM written for tests is allowed (it is ours, not
     Borland's), so scanning it would only produce false positives.
@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCAN_GLOBS = [
     "data/**/*.csv",
     "data/**/*.md",
+    "docs/**/*.md",
     "README.md",
 ]
 
