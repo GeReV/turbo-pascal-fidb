@@ -11,4 +11,3 @@ dist/
 __pycache__/
 .venv/
 results/
-!tests/fixtures/**/*.7z

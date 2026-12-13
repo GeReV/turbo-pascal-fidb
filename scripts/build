@@ -17,11 +17,12 @@
 #   scripts/build --help
 #
 # Defaults: --out dist/rebuild, --work local/build-public, --tp SLUG=local/tp/SLUG,
-#   --rtl-src local/round1/rtl00, --rtl-src-701 local/round1/rtl01.
+#   --rtl-src local/round1/rtl00, --rtl-src-701 local/round1/rtl01 (where the maintainer's
+#   copies live; any path works).
 #   SLUG is one of 50 55 60-1990 60-1991 70 701 (TP 5.0, 5.5, 6.0 of 10-23-1990 and of
 #   6-11-1991, 7.0, 7.01). An install directory holds TPC.EXE and TURBO.TPL (and the units'
-#   .INT/.DOC/.PAS interface texts as shipped). The RTL source tree holds SYSTEM.PAS and the
-#   RTL .ASM files (rtl00: BP 7.0's, rtl01: 7.01's).
+#   .INT/.DOC/.PAS interface texts as shipped). --rtl-src is the Borland Pascal 7.0 RTL source tree
+#   (SYSTEM.PAS and the RTL .ASM files); --rtl-src-701 is the 7.01 one.
 # Tools: Ghidra 12.3 (local/toolchain/ghidra or TPFIDB_GHIDRA), DOSBox-X
 #   (local/toolchain/dosbox-x/dosbox-x or TPFIDB_DOSBOX), ndisasm and uv on PATH.
 #
@@ -55,7 +56,8 @@
 #            file and the version's family file in --out. Reads
 #            data/reports/{prototypes,structs,validation,relations}-SLUG.csv.
 #
-# Refusals: an --out or --work that is in dist/r5 .. dist/r10, local/tp or local/round1, or an
+# Refusals: an --out or --work that is in a protected release folder (dist/r5 .. dist/r10,
+# the maintainer's earlier release builds), local/tp or local/round1 (the inputs), or an
 # ancestor of one of them (dist/, local/, the repository root, $HOME, /), judged on the
 # realpath (exit 2, before anything else is checked); an --out that already holds an output of
 # a selected step that this --work did not write (exit 1: a partial, changed or foreign file);

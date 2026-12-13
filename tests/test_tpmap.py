@@ -106,8 +106,8 @@ def test_real_tp6_hello():
     if not p.exists():
         pytest.skip("no real map")
     m = parse_tpmap(p.read_bytes().decode("ascii"))
-    # 4 Dos + Crt's @init + 20 Crt routines. The brief said 24 and "ClrScr", but TP6 maps are
-    # upper-case (CLRSCR) and keep the spelling; the brief's 24 is a miscount.
+    # 4 Dos + Crt's @init + 20 Crt routines. TP6 maps are upper-case (CLRSCR) and keep the
+    # spelling.
     assert len(m.rows) == 25
     assert ("1021:01c0", "CLRSCR", "Crt") in {(r.address, r.name, r.unit) for r in m.rows}
 

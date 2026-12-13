@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# tpprotos — typed prototype rows for the runtime routines a TP FidDb names (round 3, Part B).
+# tpprotos — typed prototype rows for the runtime routines a TP FidDb names.
 #
 # Why it exists: the FidDb gives a matched routine a name only. Its parameters, return value
 # and calling convention are in Borland's interface texts and RTL assembly source; this tool
@@ -43,7 +43,8 @@
 # --keep-shared-base-names (gdt-spec; MEASUREMENT ONLY) disables that one skip.
 # --fidb: exactly the combined file and the slug's family file (by basename), both directly
 # in one directory (any); their sha256 is recorded. --out is never written inside a protected
-# release directory (PROTECTED: dist/r5 .. dist/r10) or directly in dist/, and never over an
+# release folder (PROTECTED: the maintainer's earlier release builds dist/r5 .. dist/r10) or
+# directly in dist/, and never over an
 # existing file. Last line:
 #   GDTSPEC <slug>: functions=<n> structures=<m> skipped unvalidated=<a> unreviewed=<b> not_pascal=<c> no_distance=<d> return_not_expressible=<e> storage_not_expressible=<f> base_name_not_unique=<g>
 #
@@ -190,7 +191,7 @@ def main() -> int:
     g.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
     g.add_argument("--table", required=True, help="data/reports/prototypes-<slug>.csv")
     g.add_argument("--structs", required=True, help="data/reports/structs-<slug>.csv")
-    g.add_argument("--validation", required=True, help="Task 12's validation CSV "
+    g.add_argument("--validation", required=True, help="data/reports/validation-<slug>.csv "
                    "(slug,name,status...); an absent file passes no row")
     g.add_argument("--fidb", required=True, action="append",
                    help="a paired FidDb (give the combined file and the slug's family file)")
@@ -206,7 +207,7 @@ def main() -> int:
     c.add_argument("--slug", required=True, choices=sorted(protos.SLUG_LIBRARY))
     c.add_argument("--table", required=True, help="data/reports/prototypes-<slug>.csv")
     c.add_argument("--structs", required=True, help="data/reports/structs-<slug>.csv")
-    c.add_argument("--validation", required=True, help="Task 12's validation CSV "
+    c.add_argument("--validation", required=True, help="data/reports/validation-<slug>.csv "
                    "(slug,name,status,row_sha...); an absent file passes no row")
     c.add_argument("--fidb", required=True, action="append",
                    help="a paired FidDb (give the combined file and the slug's family file)")

@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "build"
 
 SLUGS = ["50", "55", "60-1990", "60-1991", "70", "701"]
-# The six libraries of the r10 combined FidDb, as ListFidDb lists them (FIDLIB rows of
-# local/r10/listfid.tsv, the ListFidDb output of dist/r10/turbo-pascal-real-mode.fidb).
+# The six libraries of the released combined FidDb, as ListFidDb lists them (its FIDLIB
+# rows; a local listing of the release, if present, is checked below).
 LIBRARIES = {"50": "Turbo Pascal/5.0/real-mode",
              "55": "Turbo Pascal/5.5/real-mode",
              "60-1990": "Turbo Pascal/6.0 (10-23-1990)/real-mode",
@@ -73,7 +73,7 @@ def test_slugs_and_families():
         "7": "turbo-pascal-7-real-mode.fidb"}
 
 
-def test_libraries_match_the_r10_listing():
+def test_libraries_match_the_release_listing():
     listing = ROOT / "local" / "r10" / "listfid.tsv"
     if not listing.exists():
         pytest.skip("no r10 ListFidDb output")

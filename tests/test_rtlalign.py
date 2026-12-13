@@ -94,7 +94,7 @@ def test_data_of_known_size_is_stepped_over():
     assert [d.offset for d in rtlalign.disasm(code)][:4] == [0, 2, 3, 5]   # desynchronised
     pl = _by(rtlalign.place(m, code, {}, 0, len(code)))
     # the declared bytes match, but bytes the source does not declare could follow them:
-    # Bar's offset needs an independent reference (fix round 2), here a TPU entry
+    # Bar's offset needs an independent reference, here a TPU entry
     assert (pl["Bar"].status, pl["Bar"].candidates) == ("boundary", (3, 6))
     pl = _by(rtlalign.place(m, code, {}, 0, len(code), {6}))
     assert (pl["Bar"].status, pl["Bar"].offset, pl["Bar"].equal) == ("clean", 6, 2)
@@ -157,7 +157,7 @@ def test_spans_are_disassembled_from_each_anchor():
     pl = _by(rtlalign.place(m, code, {"BAR": 4}, 0, len(code)))
     assert (pl["Bar"].status, pl["Bar"].offset, pl["Bar"].equal, pl["Bar"].total) == ("clean", 4, 3, 3)
     # Foo's span ends in a data byte of unknown size before the anchor: unexplained code, so
-    # Foo is not trusted (fix round 2)
+    # Foo is not trusted
     assert pl["Foo"].status == "boundary"
     assert (pl["Foo"].prev_anchor, pl["Foo"].next_anchor) == ("", "Bar")
     assert (pl["Bar"].prev_anchor, pl["Bar"].next_anchor) == ("Bar", "")
@@ -173,7 +173,7 @@ def test_anchor_whose_instruction_does_not_align_keeps_map_offset():
 @needs_ndisasm
 def test_anchor_that_aligns_later_reports_where_it_landed():
     # the anchor offset sits on an extra NOP: Bar's instruction aligns one instruction later,
-    # and the placement says so (tpalign exits 1 on this)
+    # and the placement says so
     m = _mod(TWO)
     pl = _by(rtlalign.place(m, MOV_AH_0F + RET + NOP + MOV_AH_0F + INT_10 + RET, {"BAR": 3}, 0, 9))
     assert (pl["Bar"].status, pl["Bar"].offset) == ("clean", 4)
@@ -446,7 +446,7 @@ def test_block_with_names_in_two_modules_is_unmapped(rtl):
 
 @needs_ndisasm
 def test_content_map_maps_a_block_with_no_named_entry(rtl):
-    """--content-map (TP 5.0 round): a block with no named entry and 2+ entry offsets maps to
+    """--content-map: a block with no named entry and 2+ entry offsets maps to
     the one free ASM module that puts a PUBLIC label on every entry offset; off by default."""
     u = _unit(AAA_CODE, RET, entries=[(0, 0), (0, 11), (1, 0)])
     named = {3: "Baz"}
@@ -753,7 +753,7 @@ def test_non_literal_data_needs_an_independent_reference():
 
 @needs_ndisasm
 def test_undeclared_data_bytes_do_not_give_a_clean_placement():
-    # fix round 2 reproducer: the code's table is 3 bytes, the source declares 2 (which
+    # reproducer: the code's table is 3 bytes, the source declares 2 (which
     # match); the undeclared C3 would read as Bar's RET at 5, leaving the real RET at 6
     # unmatched before the anchor Baz. Bar's true entry is 6: it must not come out clean at 5
     m = _mod("Foo:\n\tMOV\tAH,0FH\n\tRET\nTab\tDB\t1,2\nBar:\n\tRET\nBaz:\n\tRET\n")
@@ -790,7 +790,7 @@ def test_data_that_ends_a_span_is_stepped_over():
 
 @needs_ndisasm
 def test_under_declared_data_at_a_span_end_is_not_clean():
-    # Task 3 review leftover (probe 3): the source declares a 2-byte table before the anchor
+    # found in review (probe 3): the source declares a 2-byte table before the anchor
     # Baz, the code has 3 bytes there (the third, C3, would read as a RET). The extra byte is
     # unexplained code at the span's end, so Foo is not trusted
     m = _mod("Foo:\n\tMOV\tAH,0FH\n\tJMP\tFoo\nTab\tDB\t1,2\nBaz:\n\tRET\n")
@@ -831,7 +831,7 @@ def test_tail_without_unmatched_source_stays_boundary():
     assert pl["Bar"].status == "boundary"
 
 
-# --- a module linked inside another module's block (file-routines work) ---------------------
+# --- a module linked inside another module's block ------------------------------------------
 
 III = ("CODE\tSEGMENT\tBYTE PUBLIC\n\tPUBLIC\tIns\n"
        "Ins:\n\tMOV\tAH,0FH\n\tCALL\tSub\n\tRET\n"
@@ -895,7 +895,7 @@ def test_read_inserts(tmp_path):
         rtlalign.read_inserts(p)
 
 
-# --- --content-map on the real releases (TP 5.0 round) -------------------------------------
+# --- --content-map on the real releases ----------------------------------------------------
 
 _CM_SLUGS = ("50", "55", "60-1990", "60-1991")
 _CM_RTL = ROOT / "local" / "round1" / "rtl00"

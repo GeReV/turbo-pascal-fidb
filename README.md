@@ -127,7 +127,7 @@ scored. Functions shorter than 16 bytes are left out. The results are in
 `data/reports/accuracy-<slug>.csv`, counted over rows with `small=0`:
 
 ```bash
-csvsql -I --tables a --query "select sum(outcome='correct'), sum(outcome='wrong'),
+csvsql -I -d , --tables a --query "select sum(outcome='correct'), sum(outcome='wrong'),
   sum(outcome='missed') from a where small='0'" data/reports/accuracy-70.csv
 ```
 
@@ -140,9 +140,15 @@ csvsql -I --tables a --query "select sum(outcome='correct'), sum(outcome='wrong'
 | 7.0 | 23 | 1419 | 0 | 1274 | 0.0000 | 0.5269 |
 | 7.01 | 23 | 1428 | 0 | 1267 | 0.0000 | 0.5299 |
 
-How the measures are defined:
-- Wrong fraction is wrong / (correct + wrong). No false positives were found.
-- Recall is correct / (correct + wrong + missed).
+How the outcomes and measures are defined:
+- **correct**: Function ID gave the function its true name, from a library of the program's
+  version.
+- **wrong**: a different name, or the true name from another version's library only.
+- **missed**: no name.
+- Wrong fraction is wrong / (correct + wrong). Recall is correct / (correct + wrong + missed).
+
+The one wrong row in 5.0 and the one in 5.5 are the same case: FIB8087's `System.Check8087`
+gets its true name, but matched from the 6.0 libraries, so it is wrong only in version.
 
 The databases favour being right over naming everything. Names that Function ID could confuse
 are left out on purpose (see "How names are decided"), and that costs recall.
@@ -182,6 +188,9 @@ What it does:
 - No Ghidra preferences may register a user FidDb while it runs; `scripts/ghidra-headless
   --check-prefs` checks that.
 
+Run the tests with `uv run pytest`. Some tests need the local Borland installs or earlier
+builds, and skip without them; `-m ghidra` runs the ones that need Ghidra.
+
 The rebuilt files match `fidb/` in content, not in bytes. A FidDb file is a Ghidra database, and
 the `.gdt` and sidecar record the sha256 of the FidDbs they are paired with. To compare two
 FidDbs, list both with `ListFidDb.java` (every library and function with its name, offset and
@@ -217,6 +226,19 @@ happens when two names share one code hash, or when another version holds the sa
 another name; the rules are in `src/tpfidb/collisions.py`. The prototypes come from Borland's
 interface sections and documentation, each checked against the compiled code
 (`data/reports/prototypes-<slug>.csv`, `validation-<slug>.csv`).
+
+## Data files
+
+`data/inputs/` holds reviewed name rows the build reads; `data/reports/` holds the derived
+names, prototypes, structures, validation results, relations and the accuracy results. Columns
+you will meet:
+
+- `reviewer`: `controller+review` means the row was independently reviewed and is used;
+  `pending` means it was written but not yet reviewed, and nothing reads it as a name.
+- `evidence`, `source` and `where`: citations by `FILE:line`. A citation of an `.ASM` or
+  `.PAS` file points into the Borland Pascal 7.0 RTL source; a path under `TMPDIR/` points to
+  a disassembly dump made on the maintainer's machine. Neither is shipped.
+- `source` in the names files: the route a name came from (see "How names are decided").
 
 ## License
 

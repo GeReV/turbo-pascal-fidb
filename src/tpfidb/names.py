@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HEADER = ["address", "name", "unit", "source"]
-# Every producer's `source` value: tptiers' tiers, tpcarry's `carried` (a 6.0 1990 name on
+# Every producer's `source` value: the 6.0 tiers, `carried` (a 6.0 1990 name on
 # byte-identical 1991 code), tpmap, syspas (7.x externals), rtl (reviewed 7.x RTL rows),
 # rtlsrc (reviewed rows of data/inputs/rtl-names-<slug>.csv: RTL source labels placed by
-# tpalign, any version, round 3), and owmap (the Open Watcom test fixture's map parser).
+# rtlalign, any version).
 # read_names rejects anything else, so a typo cannot slip through.
 SOURCES = frozenset({"exact", "same-code", "same-slot", "hand", "carried", "tpmap", "syspas",
-                     "rtl", "rtlsrc", "owmap"})
+                     "rtl", "rtlsrc"})
 
 
 @dataclass(frozen=True)

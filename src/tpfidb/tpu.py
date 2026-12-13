@@ -9,8 +9,8 @@ A TPL is a concatenation of TPUs; System is the first. Only the first unit is re
 every offset below is relative to its start (offset 0 of the TPL).
 
 Format facts, pinned 2026-12-08 against `local/tp/60-1990/TURBO.TPL` (TP 6.0, `TPU9`) and
-`local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the probe pair
-`local/round1/work60|work70/OVERLAP.{EXE,MAP}` built from the same source; `TPU6` (5.5) on
+`local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the OVERLAP probe
+built from the same source under both; `TPU6` (5.5) on
 2026-12-09 and `TPU5` (5.0) on 2026-12-12 against `local/tp/55|50/TURBO.TPL`:
 
 Header (little-endian words)

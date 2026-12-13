@@ -55,7 +55,7 @@
 #   `rtlsrc seeds <n>; <name> in <nearest preceding name>; ...` (the seeded rows only; a
 #   stored-offset seed ends ` [stored offset]`, a set-vector seed ` [set vector]`); the
 #   TPNAMES line gains
-#   `, rtlsrc <r>`. Without --rtlsrc the output is byte-identical to the round-2 tool's.
+#   `, rtlsrc <r>`. Without --rtlsrc the output has no rtlsrc rows.
 #
 # Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas or tier rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).

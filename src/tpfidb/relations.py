@@ -1,5 +1,5 @@
 """Derived-name relations: an RTL routine that is never CALLed, named through the routine that
-installs it (derived-names work, docs/superpowers/specs/2026-12-11-tp-fidb-derived-names-design.md).
+installs it (derived names).
 
 Two installation mechanisms, both read from the RTL source, never written by hand:
 
@@ -50,9 +50,9 @@ class Relation:
 
 
 def reviewed_names(slug: str, root: Path) -> list[dict]:
-    """[{"unit", "name"}] of every reviewed name tpnames applies for `slug` (the sources of
-    scripts/round1-build's system_args): the reviewed rows of data/inputs/rtl-names-SLUG.csv; for
-    7.x also SYSTEM.PAS's MSDOS externals (local/round1/rtl00, --syspas) and the reviewed
+    """[{"unit", "name"}] of every reviewed name tpnames applies for `slug` (the sources
+    scripts/build passes tpnames): the reviewed rows of data/inputs/rtl-names-SLUG.csv; for
+    7.x also SYSTEM.PAS's MSDOS externals (the BP7 RTL source's SYSTEM.PAS, --syspas) and the reviewed
     data/inputs/hand-names-7x.csv rows of the version (--rtl-names); for 5.5/6.0 the System rows of
     data/reports/names-SLUG.csv (--tiers)."""
     out = [{"unit": s.unit, "name": s.name}

@@ -304,7 +304,7 @@ def test_read_hand_pending_rows_are_not_names(tmp_path):
     rows = read_hand_rows(p)
     assert {k: (r.name, r.reviewer) for k, r in rows.items()} == {
         9: ("Foo", "controller+review"), 155: ("Bar", "pending")}
-    assert hand_names(rows) == {9: "Foo"}  # the filter tptiers applies
+    assert hand_names(rows) == {9: "Foo"}  # the filter the 6.0 tiers apply
 
 
 @pytest.mark.parametrize("reviewer", ["", "  ", "controller", "me"])

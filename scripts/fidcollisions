@@ -5,8 +5,8 @@
 # ///
 # fidcollisions — list the names to keep out of the FidDb: code that means something else in another version.
 #
-# Why it exists: FID cannot tell apart functions with one full hash. Round 1 measured wrong
-# names from code shared across versions under other names (TV 1.0 FreeBufMem = TV 2.0
+# Why it exists: FID cannot tell apart functions with one full hash. Measured wrong
+# names came from code shared across versions under other names (TV 1.0 FreeBufMem = TV 2.0
 # DisposeCache), or under no name (6.0 DoneMemory = an unnamed 7.x routine), and from the
 # units' @init blocks, and from a name sharing its hash with an unnamed function of its own
 # version (7.x InOutProc and FlushProc). Rules and reasons: src/tpfidb/collisions.py.

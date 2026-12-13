@@ -30,11 +30,7 @@ def _import(tmp_path, names_csv, exe, name="proj", extra=(), ledger=None,
     return r, ledger, proj
 
 
-# --- seeds (Task 7) ------------------------------------------------------------------------
-# PROBE.EXE's C runtime, from PROBE.MAP: __exit_ (0519) falls through into
-# __do_exit_with_msg_ (0536), which ends in the DOS terminate call (function 4Ch). exit_ (077e) does its
-# cleanup and JMPs to __exit_. Auto-analysis alone makes 0519 one 258-byte body running over
-# 0536, and finds no function at 0536 or 077e (baseline measured 2026-12-08).
+# --- seeds ---------------------------------------------------------------------------------
 def _seeds(path, rows):
     path.write_text("address,noreturn\n" + "".join(f"{a},{n}\n" for a, n in rows))
     return path

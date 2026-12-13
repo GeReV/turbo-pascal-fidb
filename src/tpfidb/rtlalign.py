@@ -1,6 +1,6 @@
 """rtlalign: place the labels of an RTL `.ASM` module in compiled code by instruction alignment.
 
-Why it exists: round 3 names RTL routines from Borland's source labels, but the map and the TPU
+Why it exists: tp-fidb names RTL routines from Borland's source labels, but the map and the TPU
 entry table only give addresses for public routines. Crt is linked whole and in source order,
 so its private labels can be placed by aligning the module's instruction stream
 (`rtlsrc.parse_asm`) against the disassembled code, cut into spans at labels whose offsets we
@@ -42,7 +42,7 @@ Statuses (one `Placement` per label that is not `@@` local):
   quarantined (System) every row of a (slug, module) listed in align-quarantine.csv (a derivation input, not shipped),
             whose gate failure is a verified version difference (`apply_quarantine`); the
             status it would have is kept in `grade`. A quarantined row NEVER names anything:
-            Task 4 (srcnames) does not propose it.
+            srcnames does not propose it.
 An anchor is otherwise graded like any other label, so an anchor whose instruction aligns
 somewhere else than its anchor offset is visible to the caller (`offset` != anchor offset).
 Several labels on one instruction share its offset and span.
@@ -354,7 +354,7 @@ _CODE_TERMINAL = _SRC_TERMINAL | {"INT"}
 
 def _replaced_terminal(module: AsmModule, src_rest: range, rest: list[DisInstr],
                        dis: list[DisInstr]) -> bool:
-    """A span's unmatched tail is explained (ruling, fix round 3) only when it is one source
+    """A span's unmatched tail is explained only when it is one source
     instruction against one code instruction, each the last of its side of the span, the
     source one a JMP/RET/RETF/IRET and the code one a control transfer (those or INT): the
     routine's last transfer was replaced, e.g. a jump by an INT."""
@@ -820,7 +820,7 @@ def block_modules(unit: SystemUnit, named: dict[int, str], rtl: Path,
     `names in several modules: ...` (or in none), `OBJ only: <MOD>` (no source to align).
     When the TPU has one block per linked module (7.x), block b must be module b: a mapped
     block elsewhere, or an OBJ-only block of another module, raises.
-    content (opt-in, TP 5.0 round): then a `no named entry` block is mapped by its code when
+    content (opt-in, used for TP 5.0): then a `no named entry` block is mapped by its code when
     `content_fits` gives it exactly one module (see there); `content_evidence` (when given)
     gets block -> the fit's description."""
     mods, why = _block_modules_by_name(unit, named, rtl, linked)

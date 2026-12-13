@@ -12,7 +12,7 @@ ROOT = Path(__file__).parent.parent
 TPL60 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL"
 TPL70 = ROOT / "local" / "tp" / "70" / "TURBO.TPL"
 TPL50 = ROOT / "local" / "tp" / "50" / "TURBO.TPL"
-# 5.5: the installed copy once Task 3 has run, else the extracted 3.5" disk.
+# 5.5: the installed copy, else the extracted 3.5" disk.
 TPL55 = next((p for p in (ROOT / "local" / "tp" / "55" / "TURBO.TPL",
                           ROOT / "local" / "round2" / "x55a" / "files" /
                           "Borland Turbo Pascal 5.5 (3.5)_Disk1" / "TURBO.TPL") if p.exists()),
@@ -407,7 +407,7 @@ def _system_segment(map_path):
 
 @needs50
 def test_tp50_probes_place_every_system_entry():
-    """Review Focus 2: TPU5 extents checked against the 5.0 probes (scripts/tpprobes 50).
+    """TPU5 extents checked against the 5.0 probes (scripts/tpprobes 50).
 
     Per probe, independently of the TPU: the map's System segment length equals the summed
     sizes of the blocks placed in it, and every placed block's TPU bytes equal the EXE's

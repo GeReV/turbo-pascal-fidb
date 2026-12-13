@@ -1,8 +1,8 @@
-"""srcnames: candidate name rows from the placed labels of Borland's RTL source (round 3).
+"""srcnames: candidate name rows from the placed labels of Borland's RTL source.
 
-Why it exists: tpalign (`rtlalign`) places the RTL source's labels in each version's compiled
+Why it exists: `rtlalign` places the RTL source's labels in each version's compiled
 Crt segment and System blocks. Those placements become `pending` rows of
-data/inputs/rtl-names-<slug>.csv, which an independent reviewer confirms (`controller+review`)
+data/inputs/rtl-names-<slug>.csv, which an independent reviewer confirms (reviewer `controller+review`)
 before `tpnames --rtlsrc` applies them (source `rtlsrc`). This module holds the rule that turns
 placements into candidates, and the CSV schema both sides share.
 
@@ -22,11 +22,10 @@ The candidate RULE (`candidates`):
     others are `alias of <winner>`;
   - a `start` or `entry` row is proposed only when equal/total >= 0.5 and its unmatched code
     before the last matched source instruction (`unmatched_code`) is at most `total`, else
-    `weak start (<equal>/<total>, <n> extra)` (controller ruling after the Task 5 review);
+    `weak start (<equal>/<total>, <n> extra)`;
   - a label spelled the same in two modules is proposed in neither (`name in modules A, B`):
-    one (unit, name) names one routine. With `qualify_twins` (opt-in; user decision
-    2026-12-12, spec addendum of the TP 5.0 round, superseding "a suffix would be an invented
-    name" for this case) every copy is instead named `<MODULE>_<label>` (`qualified_name`:
+    one (unit, name) names one routine. With `qualify_twins` (opt-in; the one case where a
+    suffix is not counted as an invented name) every copy is instead named `<MODULE>_<label>` (`qualified_name`:
     the module's source file stem as the aligner reports it, `_`, the label's source
     spelling). A two-module label (`twin_modules`) is a code label (kind not `data`) placed
     in two or more distinct modules of one unit, whether or not each copy is proposed. Each
@@ -41,7 +40,7 @@ Evidence (one cell, `; `-separated): the status (`start-only` for start, `entry 
 internal labels), `call target <off>`, the aligner's per-routine differences (`compact_evidence`:
 mnemonic runs longer than MAX_RUN are counted, not listed) and `name differs from <version>'s
 <name> for this label` when another version's existing name sits on this label. The dump path
-is appended by tpsrcnames.
+is appended by the caller.
 """
 import csv
 import re
@@ -130,7 +129,7 @@ def reviewed(rows: list[SrcRow]) -> list[SrcRow]:
 
 @dataclass(frozen=True)
 class AlignRow:
-    """One tpalign CSV row, with what the CSV does not carry: the unit's length, the block's
+    """One alignment CSV row, with what the CSV does not carry: the unit's length, the block's
     module (Crt: CRT) and, for System, the containing entry (`<k> <name|unnamed>`)."""
     unit: str
     unit_len: int
@@ -156,7 +155,7 @@ class AlignRow:
 
 def read_align(path, modules: dict[int, str], unit_len: int,
                containing: dict[tuple[int, int], str] | None = None) -> list[AlignRow]:
-    """A tpalign CSV (Crt or System) as AlignRows. `modules`: System block -> module, unless
+    """An alignment CSV (Crt or System) as AlignRows. `modules`: System block -> module, unless
     the row has its own `module` column (an inserted module's CSV, rtlalign.insert_csv);
     `containing`: (block, offset) -> `<k> <name|unnamed>` for System rows."""
     out = []
@@ -167,7 +166,7 @@ def read_align(path, modules: dict[int, str], unit_len: int,
             off = int(d["offset"], 16) if d["offset"] else None
             into = ""
             if unit == "System" and d.get("module"):
-                module = d["module"]      # a module inserted in another's block (tpalign)
+                module = d["module"]      # a module inserted in another's block (rtlalign)
                 into = modules.get(block, "?")
             elif unit == "System":
                 if block not in modules:
@@ -293,7 +292,7 @@ def _not_proposed_reason(p: AlignRow) -> str | None:
 
 
 def qualified_name(module: str, label: str) -> str:
-    """The name of one copy of a two-module label: module stem, `_`, label (spec addendum)."""
+    """The name of one copy of a two-module label: module stem, `_`, label."""
     return f"{module}_{label}"
 
 
@@ -344,7 +343,7 @@ def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
     """(pending rows, (label, reason) not proposed), by the module RULE. `existing`:
     (unit, address) -> the version's existing name; `known_names`: every version's existing
     names; `other_names`: (unit, MODULE, label) -> [(version, that version's name on it)];
-    `qualify_twins`: name each copy of a two-module label `<MODULE>_<label>` (spec addendum)
+    `qualify_twins`: name each copy of a two-module label `<MODULE>_<label>`
     instead of proposing neither; `outcomes`, when given, is filled with id(placement) ->
     `proposed <name>` or the reason that placement is not proposed."""
     other_names = other_names or {}
@@ -408,7 +407,7 @@ def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
             others = [m for m in twins[(p.unit, p.label)] if m != p.module]
             ev = evidence(p, other_names.get((p.unit, p.module, p.label), []))
             ev += (f"; label {p.label} also in {', '.join(others)}: module-qualified name "
-                   f"(spec addendum)")
+                   f"(spec addendum)")  # the evidence text the reviewed data carries
             # `where` assumes an .ASM label: `pas` kinds are not twins today (DF48/DF87 only)
             rows.append(SrcRow(p.unit, f"{p.unit_len:04x}", p.address, q, p.kind,
                                f"{p.module}.ASM:{p.line}", ev, "pending"))
@@ -436,7 +435,7 @@ def other_version_names(version: str, placements: list[AlignRow],
                         existing: dict[tuple[str, str], str]
                         ) -> dict[tuple[str, str, str], list[tuple[str, str]]]:
     """(unit, MODULE, label) -> [(version, name)] where `version`'s existing name at the
-    label's placed address is another name (Review Focus 2)."""
+    label's placed address is another name."""
     out: dict[tuple[str, str, str], list[tuple[str, str]]] = {}
     for p in placements:
         if not p.address:
@@ -462,7 +461,7 @@ def break_row(crt: bytes, init: int | None, existing: dict[tuple[str, str], str]
         return None, f"address named {existing[('Crt', '0000:0000')]}"
     ev = (f"pas; CRT.PAS procedure, not aligned (no ASM label); Crt offset 0000-{init - 1:04x} "
           f"lies before @init ({init:04x}) and ends in a near RET at {init - 1:04x}; "
-          f"the reviewer decides (spec gap 4)")
+          f"the reviewer decides (spec gap 4)")  # evidence text as in the reviewed data
     return SrcRow("Crt", f"{len(crt):04x}", "0000:0000", "Break", "pas", f"CRT.PAS:{pas_line}",
                   ev, "pending"), None
 

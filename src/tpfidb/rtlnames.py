@@ -2,8 +2,8 @@
 
 Why it exists: route B (syspas) names 7.x System entry k <= 154 from the k-th MSDOS
 `external`. The TPU has more entries (7.0 and 7.01: 155-187): RTL routines the compiler or
-other RTL modules reach (Terminate, NewMemory, RealAdd, ...). Round 1 measured that leaving
-them unnamed costs precision (6.0 names the same code by hand, so 7.x programs got 6.0 names
+other RTL modules reach (Terminate, NewMemory, RealAdd, ...). Leaving
+them unnamed was measured to cost precision (6.0 names the same code by hand, so 7.x programs got 6.0 names
 that 7.x truth could not confirm). This proposes names for them, from evidence only, as
 `pending` rows for data/inputs/hand-names-7x.csv; nothing is named until a reviewer marks a row
 `controller+review` (`reviewed`, the same filter pattern as tiers.hand_names).

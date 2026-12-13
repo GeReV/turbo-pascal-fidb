@@ -234,7 +234,7 @@ def test_probe_keeps_the_file_routines_and_is_idempotent_and_undoable(tmp_path):
                             "farcall_restored=0"), sentinels
 
 
-# Set-vector candidates (derived-names work): PUSH CS; POP DS; MOV DX,0140h; MOV AX,2524h;
+# Set-vector candidates: PUSH CS; POP DS; MOV DX,0140h; MOV AX,2524h;
 # INT 21h; RET hands 0140 to DOS as the 24h handler. With DS loaded from a value that is not
 # this segment (MOV AX,1234h; MOV DS,AX: DX points into data), there is no candidate.
 SETVEC_CODE = bytes.fromhex("0e1f" "ba4001" "b82425" "cd21" "c3")

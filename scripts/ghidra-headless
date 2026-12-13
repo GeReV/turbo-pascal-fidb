@@ -16,7 +16,7 @@
 # */preferences) for a registered user FidDb: a FID.USER.ADDED line with a non-blank value (the
 # only FID key that adds a database; FID.INACTIVE only deactivates). Ghidra's Function ID
 # analyzer would apply that database's names (source ANALYSIS) and a FidDb built from the
-# project silently loses them (round 2 step 2's first run); Ghidra rewrites the preferences
+# project silently loses them (it happened once, and the run was discarded); Ghidra rewrites the preferences
 # on exit, so the check runs on every launch. On a hit it prints
 # "ghidra-headless: REFUSED user FidDb registered in FILE" and exits 3 without starting
 # Ghidra. There is no bypass flag. --check-prefs runs only the check: exit 0 clean, exit 1

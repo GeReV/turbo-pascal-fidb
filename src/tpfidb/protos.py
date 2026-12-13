@@ -1,4 +1,4 @@
-"""protos: typed prototype rows for the runtime routines the FidDb names (round 3, Part B).
+"""protos: typed prototype rows for the runtime routines the FidDb names.
 
 Why it exists: a FidDb gives a matched routine its name only. Its parameters, return value
 and calling convention are in Borland's interface texts (unit `.INT`, 5.5 `.DOC`, else the
@@ -36,19 +36,19 @@ size"), or when `PAIR_POINTERS` names it (ReadText's `DX:DI`, used as a pointer 
 comment says so). Only the FP48 pseudo-registers R1/R2 are typed `Real48` (FP48.ASM:23-26:
 R1 = DX:BX:AX, R2 = DI:SI:CX, the 6-byte real kernel's operands).
 
-Pascal passing rule (spec Part B, ruling 1): value parameters over 4 bytes, `var` and `const`
+Pascal passing rule: value parameters over 4 bytes, `var` and `const`
 are far pointers; a byte-sized value parameter takes a word; the first parameter is at the
-highest offset. Routed to `hand` instead (spec gap 1, Review Focus 5): a floating-point value
+highest offset. Routed to `hand` instead: a floating-point value
 parameter, a `const` floating-point parameter, a `const` parameter of 4 bytes or less, a string/record/array/floating-point
 function result, a method, an untyped parameter, a short string/record value parameter, a type not mapped here (open arrays and
 `OpenString` included).
 
 Pascal function results (`result_location`, the convention, not per-routine evidence): 1-byte ordinal AL, 2-byte AX, 4-byte ordinal or
-pointer DX:AX, Real DX:BX:AX. This table is TP's documented function-result convention; the
-spec does not state it. Task 12 checks it per row on the probes: a register result must be
-written on every path to every return (`result_written`, ValidateTpPrototypes.java).
+pointer DX:AX, Real DX:BX:AX. This table is TP's documented function-result convention. It was checked per row on the
+probes when the data was derived (data/reports/validation-<slug>.csv): a register result
+must be written on every path to every return (`result_written`).
 
-A `hand` row (Task 9) ends in one of three states; `source` says which:
+A `hand` row ends in one of three states; `source` says which:
 - (a) **convention** (`convention_layout`): a Pascal declaration the passing rule did not
   cover, filled from TP's documented calling convention; `source` is the declaration's
   `FILE:line`. Covered: an untyped `var` and a `var` of a type not mapped here are a far
@@ -63,8 +63,8 @@ A `hand` row (Task 9) ends in one of three states; `source` says which:
 - (c) **unknown**: `kind=unknown`, `params`/`returns`/`flags_out`/`clobbers` empty, and
   `source` is `unknown: <reason>` followed by the original citation in parentheses, if any.
 
-**A slot the callee leaves on the stack is never in `params`** (Task 12 compares the sum of
-`params` with `RETF n`): a string result pointer is written in `returns` as
+**A slot the callee leaves on the stack is never in `params`** (the validation on the probes
+compared the sum of `params` with `RETF n`): a string result pointer is written in `returns` as
 `<type>:stack+<K>`, where K is the entry offset just above the popped parameters
 (`param_bytes`). Comment prose of the ASM never reaches a mapped row: a register parameter is
 named by its register, a stack slot of an ASM helper without `ARG` names by its entry offset
@@ -88,8 +88,8 @@ PROTO_HEADER = ["name", "kind", "distance", "params", "returns", "flags_out", "c
 KINDS = ("pascal_far", "pascal_near", "register", "unknown")   # unknown: hand rows only
 DISTANCES = ("far", "near", "")
 SOURCE_KINDS = ("pas_interface", "pas_interface_carried", "asm_arg", "asm_comment", "hand")
-# Units a release ships without interface text, carried from another release's .INT (round 4
-# follow-up ruling): slug -> (the release slug whose install supplies it, units). 7.x ships
+# Units a release ships without interface text, carried from another release's .INT:
+# slug -> (the release slug whose install supplies it, units). 7.x ships
 # GRAPH3.TPU and TURBO3.TPU but no GRAPH3.INT / TURBO3.INT; the 6.0 (6-11-1991) texts are
 # byte-identical to the 10-23-1990 ones. A carried declaration's row is
 # `pas_interface_carried` and cites `<slug>/<FILE>:<line>`; validation on the release's
@@ -341,7 +341,7 @@ def result_location(ty: str, aliases: dict[str, str] | None = None) -> tuple[str
     This is Turbo Pascal's documented function-result register CONVENTION, applied to every
     `pascal_*` row; it is not per-routine evidence. Ordinal types in AL (1 byte) / AX
     (2 bytes); LongInt-sized ordinals and pointers in DX:AX; Real in DX:BX:AX. Anything else
-    (string, record, array, 8087 types) is None. Task 12 checks that the result register is
+    (string, record, array, 8087 types) is None. The validation on the probes checked that the result register is
     written on every return path. The single place this table lives."""
     r = resolve(ty, aliases)
     if r is None:
@@ -410,7 +410,7 @@ def stack_layout(decl: PasDecl, far: bool, aliases: dict[str, str] | None = None
 def convention_layout(decl: PasDecl, far: bool, aliases: dict[str, str] | None = None
                       ) -> tuple[str, str, str]:
     """(params, returns, '') or ('', '', why it stays unknown): a hand declaration filled from
-    Turbo Pascal's documented calling convention (Task 9, basis (a)). Over `layout_reason`
+    Turbo Pascal's documented calling convention (basis (a)). Over `layout_reason`
     it adds: an untyped `var` and a `var` of an unmapped type are a far pointer (`ptr`); a
     `const` ordinal/pointer of 4 bytes or less is passed by value; a `Real` value parameter
     takes 6 bytes; a string result is a far pointer to the caller's buffer at the highest
@@ -637,8 +637,8 @@ _HALF = re.compile(r"(?:(?<![\w.\]])([A-Z_]\w*)|(?:SS:)?\[BP\+(\d+)\])\.(?:OFS|S
 
 
 def pointer_args(mod: AsmModule, proc: AsmProc) -> dict[str, int]:
-    """The count-1 `DWORD` `ARG`s used as a segment:offset pair (the far-pointer rule of
-    round 4's consumer feedback), each mapped to the source line of the first such use.
+    """The count-1 `DWORD` `ARG`s used as a segment:offset pair (the far-pointer rule),
+    each mapped to the source line of the first such use.
     A use is an LES or LDS whose source operand is the `ARG`'s name (case-insensitive) or
     its frame slot `[BP+k]` (k = entry offset + 2: the frame's BP sits just below the
     return address), or any operand reading the name or slot's `.ofs` or `.seg` half (the
@@ -717,7 +717,7 @@ def asm_row(proc: AsmProc, file: str, pseudo: dict[str, str],
     if row.source_kind == "asm_arg" and row.distance != row.kind.removeprefix("pascal_"):
         # the frame's EXIT and the span's returns disagree (e.g. TGPC ReadLine: RETF from
         # its EXIT, then near helper subroutines with RET before the next label). Raising
-        # stopped the table on real data, so the row goes to hand instead (controller to rule)
+        # stopped the table on real data, so the row goes to hand instead, for review
         return ProtoRow(row.name, source=row.source, reason="distance disagrees with kind",
                         distance=row.distance)
     if row.source_kind == "asm_arg" and mod is not None:
@@ -852,8 +852,8 @@ def carry_files(slug: str, int_dir: Path) -> dict[str, tuple[str, Path]]:
 
 
 def rtl_tree(slug: str, root: Path) -> Path:
-    """The RTL source tree of a slug: `local/round1/rtl01` for 7.01, `rtl00` for every other
-    (6.0 and 5.5 have no RTL source of their own), as `scripts/tpsrcnames` uses."""
+    """The default BP7 RTL source tree of a slug, under local/: the 7.01 tree for 7.01, the
+    7.0 tree for every other (5.0, 5.5 and 6.0 have no RTL source of their own)."""
     return root / "local" / "round1" / ("rtl01" if slug == "701" else "rtl00")
 
 
@@ -966,7 +966,7 @@ def param_bytes(kind: str, params: str, returns: str = "") -> int:
 
 
 HAND_HEADER = ["name", "params", "returns", "flags_out", "clobbers", "source"]
-# the optional last column (round 4 follow-up): `far` | `near` | empty, for a row whose own
+# the optional last column: `far` | `near` | empty, for a row whose own
 # span gives no distance (a fall-through entry into a shared body); a file without it reads
 # as before, and a row may stop before it (read as empty)
 HAND_HEADER_DIST = HAND_HEADER + ["distance"]
@@ -1068,8 +1068,8 @@ REVIEWED = "controller+review"
 
 
 def read_review(path: Path) -> dict[str, tuple[str, str]]:
-    """name -> (verdict, reason) of a proto-review-<slug>.csv, a derivation input not shipped (the controller's
-    verdicts after the independent review, or `pending` for a row awaiting one). Raises on
+    """name -> (verdict, reason) of a proto-review-<slug>.csv, a derivation input not shipped (the
+    verdicts of the independent review, or `pending` for a row awaiting one). Raises on
     a bad header, an unknown verdict, a name given twice, or a `reject` without a reason."""
     with open(path, newline="") as f:
         r = csv.DictReader(f)
@@ -1100,8 +1100,8 @@ def apply_review(rows: list[ProtoRow], review: dict[str, tuple[str, str]]) -> di
                          f"not in the table {extra[:5]} ({len(extra)})")
     pending = sorted(n for n, (v, _) in review.items() if v == PENDING)
     if pending:
-        raise ValueError(f"pending {pending[:5]} ({len(pending)}): these rows await the "
-                         f"controller's verdict")
+        raise ValueError(f"pending {pending[:5]} ({len(pending)}): these rows await a "
+                         f"review verdict")
     counts = dict.fromkeys(VERDICTS, 0)
     for r in rows:
         verdict, reason = review[r.name]
@@ -1139,7 +1139,7 @@ def rows_for(slug: str, names: list[str], src: Sources,
     return out
 
 
-# Register pairs no comment calls a pointer but the code uses as one (round 4 review ruling):
+# Register pairs no comment calls a pointer but the code uses as one (from review):
 # name -> (parameter, evidence). ReadText hands DX:DI to its callback as an ES:DI
 # segment:offset pair (TGPC.ASM:59-71) and its callers fill DX:DI from a pointer's
 # `.ofs`/`.seg` halves (TPCH.ASM:39-40). Applied to the `asm_comment` row only; a row that
@@ -1147,8 +1147,8 @@ def rows_for(slug: str, names: list[str], src: Sources,
 PAIR_POINTERS = {"System.ReadText": ("DX_DI", "TGPC.ASM:59-71;TPCH.ASM:39-40")}
 
 
-# Results an `asm_arg` row cannot read from the source's ARG/ENTRY/EXIT lines (file-routines
-# review ruling): name -> (returns cell, citation appended to `source`). CrtRead zeroes AX
+# Results an `asm_arg` row cannot read from the source's ARG/ENTRY/EXIT lines (from
+# review): name -> (returns cell, citation appended to `source`). CrtRead zeroes AX
 # before its EXIT, which leaves AX alone (CRT.ASM:649-653), and DoFunction keeps a non-zero
 # AX of a text-file procedure as InOutRes (TCTL.ASM:225-228): the contract of CrtOpen and
 # CrtWrite. Applied to the `asm_arg` row only; a row that is not `asm_arg` or already has a
@@ -1354,7 +1354,7 @@ def write_structs(rows: list[tuple[str, str, int, int]], path: Path) -> None:
             w.writerow(r)
 
 
-# --- the .gdt spec (Task 10) -------------------------------------------------------------
+# --- the .gdt spec -----------------------------------------------------------------------
 
 # The FidDb files a slug's .gdt pairs with: the combined file plus the slug's family file
 COMBINED_FIDB = "turbo-pascal-real-mode.fidb"
@@ -1386,7 +1386,7 @@ def row_sha(params: str, returns: str, distance: str, kind: str) -> str:
 
 
 def read_validation(path: Path, slug: str) -> dict[str, tuple[str, str]]:
-    """name -> (status, row_sha) of the `slug` rows of Task 12's validation CSV (header
+    """name -> (status, row_sha) of the `slug` rows of the validation CSV (header
     starting `slug,name,status,row_sha`, further columns ignored; status `pass` | `fail`;
     rows of other slugs ignored). An empty file, or a header alone, gives {} (nothing
     passes). Raises ValueError on an ABSENT file (a mistyped path must not silently build
@@ -1596,7 +1596,7 @@ def gdt_spec(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str,
         params.sort(key=lambda p: p["offset"])
         if rty and not type_ok(rty):
             raise ValueError(f"{name}: result type {rty!r} is not a known type")
-        # the brief's wording first, then the string-result note
+        # the parameter-order note first, then the string-result note
         comment = f"{C_ORDER_NOTE} Source: {row[col['source']]}."
         if rloc.startswith("stack+"):
             params.append({"name": RESULT_PARAM, "type": rty,
@@ -1624,7 +1624,7 @@ def gdt_spec(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str,
             "functions": functions, "skipped": skipped}
 
 
-# --- the prototype sidecar (Task 11) ------------------------------------------------------
+# --- the prototype sidecar ----------------------------------------------------------------
 
 SIDECAR_FORMAT = "tp-fidb prototypes sidecar 1"
 STACKSHIFT = {"far": 4, "near": 2}
@@ -1643,7 +1643,7 @@ BASE_UNAFFECTED = ["SP", "BP", "SS", "DS", "CS"]
 # Further registers a pattern convention claims, with the members whose source was read for
 # it. A convention whose members are not all in that set claims the base list only.
 REVIEWED_UNAFFECTED = {
-    # the F48F/FP48 bodies never write ES or DF (Task 11 review)
+    # the F48F/FP48 bodies never write ES or DF (reviewed)
     "tp_real48": (["ES", "DF"], {"System.RArcTan", "System.RExp", "System.RFrac",
                                  "System.RInt", "System.RLn", "System.RSin", "System.RSqrt"}),
     # CRT.ASM WriteChar pushes/pops BX, CX, DX and ES and its Video helper SI, DI, BP and
@@ -1859,11 +1859,11 @@ def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, 
     return out
 
 
-# --- Task 12: validation on the probes ----------------------------------------------------
-# `scripts/tpprotos validate` writes a spec (validate_spec), runs
-# ghidra_scripts/ValidateTpPrototypes.java over the probe programs of the slug (read-only, on a
-# copy of the project), reads the per-(row, program, check) lines back (read_checks) and
-# applies the pass rule (validation_rows). The model of each check is in the Java header.
+# --- validation on the probes -------------------------------------------------------------
+# The validation step that wrote data/reports/validation-<slug>.csv is not shipped: it wrote a
+# spec (validate_spec), ran a Ghidra script over the probe programs of the slug (read-only),
+# read the per-(row, program, check) lines back (read_checks) and applied the pass rule
+# (validation_rows). These helpers stay because the tests pin the rule.
 
 VALIDATE_FORMAT = "tp-fidb validation spec 1"
 CHECKS_HEADER = ["name", "program", "check", "result", "detail"]
@@ -1888,7 +1888,7 @@ def _validated_rows(rows: list[list[str]]) -> list[list[str]]:
 
 
 def validate_spec(slug: str, rows: list[list[str]], callees: set[str]) -> dict:
-    """The input of ValidateTpPrototypes.java: every reviewed `pascal_*` / `register` row with
+    """The input of the (unshipped) validation script: every reviewed `pascal_*` / `register` row with
     the bytes its returns must pop (`param_bytes`; 0 for a register row), its `in` registers
     (a register row's parameter locations) and its `out` registers (the result location, if
     a register one). `callees`: the register rows counted as validated at CALL sites (the
@@ -1915,7 +1915,7 @@ def validate_spec(slug: str, rows: list[list[str]], callees: set[str]) -> dict:
 
 
 def read_checks(path: Path) -> list[dict]:
-    """The lines ValidateTpPrototypes.java appended (header CHECKS_HEADER)."""
+    """The lines the validation script appended (header CHECKS_HEADER)."""
     with open(path, newline="") as f:
         r = csv.DictReader(f)
         if r.fieldnames != CHECKS_HEADER:

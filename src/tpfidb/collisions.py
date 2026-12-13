@@ -1,10 +1,10 @@
 """collisions: keep a name out of the FidDb when its code means something else in another version.
 
-Why it exists (round 1; its report is not shipped): FID cannot tell two functions apart that share a
+Why it exists: FID cannot tell two functions apart that share a
 full hash (the instruction skeleton, constants ignored). Across versions that produced wrong
 names: TV 1.0's FreeBufMem / GetBufMem are TV 2.0's DisposeCache / NewCache; 6.0's DoneMemory
-is an unnamed private routine of 7.x Memory; the units' @init blocks share one skeleton. So,
-per spec §11 (tuning), a named function of library L enters the database only if every
+is an unnamed private routine of 7.x Memory; the units' @init blocks share one skeleton. So
+a named function of library L enters the database only if every
 OTHER library that has its full hash has it under the same name.
 
 Rule (`exclusions`): for a function named N (source IMPORTED) with full hash H in library L,
@@ -12,7 +12,7 @@ if some other library M has functions with hash H but N is NOT among their names
 other names, or none: an unnamed function placed in that probe, source not IMPORTED), then
 (L, N, H) is excluded. Siblings that share one skeleton under the same names in both
 versions (Graph.GetMaxX/GetMaxY) are kept: FID separates them by parent/child relations, and
-round 1 measured that excluding them removed no wrong row and cost correct ones.
+excluding them was measured to have removed no wrong row while costing correct ones.
 Only that hash is excluded; other bodies of N in L (another hash) stay. Collisions inside
 one library are not rule 1 (between named functions FID's own duplicate handling covers
 them; an unnamed twin is rule 3). Functions without
@@ -20,11 +20,11 @@ a hash (under 4 code units) take no part. Names compare case-insensitively (Pasc
 identifiers: 6.0 spells COLORSEL.REGISTERCOLORSEL where 7.0 has ColorSel.RegisterColorSel).
 
 Rule 2 (`init_blocks=True`): every unit initialization block (`Unit.@init`) is excluded.
-A precaution with NO measured case (controller ruling: kept). It was added for a 6.0
+A precaution with NO measured case, kept on purpose. It was added for a 6.0
 "Dos.@init matched as Crt.@init" row that turned out to be a truth bug (tpmap gave the code
 to a zero-length DOS segment; it is Crt's @init, and FID was right). Unit init blocks are
 short, constant-driven sequences whose skeletons may coincide across units; the rule gives
-up all their matches for that. Measured cost: see the round-1 report (not shipped).
+up all their matches for that (measured: about 18 / 10 / 10 correct rows in 6.0 / 7.0 / 7.01).
 
 Rule 3 (`unnamed_twins=True`): a name N with full hash H in library L is excluded when some
 probe of the SAME library L also holds H on an unnamed function (one that ExportFidHashes
@@ -36,16 +36,16 @@ handling and parent/child relations separate them). Rule 3 is independent of rul
 an exclusion lists every rule that hit it (`rules`).
 
 Rule 4 (`named_twins=True`): within one library, when two or more NAMED functions share a full
-hash under different names, every one of them is excluded (by that hash). The measured case
-(round 3): the four 7-code-unit stubs System.RealAddP/SubP/MulP/DivP share one hash in every
+hash under different names, every one of them is excluded (by that hash). The measured case:
+the four 7-code-unit stubs System.RealAddP/SubP/MulP/DivP share one hash in every
 library, and FID matched BGIDEMO's RealSubP as RealDivP. Excluding one name of a group would
 leave the others free to land on its code, so the whole group goes.
 `twin_names` restricts the rule: when given ({library: set of UPPER names}), a group is
 excluded only if EVERY one of its names is in that library's set, so a name from another
-source is never excluded by this rule. round1-build passes the names a probe took from
+source is never excluded by this rule. scripts/build passes the names a probe took from
 reviewed RTL-source rows (NAMES.csv source `rtlsrc`), because the
 general rule measured a cost: it would also drop the Graph/Turbo3/Drivers sibling groups
-(GetMaxX/GetMaxY, Ellipse/Sector, ...) and with them 15 / 30 / 30 / 9 / 9 rows that round 2
+(GetMaxX/GetMaxY, Ellipse/Sector, ...) and with them 15 / 30 / 30 / 9 / 9 rows that were
 scored correct (5.5 / 6.0 x2 / 7.0 / 7.01); FID separates those by parent/child relations.
 A mixed group stays: 7.x FlushProc (rtlsrc) and InOutProc (rtl) share a hash; excluding both
 (an "any name listed" reading, measured) cost 60 correct rows per 7.x version (WriteEnd 20

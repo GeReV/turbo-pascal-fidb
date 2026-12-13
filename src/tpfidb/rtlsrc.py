@@ -1,6 +1,6 @@
 """rtlsrc: label and instruction index of the BP/TP RTL's ASM source.
 
-Why it exists: round 3 names RTL routines from the labels of Borland's RTL source, and needs
+Why it exists: tp-fidb names RTL routines from the labels of Borland's RTL source, and needs
 those labels placed in compiled code. That takes more than `rtlnames.asm_code_labels` (code
 labels at column 0): the source has to be read as the assembler read it, for real mode only
 (`WindowsVersion = DPMIVersion = 0`, `_Windows_`/`_DPMI_` undefined), so a label in a branch
@@ -18,8 +18,8 @@ the following instruction's operand) is a code entry: kind `public`, `skipbyte=T
 `order` is the 0-based position of the label among all labels of its module (any kind), in
 source order. `Label.directive` (`colon`/`PROC`/`LABEL`/`bare`) records how the label was written.
 `ENTRY`/`EXIT` expansion: `EXIT` without operand emits `RETF 0`/`RET 0` literally, as the macro
-text reads; whether the assembler encoded that as the imm16 form is UNVERIFIED (Task 12 checks it
-against the assembled code).
+text reads; whether the assembler encoded that as the imm16 form is UNVERIFIED (the validation on
+the probes checked it against the assembled code).
 
 `AsmModule.data_before` gives the bytes of data (DB/DW/DD/DQ/DT, as their operands count:
 strings, `n DUP (...)`) the code segment holds between consecutive instructions, so an aligner
@@ -627,7 +627,7 @@ def offset_operands(rtl: Path) -> dict[str, list[str]]:
     return out
 
 
-# DOS set-vector sequences (derived-names work): DX = OFFSET handler, AX = 25h*256+vector (or
+# DOS set-vector sequences: DX = OFFSET handler, AX = 25h*256+vector (or
 # AH = 25h and AL = vector), INT 21h
 _DX_OFFSET = re.compile(r"^DX\s*,\s*OFFSET\s+(?:CS:)?([A-Z_?$][\w?$]*)\s*$", re.I)
 # MASM radix: a number is decimal unless it ends in H (hex digits, a leading decimal digit)

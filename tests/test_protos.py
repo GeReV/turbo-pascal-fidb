@@ -1,4 +1,4 @@
-"""protos: the prototype table extractor (Part B). Synthetic tests always run; synthetic
+"""protos: the prototype table extractor. Synthetic tests always run; synthetic
 Pascal and ASM below are written for the tests, not copied. Real-tree tests skip when the
 Borland inputs are absent."""
 import csv
@@ -716,7 +716,7 @@ def test_read_table_hand_states(tmp_path):
             check(*args)
 
 
-# --- review verdicts (Task 9 step 3) -----------------------------------------------------
+# --- review verdicts ---------------------------------------------------------------------
 
 def _reviewed_rows():
     return [protos.ProtoRow("U.Placed", "pascal_far", "A:uint16:stack+4", "uint16:AX",
@@ -776,7 +776,7 @@ def test_review_missing_name_raises(tmp_path):
 
 
 def test_review_pending_is_read_and_refused(tmp_path):
-    # a changed row awaits the controller's verdict: the review file may say so, and the
+    # a changed row awaits a review verdict: the review file may say so, and the
     # table is refused until it is replaced by a real verdict
     rev = _review(tmp_path, ["U.Placed,pending,", "U.Regs,confirm,", "U.Gone,unknown-ok,"])
     assert rev["U.Placed"] == ("pending", "")
@@ -796,7 +796,7 @@ def test_review_unknown_ok_on_a_placed_row_raises(tmp_path):
             "U.Placed,unknown-ok,", "U.Regs,confirm,", "U.Gone,unknown-ok,"]))
 
 
-# --- fix round: cell checks, const reals, review confirm ----------------------------------
+# --- cell checks, const reals, review confirm -------------------------------------------
 
 def _cells(kind="register", params="AX:uint16:AX", returns="", flags="", clob="",
            src="X.ASM:3", sk="asm_comment"):
@@ -887,7 +887,7 @@ def test_filerec_offsets_match_se_asm(slug):
     assert d[("TextRec", "Buffer")] == 128
 
 
-# --- gdt-spec (Task 10) ------------------------------------------------------------------
+# --- gdt-spec --------------------------------------------------------------------------
 
 R = protos.REVIEWED
 R6 = ROOT / "dist" / "r6"
@@ -1009,7 +1009,7 @@ def test_gdt_spec_reverses_params_and_filters_unvalidated(tmp_path):
 
 def test_gdt_spec_skips_a_real48_result(tmp_path):
     """DX:BX:AX is no output of __stdcall16far: Ghidra would add a hidden return pointer
-    and shift the parameters, so the row stays out (Task 11's sidecar carries it)."""
+    and shift the parameters, so the row stays out (the sidecar carries it)."""
     spec = _spec(tmp_path, GDT_ROWS[3:4], [("70", "U.RealRes", "pass")])
     assert spec["functions"] == [] and spec["skipped"]["return_not_expressible"] == 1
 
@@ -1241,7 +1241,7 @@ def test_gdt_spec_cli_pairs_with_dist_r8(tmp_path):
 
 @pytest.mark.skipif(not all(f.exists() for f in R9_FIDBS), reason="dist/r9 FidDbs absent")
 def test_gdt_spec_cli_pairs_with_dist_r9(tmp_path):
-    # r9 became an earlier generation with r10 (TP 5.0 round): its FidDbs still pair
+    # an earlier release's FidDbs still pair
     out = tmp_path / "spec.json"
     r = _gdt_cli(tmp_path, out, R9_FIDBS)   # read only, for their sha256
     assert r.returncode == 0, r.stderr
@@ -1273,7 +1273,7 @@ def test_cli_out_outside_the_protected_directories_is_written(tmp_path):
         assert r.returncode == 0 and out.exists(), r.stderr
 
 
-# --- the prototype sidecar (Task 11) -----------------------------------------------------
+# --- the prototype sidecar -------------------------------------------------------------
 
 R48 = "R1:Real48:DX:BX:AX"
 SC_ROWS = GDT_ROWS + MISALIGNED + [
@@ -2002,7 +2002,7 @@ def test_apply_on_probe_copy(tmp_path):
     print(conv[0])
 
 
-# --- Task 12: validation on the probes ---------------------------------------------------
+# --- validation on the probes ----------------------------------------------------------
 
 VAL_ROWS = [
     ["U.Far1", "pascal_far", "far", "A:uint16:stack+8;B:ptr(pstr[256]):stack+4", "int16:AX",

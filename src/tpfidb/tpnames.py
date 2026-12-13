@@ -4,7 +4,7 @@ Why it exists: a TP map lists the publics of every unit except System's code, so
 routines are anonymous in a probe EXE. The System TPU knows them by entry index and code block
 (`tpu`), and SYSTEM.PAS names entry k for 7.x (`syspas`). This module finds where each TPU
 block landed in the EXE, from bytes alone, so entries get addresses. It never looks at Ghidra
-function starts: Task 7 seeds Ghidra from this output, so using them would be circular.
+function starts: fidimport seeds Ghidra from this output, so using them would be circular.
 
 Placement (`place_blocks`):
   - The linker copies a subset of System's blocks, in TPU block order, back to back with no
@@ -273,7 +273,7 @@ def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: s
             for e, off in _entries_in(unit, placement)]
 
 
-# --- function-start seeds for Ghidra (Task 7) -----------------------------------------------
+# --- function-start seeds for Ghidra ------------------------------------------------------
 
 # System externals that never return: each reaches DOS function 4Ch (terminate) on every path
 # and has no RET. Read from the 7.0 RTL source's real-mode (MSDOS) branch, MAIN.ASM / ERRC.ASM
@@ -296,8 +296,8 @@ def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: s
 # not externals and get no name, so they cannot be selected by name here. Terminate
 # (entry 157, MAIN.ASM: the common tail of HaltError/HaltTurbo, ending in the DOS exit call)
 # never returns. Since the reviewed 7.x RTL rows (data/inputs/hand-names-7x.csv, source rtl) it
-# HAS a name in 7.x names CSVs, but it is deliberately not in this set (round 1 left the set
-# unchanged), so its seed stays plain (noreturn=0). Nothing CALLs it (HaltError JMPs,
+# HAS a name in 7.x names CSVs, but it is deliberately not in this set (the set was
+# left unchanged), so its seed stays plain (noreturn=0). Nothing CALLs it (HaltError JMPs,
 # HaltTurbo falls in), so the missing flag changes no caller's flow.
 NORETURN_NAMES = frozenset({"HaltError", "HaltTurbo", "Overflow", "RangeError",
                             "LibEntry", "LibExit", "LibExitProc", "InitTask"})
@@ -326,7 +326,7 @@ def seed_rows(entries: list[EntryRow], rows: list[NameRow],
     return [SeedRow(a, flag[a]) for a in sorted(flag)]
 
 
-# --- reviewed RTL-source rows (round 3, `--rtlsrc`) -----------------------------------------
+# --- reviewed RTL-source rows (`--rtlsrc`) ------------------------------------------------
 
 RTLSRC = "rtlsrc"
 
@@ -357,7 +357,7 @@ def near_call_targets(code: bytes, starts) -> set[int]:
     return out
 
 
-# --- stored-offset targets (file-routines work) ---------------------------------------------
+# --- stored-offset targets ------------------------------------------------------------------
 #
 # Some RTL routines are never CALLed: their offset is stored, with the code segment, into a
 # far-pointer field (a text-file record's open, in-out, flush and close procedures, the
@@ -435,7 +435,7 @@ def ordered_stored_targets(code: bytes, starts, own_para: int, relocs,
     return sorted(first, key=lambda t: (first[t], t))
 
 
-# --- set-vector targets (derived-names work) --------------------------------------------------
+# --- set-vector targets -----------------------------------------------------------------------
 #
 # The runtime installs its interrupt handlers through DOS: DX = the handler's offset, AH = 25h
 # (set interrupt vector), AL = the vector, DS = the handler's segment, then INT 21h. A handler
@@ -740,14 +740,14 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
     A row on an address `taken` already names: the same name is dropped (skipped, as a
     duplicate); another name raises ValueError, and so does a name the unit already has at
     another address (one name, one routine).
-    FUNCTION-START RULE (coordinator ruling after Task 6's first build: a target gets no
+    FUNCTION-START RULE (a target gets no
     seeds, so the library must bound functions as Ghidra's analysis does there): a row is
     applied only where a function starts anyway. At a placed entry address (`entry_addrs`,
     already seeded) it is named without a new seed; at a near CALL target it is named and
     appended to `seeded`; anywhere else it is skipped with reason NO_START. `call_targets`
     is called once with the candidate addresses (Ghidra `seg:off`) and returns the set of
     call-target addresses; None means no call targets.
-    STORED-OFFSET RULE (file-routines work): a routine reached only through a far pointer
+    STORED-OFFSET RULE: a routine reached only through a far pointer
     stored in memory is a function start too. `stored_targets` (like `call_targets`; None
     means none) returns the candidate addresses that `stored_far_targets` finds; a row there
     is named and seeded (appended to `seeded` and to `stored_seeded`) only when `offset_names`
@@ -755,7 +755,7 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
     its name, so both the bytes and the source say the label's offset is taken; a stored
     target the source never takes the OFFSET of is skipped with reason STORED_NO_OFFSET. A row
     that is also a call target counts as a call target.
-    SET-VECTOR RULE (derived-names work): a routine handed to DOS as an interrupt handler is a
+    SET-VECTOR RULE: a routine handed to DOS as an interrupt handler is a
     function start too. `setvec_targets` (None means none) is called with the candidate
     addresses and returns {address: vectors} from `setvec_sites`; a row there is named and
     seeded (appended to `seeded` and `setvec_seeded`) only when `setvec_names`

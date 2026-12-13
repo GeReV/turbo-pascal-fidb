@@ -8,8 +8,8 @@
 // and close procedures (FileOpen, FileRead, FileWrite, FileWrDev, FileClose, Crt's CrtOpen,
 // CrtRead, CrtWrite, CrtReturn), or the HeapError variable (HeapFailure). Ghidra's analysis
 // makes no function there, so Function ID has nothing to match. Measured on an independent
-// TP 6.0 program: FileOpen, FileAppend, FileClose and HeapFailure stayed unnamed with the r8
-// FidDb attached, though their records are in it.
+// TP 6.0 program: FileOpen, FileAppend, FileClose and HeapFailure stayed unnamed with a FidDb
+// attached, though their records are in it.
 //
 // Candidates (the byte rule of tp-fidb's `tpnames --offset-src`, without the RTL source):
 //   the offset half of a far pointer to the instruction's own segment, written to memory as
@@ -25,7 +25,7 @@
 //   forgets every register. The target must lie in the same initialized, executable memory
 //   block, at an address that holds no function, no defined data, and no instruction other
 //   than one starting there. Targets inside an existing function's body are skipped too.
-//   Set-vector candidates (derived-names work; tpnames' set-vector rule, the TpFlow class at
+//   Set-vector candidates (tpnames' set-vector rule, the TpFlow class at
 //   the end of this file): an INT 21h where AX holds one value with AH = 25h (DOS set
 //   vector), DX exactly one unrelocated 16-bit immediate (the handler offset) and DS is known
 //   to be this segment (PUSH CS; POP DS, or MOV DS,reg with reg = CS). Interrupt handlers the

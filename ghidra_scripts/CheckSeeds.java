@@ -2,8 +2,8 @@
 //
 // Why it exists: SeedFunctions runs as a pre-script and its count brackets and sentinel
 // close before analysis runs, so a seed that analysis leaves as a one-byte dummy, or
-// removes, passes every check. That happened twice while building it: on the OW fixture
-// the __GETDS seed (1000:0613) was covered by an offcut instruction decoded from a string
+// removes, passes every check. That happened twice while building it: on an Open Watcom C
+// test program the __GETDS seed (1000:0613) was covered by an offcut instruction decoded from a string
 // after INT 21h/4Ch and stayed a dummy; on TP7 OVERLAP, seeding the `DB 0BAh` PChar entries
 // left AssignFile and RenameFile as one-byte dummies. Both runs printed "OK".
 //

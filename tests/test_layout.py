@@ -21,7 +21,7 @@ SELF = "tests/test_layout.py"
 KEPT_SCRIPTS = ["tpprobes", "tpcompile", "tpnames", "tpheldout", "fidimport", "fidcollisions",
                 "fidbuild", "tpprotos", "ghidra-headless", "install-toolchain", "build"]
 
-# The old top-level data paths, as a path reference (the brief's regex): not preceded by a
+# The old top-level data paths, as a path reference: not preceded by a
 # word character or `/`, so `data/inputs/` is not a hit.
 OLD_PATH = re.compile(r"(?<![\w/])(inputs|reports)/")
 # ...and `$root/inputs/`, which OLD_PATH cannot see because of its `/` lookbehind.

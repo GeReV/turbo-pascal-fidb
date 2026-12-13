@@ -284,7 +284,7 @@ def test_real_tp70_overlap(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = {r.address: r for r in read_names(out)}
     # Entry 1 (InitTurbo) is block 0 offset 0 at the start of System (map 01400H).
-    # The brief's 1140:0003 is Ghidra's swallow artefact, not the placement.
+    # 1140:0003 (where Ghidra puts it) is Ghidra's swallow artefact, not the placement.
     assert rows["1140:0000"].name == "InitTurbo"
     entries = {int(e["index"]): e for e in csv.DictReader(ents.open())}
     assert entries[1]["address"] == "1140:0000"
@@ -294,7 +294,7 @@ def test_real_tp70_overlap(tmp_path):
     assert rows[entries[154]["address"]].name == "LibEntry"
     assert "aliases dropped 4" in r.stdout
     assert all(r.source == "syspas" and r.unit == "System" for r in rows.values())
-    # Independent cross-check: the overlap scratch placement, same index base (Task 4).
+    # Independent cross-check: the overlap scratch placement, same index base.
     scratch = _scratch(OVL / "ent70.csv")
     assert set(entries) == set(scratch)
     for k, (blk, ofs) in scratch.items():
@@ -314,7 +314,7 @@ def test_real_tp60_overlap(tmp_path):
     assert set(entries) == set(scratch)
     for k, (blk, ofs) in scratch.items():
         assert int(entries[k]["block"]) == blk and entries[k]["address"] == f"1143:{ofs:04x}"
-    assert read_names(out) == []  # 6.0 System is named by Task 9
+    assert read_names(out) == []  # 6.0 System is named by the tiers
     assert "137 entries placed, 30/39 blocks linked" in r.stdout
 
 
@@ -340,7 +340,7 @@ def test_real_tpl_place_against_exe_bytes():
     assert sum(unit.blocks[b].size for b, _ in placement) == len(seg)
 
 
-# --- seeds (Task 7) ------------------------------------------------------------------------
+# --- seeds -------------------------------------------------------------------------------
 
 def test_seed_rows_cover_every_entry_address_once():
     entries = [EntryRow(3, "1140:0010", 0, 9), EntryRow(1, "1140:0000", 0, 9),
@@ -358,7 +358,7 @@ def test_seed_rows_cover_every_entry_address_once():
 
 
 def test_seed_rows_unnamed_entry_is_a_plain_seed():
-    # 6.0 before Task 9: no System names at all, every placed entry still seeds a start
+    # 6.0 without tier names: no System names at all, every placed entry still seeds a start
     entries = [EntryRow(2, "1143:00e9", 0, 30), EntryRow(1, "1143:0000", 0, 30)]
     assert seed_rows(entries, []) == [SeedRow("1143:0000", 0), SeedRow("1143:00e9", 0)]
 
@@ -488,7 +488,7 @@ def test_interface_texts_neutral_on_existing_installs(slug):
     assert set(interface_texts(tp)) == ints
 
 
-# --- --rtlsrc (round 3 Task 4) -------------------------------------------------------------
+# --- --rtlsrc -----------------------------------------------------------------------------
 
 SRCHDR = "unit,unit_len,address,name,kind,where,evidence,reviewer\n"
 REV = "controller+review"
@@ -741,7 +741,7 @@ def test_rtlsrc_name_at_another_address_is_error(tmp_path):
     assert [x.name for x in read_names(out)] == ["Foo", "Foo"]
 
 
-# --- stored-offset targets (file-routines work) ---------------------------------------------
+# --- stored-offset targets ------------------------------------------------------------------
 # Bytes hand-assembled for the tests: MOV r16,imm16 = B8+r iw; MOV r/m16,imm16 = C7 /0 iw;
 # MOV r/m16,r16 = 89 /r; MOV r/m16,CS = 8C /1; STOSW = AB; Jcc short = 7x cb.
 
@@ -825,7 +825,7 @@ def test_rtlsrc_stored_offset_row_is_seeded(tmp_path):
     assert (tmp_path / "s.csv").read_text().splitlines() == [
         "address,noreturn", "1001:0000,0", "1001:0007,0", "1001:0008,0"]
     assert "rtlsrc seeds 1; InC in entry 2 [stored offset]" in r.stdout.splitlines()
-    # without --offset-src the rule is off: the round-3 output
+    # without --offset-src the rule is off
     r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, row)
     assert read_names(out) == []
     assert "rtlsrc skipped 1; System.InC (no function start (no call target))" in r.stdout.splitlines()
@@ -916,7 +916,7 @@ def test_stored_far_targets_stosw_pair_gap():
     assert stored_far_targets(load + stos + inc_bx + mov_ax_cs + stos + pad, [], 0x100) == set()
 
 
-# --- set-vector targets and ordered stored targets (derived-names work) ---------------------
+# --- set-vector targets and ordered stored targets ------------------------------------------
 # PUSH CS = 0E; POP DS = 1F; MOV DX,imm16 = BA iw; MOV AX,imm16 = B8 iw; MOV AH,imm8 = B4 ib;
 # MOV AL,imm8 = B0 ib; MOV AX,BX = 89 D8; MOV AX,CS = 8C C8; MOV DS,AX = 8E D8; INT 21h = CD 21.
 

@@ -1,18 +1,18 @@
-"""tiers: name TP 6.0's System entries from 7.x's, by tier (spec §12).
+"""tiers: name TP 6.0's System entries from 7.x's, by tier.
 
 Why it exists: neither 6.0 route names System. 7.x's System entries are named by SYSTEM.PAS
 (route B, entry k = k-th MSDOS external), and the 6.0 TPU uses the same entry numbering for
-the compiler-called routines (the TP6-vs-TP7 overlap study, not shipped: indices <= 137 agree on every
+the compiler-called routines (a TP6-vs-TP7 overlap study: indices <= 137 agree on every
 anchor), except where an index was reused (9 and 10). So a 6.0 entry may take the 7.x name
 at its index, but only with evidence, and the kind of evidence is kept as the name's tier.
 
 Tiers, in precedence order (`assign_tiers`):
   hand        a reviewed name from hand-names-60.csv (a derivation input, not shipped) (by 6.0 entry index); overrides.
               Only rows whose reviewer is `controller+review` are names; `pending` rows
-              (written before the controller's independent review) are read and checked,
+              (written before the independent review) are read and checked,
               but name nothing (`read_hand`).
   unnamed     index > len(externals): 7.x has no name at that index, so nothing below can
-              name it. (Checked right after `hand`; the brief lists it last, but there it is
+              name it. (Checked right after `hand`: listed last it would be
               unreachable for exact/same-code entries past 154.)
   exact       the entry's TPU code is byte-identical to the 7.x entry at the same index with
               fixup bytes masked (`exact_indices`, below).
@@ -24,7 +24,7 @@ Tiers, in precedence order (`assign_tiers`):
               never named. CONFLICT: a 6.0 entry carries one hash per probe that hashed it
               (a union); if ANY of them is owned by exactly one 7.x index other than k, the
               entry is a conflict (`hash_conflicts`): not same-code, and no name from any
-              tier below either (it is counted `unverified`; ruling after the Task 9 review).
+              tier below either (it is counted `unverified`).
   same-slot   index <= len(externals), call sites agree >= 1 and disagree == 0.
   reused      call sites disagree > 0. Never named.
   unverified  no call-site evidence, or a same-code conflict (above). Never named.
@@ -48,12 +48,12 @@ is no entry address is dropped and reported via `nonentry`). The two index lists
 with difflib.SequenceMatcher(autojunk=False): an equal block counts `agree` per index only
 when it is at least 2 calls long, or is 1 call with sequence boundaries on both sides (the
 whole of both sequences); a lone match next to an insert, delete or replace is an LCS
-accident (6.0 [9 10] vs 7.x [5 9] matches 9) and counts nothing (ruling, fix round 3); a replace
+accident (6.0 [9 10] vs 7.x [5 9] matches 9) and counts nothing; a replace
 whose two sides have EQUAL length pairs its calls positionally and counts `disagree` for every
-6.0 index in it, and ONLY the 6.0 side (controller ruling, 2026-12-08): a 7.0 call to j where
+6.0 index in it, and ONLY the 6.0 side: a 7.0 call to j where
 6.0 calls k shows that 6.0's routine at k does another job, and says nothing about 6.0's
-routine at j. A replace whose sides differ in length is AMBIGUOUS and counts nothing (ruling,
-fix round 2): it pairs nothing positionally, and it is often a delete beside an insert that
+routine at j. A replace whose sides differ in length is AMBIGUOUS and counts nothing:
+it pairs nothing positionally, and it is often a delete beside an insert that
 difflib merged (measured: TP 6.0 PROBE87's [RangeCheck] against 7.0's [FExtReal FRealExt],
 6.0's {$R+} check of a Boolean that 7.0 omits next to conversions 6.0 does inline). Inserts and deletes count nothing (one
 compiler inlined or added a call). `drop7` removes 7.0 calls to entries only
@@ -72,8 +72,8 @@ from .validate import linear
 SYSTEM = "System"
 NAMED_TIERS = ("exact", "same-code", "same-slot", "hand")
 TIERS = NAMED_TIERS + ("reused", "unverified", "unnamed")
-# Sources a full-link System names CSV may carry: the named tiers, plus `carried` (tpcarry:
-# a 6.0 1990 name on byte-identical 6.0 1991 code). Not a tier: assign_tiers never makes it.
+# Sources a full-link System names CSV may carry: the named tiers, plus `carried` (a
+# 6.0 1990 name on byte-identical 6.0 1991 code). Not a tier: assign_tiers never makes it.
 NAME_SOURCES = NAMED_TIERS + ("carried",)
 HAND_HEADER = ["index", "name", "evidence", "reviewer"]
 REVIEWED = "controller+review"
@@ -164,14 +164,14 @@ def read_hand_rows(path) -> dict[int, HandRow]:
 
 
 def read_hand(path) -> dict[int, str]:
-    """The hand NAMES: {6.0 entry index: name} for the rows the controller has reviewed
+    """The hand NAMES: {6.0 entry index: name} for the rows that were independently reviewed
     (reviewer == REVIEWED). `pending` rows name nothing."""
     return hand_names(read_hand_rows(path))
 
 
 def hand_names(rows: dict[int, HandRow]) -> dict[int, str]:
     """{index: name} for the reviewed rows only (reviewer == REVIEWED); `pending` rows name
-    nothing. The one filter both `read_hand` and tptiers use."""
+    nothing. The one filter every reader of hand rows uses."""
     return {k: h.name for k, h in rows.items() if h.reviewer == REVIEWED}
 
 
@@ -235,7 +235,7 @@ def full_link_addresses(unit: SystemUnit) -> dict[int, str]:
             for e in unit.entries if e.block is not None}
 
 
-MIN_EXACT_BYTES = 4  # unmasked compared bytes `exact` needs (ruling, fix round 3)
+MIN_EXACT_BYTES = 4  # unmasked compared bytes `exact` needs
 
 
 def exact_indices(unit6: SystemUnit, unit7: SystemUnit) -> set[int]:
@@ -434,7 +434,7 @@ def read_entries(path: Path) -> dict[int, str]:
 def exe_rows(tier_rows: list[NameRow], full_link: dict[int, str],
              entries: dict[int, str]) -> list[NameRow]:
     """One EXE's System name rows from the full-link tier names (data/reports/names-60-1990.csv,
-    or tpcarry's data/reports/names-60-1991.csv, whose `source` may also be `carried`).
+    or data/reports/names-60-1991.csv, whose `source` may also be `carried`).
 
     The tier CSV is keyed by FULL-LINK address (`full_link_addresses`), one row per address;
     an EXE's ENTRIES.csv (tpnames) gives index -> EXE address. So entry k is named by the

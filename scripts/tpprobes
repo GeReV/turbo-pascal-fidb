@@ -17,7 +17,8 @@
 #
 # Defaults: --tp local/tp/SLUG, --out local/build/SLUG, --syspas local/round1/rtl00/SYSTEM.PAS
 # (used for 7.x only). --out is emptied first, so it is refused (exit 2, judged on the realpath)
-# when it is in dist/r5 .. dist/r10, local/tp or local/round1, or an ancestor of one of them
+# when it is in a protected release folder (dist/r5 .. dist/r10), local/tp or local/round1
+# (the inputs), or an ancestor of one of them
 # (dist/, local/, the repository root, $HOME, /).
 #
 # For each probe P it runs

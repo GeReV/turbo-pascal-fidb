@@ -271,7 +271,7 @@ def test_read_align_takes_an_inserted_modules_own_column(tmp_path):
     assert "block 0 = AAA, III inserted (align-inserts)" in srcnames.evidence(rows[0])
 
 
-# --- module-qualified names for labels shared by two modules (spec addendum, Task 8) ---
+# --- module-qualified names for labels shared by two modules ---------------------------
 
 def _twins(**kw48):
     return [_row("GetDigit", 0x10, block=13, module="DF48", **kw48),

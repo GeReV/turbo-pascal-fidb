@@ -118,8 +118,8 @@ def test_fidcollisions_cli_init_blocks(tmp_path):
 
 def test_siblings_with_the_same_names_in_both_versions_are_kept():
     """Graph.GetMaxX/GetMaxY share one skeleton in every version; FID separates them by
-    parent/child relations, so neither is excluded (round 1: excluding them cost ~30 correct
-    6.0 rows and removed no wrong one)."""
+    parent/child relations, so neither is excluded (excluding them was measured to cost ~30
+    correct 6.0 rows and remove no wrong one)."""
     libs = {V6: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa")],
             V7: [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa")]}
     assert exclusions(libs) == []
@@ -234,8 +234,8 @@ def test_same_name_twin_stays():
 
 def test_named_twins_restricted_to_groups_with_a_listed_name():
     """With twin_names, a group goes only if every one of its names is listed for that
-    library: Graph's GetMaxX/GetMaxY siblings (FID separates them, round 2 scored them
-    correct) stay, and so does a mixed group (InOutProc, rtl, with the rtlsrc FlushProc)."""
+    library: Graph's GetMaxX/GetMaxY siblings (FID separates them, and they were
+    scored correct) stay, and so does a mixed group (InOutProc, rtl, with the rtlsrc FlushProc)."""
     libs = _stubs()
     libs[V7] += [_r("Graph.GetMaxX", "aa"), _r("Graph.GetMaxY", "aa", addr="1000:0050"),
                  _r("System.InOutProc", "a5"), _r("System.FlushProc", "a5", addr="1000:0060")]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-toolchain — vendor Ghidra and the DOSBox-X fork into git-ignored local/toolchain/.
+# install-toolchain — copy Ghidra and DOSBox-X into git-ignored local/toolchain/.
 #
 # Why it exists: tp-fidb is a standalone repo and must not depend on another project's
 # working tree. Every later task uses only the project-local copies, and toolchain.lock

@@ -42,9 +42,8 @@ def test_check_prefs_blank_value_is_clean(tmp_path):
         assert _check(_prefs(tmp_path / "cfg", text)).returncode == 1, text
 
 
-def test_check_prefs_cases_from_round1_build(tmp_path):
-    """The cases of round 3's fid_prefs_check test (87e9ced tests/test_round1_build.py),
-    against --check-prefs: a space-indented comment and an unrelated key are clean; a file
+def test_check_prefs_edge_cases(tmp_path):
+    """Edge cases of --check-prefs: a space-indented comment and an unrelated key are clean; a file
     with no trailing newline and a tab-indented key refuse; any version directory counts."""
     for i, text in enumerate(("  # FID.USER.ADDED=/x.fidb\n", "OTHER=1\n")):
         r = _check(_prefs(tmp_path / f"ok{i}", text))

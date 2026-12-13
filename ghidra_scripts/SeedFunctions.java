@@ -27,16 +27,16 @@
 // their bodies (fixDummyFunctionBodies). The Disassembler stops flow after a CALL to a
 // function flagged no-return (Disassembler.isNoReturnCall), so the flags are in force
 // before any code is followed. This script disassembles nothing itself (it only
-// pseudo-decodes for the shadow check below); doing the disassembly here was tried on the
-// OW fixture and was no better: unrestricted, flow ran past INT 21h/4Ch into a string;
+// pseudo-decodes for the shadow check below); doing the disassembly here was tried on an
+// Open Watcom C test program and was no better: unrestricted, flow ran past INT 21h/4Ch into a string;
 // restricted to each seed's slot, real call targets were left undisassembled for good.
 // A seed inside an existing function's body is still created: CreateFunctionCmd carves the
 // one address out (the start is evidence from TPU bytes, not a guess).
 //
 // Limits: a no-return FLAG only stops flow after a CALL to the flagged function. Flow that
 // falls past a terminating INT 21h/4Ch inside a routine still decodes what follows; if that
-// is data, a later seed can be covered by an offcut instruction (measured on the OW fixture:
-// seeding __GETDS 1000:0613 after __do_exit_with_msg_'s copyright string leaves it a
+// is data, a later seed can be covered by an offcut instruction (measured on an Open Watcom C
+// test program: seeding __GETDS 1000:0613 after __do_exit_with_msg_'s copyright string leaves it a
 // one-byte dummy). A seed whose own first instruction covers the next seed is skipped
 // (shadowingSeeds: TP's `DB 0BAh` PChar-variant entries). A seed that the FALL-THROUGH decode
 // of an earlier seed's routine covers mid-instruction (coveredSeeds: TP 6.0's 8087-emulator

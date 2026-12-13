@@ -1,6 +1,6 @@
 """heldout: pick the held-out programs from a TP install's shipped demo sources.
 
-Why it exists: round 1 scores the database on Borland's own demo PROGRAMS (never the probes,
+Why it exists: the accuracy measure scores the database on Borland's own demo PROGRAMS (never the probes,
 never our code, never a real target). A source is a program when its first token, comments
 skipped, is `program`, or when it has no `unit NAME;` heading at all (a headerless main
 program). Units, and sources that are neither, are not.

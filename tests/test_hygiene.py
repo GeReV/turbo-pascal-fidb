@@ -9,7 +9,8 @@ Scope: every CSV and Markdown file under `data/`, and `README.md`.
 Deliberately NOT scanned:
   * `tests/`: synthetic ASM written for tests is allowed (it is ours, not
     Borland's), so scanning it would only produce false positives.
-This test does not cover git history; the history is cleaned by squash merging.
+This test does not cover git history; history was cleaned when the repo was prepared
+for publication.
 
 ALLOWLIST: an entry is allowed only for a hit that names a SINGLE instruction
 as a description of tooling or behaviour. A run of two or more operand-bearing
@@ -33,8 +34,7 @@ MNEMONICS = (
     "jmp|call|ret|retf|jz|jnz|je|jne|ja|jae|jb|jbe|jg|jge|jl|jle|jc|jnc|jo|jno|js|jns|"
     "jcxz|loop|loope|loopne|xchg|les|lds|lodsb|lodsw|stosb|stosw|scasb|scasw|"
     "cmpsb|cmpsw|int|in|out|sti|cli|cld|std|cbw|cwd|sahf|lahf|"
-    # x87 (8087) mnemonics. A bare one with no operand ("FRNDINT") is not a hit:
-    # bare-mnemonic runs are the user's pending citation question (ruling R1).
+    # x87 (8087) mnemonics. A bare one with no operand ("FRNDINT") is not a hit.
     "fld1|fldz|fldcw|fld|fstcw|fnstcw|fstsw|fnstsw|fstp|fst|fild|fistp|fist|"
     "faddp|fadd|fsubrp|fsubr|fsubp|fsub|fmulp|fmul|fdivrp|fdivr|fdivp|fdiv|"
     "fcompp|fcomp|fcom|fxch|fscale|frndint|fabs|fchs|fsqrt|fprem|fwait|"
@@ -178,8 +178,8 @@ def test_scanner_flags_x87_transcripts():
     assert scan_text("FXCH ST, ST(1)") == ["FXCH ST, ST(1)"]
     assert scan_text("FSTCW [bp-2]") == ["FSTCW [bp-2]"]
     assert scan_text("FLD qword ptr [si]") == ["FLD qword ptr [si]"]
-    # A bare mnemonic run with no operands stays legal (ruling R1, pending the
-    # user's citation question), and so does prose about the 8087 stack.
+    # A bare mnemonic run with no operands stays legal, and so does prose about the
+    # 8087 stack.
     assert scan_text("FRNDINT ... RETF") == []
     assert scan_text("load the chop word, FRNDINT, restore it, RETF") == []
     assert scan_text("the top of the 8087 stack (ST) after FSCALE") == []
