@@ -1,4 +1,4 @@
-# tp-fidb
+# turbo-pascal-fidb
 
 Ghidra Function ID databases for the Borland Turbo Pascal runtime and units. When you analyse a
 real-mode DOS program written in Turbo Pascal, Ghidra names its library functions
