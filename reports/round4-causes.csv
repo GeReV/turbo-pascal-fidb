@@ -1,7 +1,0 @@
-slug,name,task,reason
-60-1990,Drivers.PrintStr,6,PROBETVX links it: a new 6.0 record (60-1990 library) of the existing 7.x hash
-60-1990,Memory.SetMemTop,6,PROBETVX links it: a new 6.0 record (60-1990 library) of the existing 7.x hash
-60-1991,Drivers.PrintStr,6,PROBETVX links it: a new 6.0 record (60-1991 library) of the existing 7.x hash
-60-1991,Memory.SetMemTop,6,PROBETVX links it: a new 6.0 record (60-1991 library) of the existing 7.x hash
-70,Drivers.PrintStr,6,PROBETVX links it in 7.0 and both 6.0 releases (library sets of the 7.x hash)
-701,Drivers.PrintStr,6,PROBETVX links it in 7.01 and both 6.0 releases (library sets of the 7.x hash)

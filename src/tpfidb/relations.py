@@ -51,21 +51,21 @@ class Relation:
 
 def reviewed_names(slug: str, root: Path) -> list[dict]:
     """[{"unit", "name"}] of every reviewed name tpnames applies for `slug` (the sources of
-    scripts/round1-build's system_args): the reviewed rows of inputs/rtl-names-SLUG.csv; for
+    scripts/round1-build's system_args): the reviewed rows of data/inputs/rtl-names-SLUG.csv; for
     7.x also SYSTEM.PAS's MSDOS externals (local/round1/rtl00, --syspas) and the reviewed
-    inputs/hand-names-7x.csv rows of the version (--rtl-names); for 5.5/6.0 the System rows of
-    reports/names-SLUG.csv (--tiers)."""
+    data/inputs/hand-names-7x.csv rows of the version (--rtl-names); for 5.5/6.0 the System rows of
+    data/reports/names-SLUG.csv (--tiers)."""
     out = [{"unit": s.unit, "name": s.name}
-           for s in srcnames.reviewed(srcnames.read_rows(root / "inputs" / f"rtl-names-{slug}.csv"))]
+           for s in srcnames.reviewed(srcnames.read_rows(root / "data" / "inputs" / f"rtl-names-{slug}.csv"))]
     if slug in SEVEN_X:
         sysp = root / "local" / "round1" / "rtl00" / "SYSTEM.PAS"
         out += [{"unit": "System", "name": e.name}
                 for e in syspas.parse_externals(sysp.read_bytes().decode("latin-1"), {"MSDOS"})]
-        hand = rtlnames.reviewed(rtlnames.read_rows(root / "inputs" / "hand-names-7x.csv"), slug)
+        hand = rtlnames.reviewed(rtlnames.read_rows(root / "data" / "inputs" / "hand-names-7x.csv"), slug)
         out += [{"unit": "System", "name": n} for n in hand.values()]
     else:
         out += [{"unit": r.unit, "name": r.name}
-                for r in read_names(root / "reports" / f"names-{slug}.csv") if r.unit == "System"]
+                for r in read_names(root / "data" / "reports" / f"names-{slug}.csv") if r.unit == "System"]
     return out
 
 
@@ -412,7 +412,7 @@ def score_heldout(rel: Relation, exe: Path, truth: list[NameRow]) -> tuple[str, 
     return "right", f"{detail}: {addr}"
 
 
-# --- reports/relations-<slug>.csv ---------------------------------------------------------
+# --- data/reports/relations-<slug>.csv ---------------------------------------------------------
 
 CSV_HEADER = ["installer", "kind", "vector", "ordinal", "count", "target", "where", "mechanism",
               "probes_ok", "probes_fail", "probes_absent", "probes_untruthed", "ships"]
@@ -433,7 +433,7 @@ def relation_row(rel: Relation, tally: dict[str, int]) -> list[str]:
 
 
 def sidecar_relations(path: Path, slug: str) -> list[dict]:
-    """The `relations` key of a sidecar: the ships=yes rows of reports/relations-<slug>.csv,
+    """The `relations` key of a sidecar: the ships=yes rows of data/reports/relations-<slug>.csv,
     ints or null. Raises ValueError on another slug's file name, a bad header or cell."""
     if path.name != f"relations-{slug}.csv":
         raise ValueError(f"{path}: a slug {slug} relations file is named relations-{slug}.csv")
@@ -467,7 +467,7 @@ def sidecar_relations(path: Path, slug: str) -> list[dict]:
 def truth_rows(exe: Path, tpl: Path, names_csv: Path, rtl_csv: Path) -> list[NameRow]:
     """A program's PLACEMENT-ONLY truth, for `check_probe` (a probe's NAMES.csv) and
     `score_heldout` (a held-out TRUTH.csv): the rows of `names_csv` other than its `rtlsrc`
-    rows, plus every reviewed row of `rtl_csv` (inputs/rtl-names-SLUG.csv) placed as
+    rows, plus every reviewed row of `rtl_csv` (data/inputs/rtl-names-SLUG.csv) placed as
     tpnames.rtlsrc_rows places it, but with the function-start rule off (every placed row is
     named). The `rtlsrc` rows of `names_csv` are dropped because tpnames names them only where
     a function start is found, and the stored-offset and set-vector rules are the same byte

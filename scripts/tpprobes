@@ -13,6 +13,12 @@
 #   scripts/tpprobes 55
 #   scripts/tpprobes 50
 #   scripts/tpprobes --skips 50      # print the slug's SKIP lines only; needs no install
+#   scripts/tpprobes 70 --tp DIR --out DIR --syspas FILE   # another install, output, SYSTEM.PAS
+#
+# Defaults: --tp local/tp/SLUG, --out local/build/SLUG, --syspas local/round1/rtl00/SYSTEM.PAS
+# (used for 7.x only). --out is emptied first, so it is refused (exit 2, judged on the realpath)
+# when it is in dist/r5 .. dist/r10, local/tp or local/round1, or an ancestor of one of them
+# (dist/, local/, the repository root, $HOME, /).
 #
 # For each probe P it runs
 #   scripts/tpcompile --tp local/tp/SLUG --src probes/P.PAS [--define E-] --out local/build/SLUG/P
@@ -26,16 +32,40 @@
 # 50 also skips PROBEOBJ (`SKIP 50 PROBEOBJ: no objects in TP 5.0`; measured: TPC 5.0 stops
 # at PROBEOBJ's object type with Error 3, and at PROBETV/PROBETVX's directives with Error 17).
 # OVERLAP, PROBEOVR and PROBETXT build under 5.0 through same-line IFNDEF VER50 guards. local/build/SLUG is emptied
-# first, so it holds exactly these probes (scripts/tpcoverage counts every */ENTRIES.csv
-# there; a renamed probe's leftover dir would otherwise count). Prints one `OK SLUG PROBE`
+# first, so it holds exactly these probes (a renamed probe's leftover dir would otherwise be
+# picked up as a probe). Prints one `OK SLUG PROBE`
 # line per probe; stops at the first failure.
 #
 # Exit codes: 0 all built and named (--skips: listed); 1 a compile or tpnames run failed (its stderr is
-#             passed through); 2 usage error.
+#             passed through); 2 usage error or a refused --out.
 set -uo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+# --- protected_path (keep identical in scripts/build and scripts/tpprobes; a test compares) ---
+# protected_path PATH: status 0, with the reason on stdout, when PATH (judged on its realpath)
+# must never be emptied or written by a build: anything in dist/r5 .. dist/r10, local/tp or
+# local/round1, or an ancestor of any of them (dist/, local/, the repository root, $HOME, /).
+protected_path() {
+  local p q
+  p="$(realpath -m -- "$1")"
+  if [ "$p" = / ]; then
+    echo "is the filesystem root"
+    return 0
+  fi
+  for q in "$root"/dist/r{5,6,7,8,9,10} "$root/local/tp" "$root/local/round1"; do
+    q="$(realpath -m -- "$q")"
+    case "$p/" in
+      "$q/"*) echo "is in the protected tree $q"; return 0 ;;
+    esac
+    case "$q/" in
+      "$p/"*) echo "contains the protected tree $q"; return 0 ;;
+    esac
+  done
+  return 1
+}
+# --- end protected_path ---
 
 probes=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X)
 
@@ -66,26 +96,50 @@ if [ "$#" -eq 2 ] && [ "$1" = --skips ]; then
   done
   exit 0
 fi
-if [ "$#" -ne 1 ]; then
+slug="" tp="" build="" syspas_file=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --tp|--out|--syspas)
+      if [ "$#" -lt 2 ]; then
+        echo "tpprobes: $1 needs a value" >&2
+        exit 2
+      fi
+      case "$1" in
+        --tp) tp=$2 ;;
+        --out) build=$2 ;;
+        --syspas) syspas_file=$2 ;;
+      esac
+      shift 2 ;;
+    -*) echo "tpprobes: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      if [ -n "$slug" ]; then
+        usage >&2
+        exit 2
+      fi
+      check_slug "$1"; slug=$1; shift ;;
+  esac
+done
+if [ -z "$slug" ]; then
   usage >&2
   exit 2
 fi
-case "$1" in
-  -h|--help) usage; exit 0 ;;
-  *) check_slug "$1"; slug=$1 ;;
-esac
-
-tp=$root/local/tp/$slug
+tp=${tp:-$root/local/tp/$slug}
+build=${build:-$root/local/build/$slug}
+if why=$(protected_path "$build"); then
+  echo "tpprobes: --out $build $why; refusing (it is emptied first)" >&2
+  exit 2
+fi
+syspas_file=${syspas_file:-$root/local/round1/rtl00/SYSTEM.PAS}
 if [ ! -f "$tp/TPC.EXE" ]; then
   echo "tpprobes: no TP install at $tp" >&2
   exit 2
 fi
 syspas=()
 if [ "$slug" = 70 ] || [ "$slug" = 701 ]; then
-  syspas=(--syspas "$root/local/round1/rtl00/SYSTEM.PAS")
+  syspas=(--syspas "$syspas_file")
 fi
 
-build=$root/local/build/$slug
 rm -rf -- "$build"
 mkdir -p -- "$build"
 

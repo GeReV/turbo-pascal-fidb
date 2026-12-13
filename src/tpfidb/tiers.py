@@ -2,12 +2,12 @@
 
 Why it exists: neither 6.0 route names System. 7.x's System entries are named by SYSTEM.PAS
 (route B, entry k = k-th MSDOS external), and the 6.0 TPU uses the same entry numbering for
-the compiler-called routines (reports/overlap-tp6-tp7.md: indices <= 137 agree on every
+the compiler-called routines (the TP6-vs-TP7 overlap study, not shipped: indices <= 137 agree on every
 anchor), except where an index was reused (9 and 10). So a 6.0 entry may take the 7.x name
 at its index, but only with evidence, and the kind of evidence is kept as the name's tier.
 
 Tiers, in precedence order (`assign_tiers`):
-  hand        a reviewed name from inputs/hand-names-60.csv (by 6.0 entry index); overrides.
+  hand        a reviewed name from hand-names-60.csv (a derivation input, not shipped) (by 6.0 entry index); overrides.
               Only rows whose reviewer is `controller+review` are names; `pending` rows
               (written before the controller's independent review) are read and checked,
               but name nothing (`read_hand`).
@@ -140,8 +140,9 @@ def read_calls(path) -> list[Call]:
 
 def read_hand_rows(path) -> dict[int, HandRow]:
     """A 6.0 hand file, index,name,evidence,reviewer -> {entry index: HandRow}, every row
-    whatever its reviewer. Read for both 6.0 releases: inputs/hand-names-60.csv (10-23-1990,
-    tptiers) and inputs/hand-names-60-1991.csv (6-11-1991, tpcarry); the index is that
+    whatever its reviewer. Read for both 6.0 releases when the names were derived:
+    hand-names-60.csv (10-23-1990) and hand-names-60-1991.csv (6-11-1991), derivation inputs
+    not shipped (their result is data/reports/names-60-*.csv); the index is that
     release's System entry index. Raises on a bad header, a short row, an empty cell, a
     repeated index or a reviewer not in REVIEWERS."""
     with open(path, newline="") as f:
@@ -432,8 +433,8 @@ def read_entries(path: Path) -> dict[int, str]:
 
 def exe_rows(tier_rows: list[NameRow], full_link: dict[int, str],
              entries: dict[int, str]) -> list[NameRow]:
-    """One EXE's System name rows from the full-link tier names (reports/names-60-1990.csv,
-    or tpcarry's reports/names-60-1991.csv, whose `source` may also be `carried`).
+    """One EXE's System name rows from the full-link tier names (data/reports/names-60-1990.csv,
+    or tpcarry's data/reports/names-60-1991.csv, whose `source` may also be `carried`).
 
     The tier CSV is keyed by FULL-LINK address (`full_link_addresses`), one row per address;
     an EXE's ENTRIES.csv (tpnames) gives index -> EXE address. So entry k is named by the

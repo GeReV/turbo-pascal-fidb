@@ -2,9 +2,13 @@ local/
 .superpowers/
 dist/
 *.fidb
+*.gdt
+*.prototypes.json
+# the release: the only database files tracked
+!/fidb/*.fidb
+!/fidb/*.gdt
+!/fidb/*.prototypes.json
 __pycache__/
 .venv/
 results/
 !tests/fixtures/**/*.7z
-/*.gdt
-/*.prototypes.json

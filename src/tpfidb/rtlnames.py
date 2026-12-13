@@ -5,7 +5,7 @@ Why it exists: route B (syspas) names 7.x System entry k <= 154 from the k-th MS
 other RTL modules reach (Terminate, NewMemory, RealAdd, ...). Round 1 measured that leaving
 them unnamed costs precision (6.0 names the same code by hand, so 7.x programs got 6.0 names
 that 7.x truth could not confirm). This proposes names for them, from evidence only, as
-`pending` rows for inputs/hand-names-7x.csv; nothing is named until a reviewer marks a row
+`pending` rows for data/inputs/hand-names-7x.csv; nothing is named until a reviewer marks a row
 `controller+review` (`reviewed`, the same filter pattern as tiers.hand_names).
 
 Evidence, per entry (`propose`):
@@ -260,7 +260,7 @@ class RtlRow:
 
 
 def read_rows(path) -> list[RtlRow]:
-    """inputs/hand-names-7x.csv. Raises on a bad header, version, index, empty name or
+    """data/inputs/hand-names-7x.csv. Raises on a bad header, version, index, empty name or
     evidence, unknown reviewer, or a (version, index) listed twice."""
     with open(path, newline="") as f:
         r = csv.reader(f)

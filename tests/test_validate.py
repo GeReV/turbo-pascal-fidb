@@ -237,24 +237,6 @@ def test_boundary_recall_exactly_080_passes():
     assert s.passes is True
 
 
-def test_fidvalidate_cli_duplicate_truth_is_exit_2(tmp_path):
-    import subprocess
-    from pathlib import Path
-    from tpfidb.names import write_names
-    t = tmp_path / "t.csv"
-    write_names([NameRow("1000:0010", "f", "lib_a", "tpmap"), NameRow("1001:0000", "g", "lib_a", "tpmap")], t)
-    m = tmp_path / "m.csv"
-    write_matches([], m)
-    f = tmp_path / "f.csv"
-    f.write_text("address,name,source,body_size\n")
-    r = subprocess.run(
-        [str(Path(__file__).resolve().parent.parent / "scripts" / "fidvalidate"), "--truth", str(t),
-         "--matches", str(m), "--functions", str(f), "--library", LIB, "--units", "lib_a"],
-        capture_output=True, text=True,
-    )
-    assert r.returncode == 2 and "two truth rows" in r.stderr
-
-
 # --- per-row outcomes ----------------------------------------------------------------------
 
 from tpfidb.validate import Outcome, outcomes, read_outcomes, summarize, write_outcomes  # noqa: E402
@@ -291,20 +273,3 @@ def test_outcomes_round_trip(tmp_path):
     o = outcomes(t, [hit(t[0], libs=(LIB, OTHER))], {t[0].address: 20}, LIB)
     write_outcomes(o, tmp_path / "d.csv")
     assert read_outcomes(tmp_path / "d.csv") == o
-
-
-def test_fidvalidate_cli_detail_writes_outcomes(tmp_path):
-    import subprocess
-    from pathlib import Path
-    from tpfidb.names import write_names
-    t = truth(2)
-    tp, m, f, d = (tmp_path / x for x in ("t.csv", "m.csv", "f.csv", "d.csv"))
-    write_names(t + [NameRow("1000:0400", "main", "PROG", "tpmap")], tp)
-    write_matches([hit(t[0])], m)
-    f.write_text("address,name,source,body_size\n1000:0000,a,x,32\n1000:0020,b,x,32\n")
-    r = subprocess.run(
-        [str(Path(__file__).resolve().parent.parent / "scripts" / "fidvalidate"), "--truth", str(tp),
-         "--matches", str(m), "--functions", str(f), "--library", LIB, "--units", "lib_a",
-         "--detail", str(d)], capture_output=True, text=True)
-    assert r.returncode == 1, r.stderr  # recall 0.5: a measurement, not a usage error
-    assert [o.outcome for o in read_outcomes(d)] == ["correct", "missed"]

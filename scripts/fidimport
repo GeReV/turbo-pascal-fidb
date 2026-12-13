@@ -52,8 +52,8 @@
 # flock on DIR/.NAME.fidimport.lock (beside the project, never inside .rep; it is left in
 # place), so the rollback's project deletion and ledger truncation cannot hit another
 # fidimport's work; a second fidimport on the same project waits (up to 1 hour, then exit 1).
-# That protects fidimport against itself only: ALL Ghidra steps (fidimport, fidbuild,
-# fidmatch) share local/ghidra-home and must be run SERIALLY, never in parallel.
+# That protects fidimport against itself only: ALL Ghidra steps (every scripts/ghidra-headless run:
+# fidimport, fidbuild, ExportFidHashes, BuildTpGdt) share local/ghidra-home and must be run SERIALLY, never in parallel.
 #
 # Exit codes: 0 imported and names applied; 1 Ghidra/script failure (rolled back as above,
 #             log path and tail on stderr) or the lock could not be taken; 2 usage error or

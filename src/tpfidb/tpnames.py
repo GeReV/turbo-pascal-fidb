@@ -295,7 +295,7 @@ def entry_rows(unit: SystemUnit, placement: list[tuple[int, int]], seg_ghidra: s
 # never carries them. Internal error stubs (RRangeError, ROverflow, RDivZero in F48H) are
 # not externals and get no name, so they cannot be selected by name here. Terminate
 # (entry 157, MAIN.ASM: the common tail of HaltError/HaltTurbo, ending in the DOS exit call)
-# never returns. Since the reviewed 7.x RTL rows (inputs/hand-names-7x.csv, source rtl) it
+# never returns. Since the reviewed 7.x RTL rows (data/inputs/hand-names-7x.csv, source rtl) it
 # HAS a name in 7.x names CSVs, but it is deliberately not in this set (round 1 left the set
 # unchanged), so its seed stays plain (noreturn=0). Nothing CALLs it (HaltError JMPs,
 # HaltTurbo falls in), so the missing flag changes no caller's flow.
@@ -727,7 +727,7 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
                 stored_seeded: list[NameRow] | None = None,
                 setvec_targets=None, setvec_names=None,
                 setvec_seeded: list[NameRow] | None = None) -> list[NameRow]:
-    """Names CSV rows for the REVIEWED rows of an inputs/rtl-names-<slug>.csv
+    """Names CSV rows for the REVIEWED rows of a data/inputs/rtl-names-<slug>.csv
     (`srcnames.reviewed`; pending rows name nothing), source `rtlsrc`.
 
     System: the full-link address lies in TPU block b (tiers.full_link_addresses' layout);

@@ -12,13 +12,8 @@ from tpfidb.tiers import (AlignError, read_entries, Call, SlotEvidence, TierRow,
 from tpfidb.tpu import Block, Entry, SystemUnit
 
 ROOT = Path(__file__).parent.parent
-SCRIPT = ROOT / "scripts" / "tptiers"
 B60, B70 = ROOT / "local" / "build" / "60-1990", ROOT / "local" / "build" / "70"
-OVL60, OVL70 = B60 / "OVERLAP", B70 / "OVERLAP"
 TPL60, TPL70 = ROOT / "local" / "tp" / "60-1990" / "TURBO.TPL", ROOT / "local" / "tp" / "70" / "TURBO.TPL"
-SYSPAS = ROOT / "local" / "round1" / "rtl00" / "SYSTEM.PAS"
-REAL = [OVL60 / "FARCALLS.csv", OVL70 / "FARCALLS.csv", OVL60 / "FIDHASH.csv",
-        OVL70 / "FIDHASH.csv", TPL60, TPL70, SYSPAS]
 
 NAMES7 = {k: f"R{k}" for k in range(1, 155)}  # made-up names for 7.x entries 1..154
 
@@ -329,59 +324,12 @@ def test_read_hand_rejects_empty_or_short(tmp_path, row):
         read_hand_rows(p)
 
 
-HAND60 = ROOT / "inputs" / "hand-names-60.csv"
-
-
-def test_hand_file_schema():
-    """inputs/hand-names-60.csv: exact header, unique indices, no empty cell, a reviewer from
-    REVIEWERS in every row (pending until the controller's review)."""
-    import csv
-    with open(HAND60, newline="") as f:
-        rows = list(csv.reader(f))
-    assert rows[0] == HAND_HEADER
-    body = rows[1:]
-    assert body, "no rows"
-    for r in body:
-        assert len(r) == 4 and all(c.strip() for c in r), r
-        assert r[3] in REVIEWERS, r
-    idx = [int(r[0]) for r in body]
-    assert len(idx) == len(set(idx))
-    assert set(read_hand_rows(HAND60)) == set(idx)  # the reader accepts the file
 
 
 # --- CLI ------------------------------------------------------------------------------------
 
-def test_cli_help_and_usage():
-    r = subprocess.run([str(SCRIPT), "--help"], capture_output=True, text=True)
-    assert r.returncode == 0 and "tptiers" in r.stdout
-    r = subprocess.run([str(SCRIPT)], capture_output=True, text=True)
-    assert r.returncode == 2
-
 
 # --- real: the OVERLAP pair -----------------------------------------------------------------
-
-@pytest.mark.skipif(not all(p.exists() for p in REAL), reason="Borland input absent")
-def test_real_overlap_pair(tmp_path):
-    out, rep = tmp_path / "names.csv", tmp_path / "tiers.md"
-    r = subprocess.run([str(SCRIPT), "--v6", str(B60), "--v7", str(B70), "--probes", "OVERLAP",
-                        "--tpl6", str(TPL60), "--tpl7", str(TPL70), "--syspas", str(SYSPAS),
-                        "--out", str(out), "--report", str(rep)],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    tiers = {}
-    for line in rep.read_text().splitlines():
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) >= 4 and cells[0].isdigit():
-            tiers[int(cells[0])] = cells[3]
-    assert tiers[9] in ("reused", "unverified") and tiers[10] in ("reused", "unverified")
-    assert tiers[5] != "reused" and tiers[51] != "reused"  # LongMul, RangeCheck
-    assert tiers[14] == "exact"  # SCopy: the overlap report's byte-identical anchor
-    # The overlap report named 69 entries <= 137 by byte-identical GHIDRA bodies and 41 more
-    # by call sites. Masked TPU extents (`exact`) absorb some of those 41 (thunks that differ
-    # only in fixup bytes), so same-slot alone measures 33, not >= 41 as first planned; the
-    # number of entries <= 137 named by the three evidence tiers must not fall below 110.
-    named = [k for k, t in tiers.items() if k <= 137 and t in ("exact", "same-code", "same-slot")]
-    assert len(named) >= 69 + 41
 
 
 def test_full_link_addresses_lay_blocks_back_to_back():
@@ -405,28 +353,6 @@ def test_align_whole_program_ignores_procedure_boundaries():
     ev = align_calls(calls6, calls7, E6, E7, whole=True)
     assert ev == {5: SlotEvidence(1, 0), 40: SlotEvidence(1, 0), 51: SlotEvidence(1, 0),
                   9: SlotEvidence(0, 1)}  # [9] vs [10]: equal length, 6.0 side charged
-
-
-@pytest.mark.skipif(not all(p.exists() for p in REAL), reason="Borland input absent")
-def test_real_hand_rows(tmp_path):
-    hand, out, rep = tmp_path / "hand.csv", tmp_path / "names.csv", tmp_path / "tiers.md"
-    base = [str(SCRIPT), "--v6", str(B60), "--v7", str(B70), "--probes", "OVERLAP",
-            "--out", str(out), "--report", str(rep), "--hand", str(hand)]
-    hand.write_text("index,name,evidence,reviewer\n9,Bar,e,controller+review\n"
-                    "155,Foo,e,controller+review\n156,Pend,e,pending\n")
-    r = subprocess.run(base, capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    assert "hand=2" in r.stdout
-    rows = out.read_text().splitlines()
-    assert sum(",Bar,System,hand" in x for x in rows) == 1
-    assert sum(",Foo,System,hand" in x for x in rows) == 1
-    assert not any("Pend" in x for x in rows)  # pending: not a name until reviewed
-    assert "pending review: 1" in rep.read_text()
-    hand.write_text("index,name,evidence,reviewer\n999,Typo,e,pending\n")
-    r = subprocess.run(base, capture_output=True, text=True)
-    assert r.returncode == 1 and "999" in r.stderr
-    r = subprocess.run(base[:-1] + [str(tmp_path / "absent.csv")], capture_output=True, text=True)
-    assert r.returncode == 1
 
 
 # --- exe_rows: full-link tier names -> one EXE's addresses ---------------------------------
@@ -477,7 +403,7 @@ def test_real_exe_rows_probe87_names_noreturn_entries():
     from tpfidb import tpu
     from tpfidb.names import read_names
     unit = tpu.read_system_unit(TPL60.read_bytes())
-    tier = read_names(ROOT / "reports" / "names-60-1990.csv")
+    tier = read_names(ROOT / "data" / "reports" / "names-60-1990.csv")
     entries = read_entries(B60 / "PROBE87" / "ENTRIES.csv")
     rows = exe_rows(tier, full_link_addresses(unit), entries)
     assert rows and all(r.address.startswith("107e:") for r in rows)

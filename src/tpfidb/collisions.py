@@ -1,6 +1,6 @@
 """collisions: keep a name out of the FidDb when its code means something else in another version.
 
-Why it exists (round 1, reports/round1.md): FID cannot tell two functions apart that share a
+Why it exists (round 1; its report is not shipped): FID cannot tell two functions apart that share a
 full hash (the instruction skeleton, constants ignored). Across versions that produced wrong
 names: TV 1.0's FreeBufMem / GetBufMem are TV 2.0's DisposeCache / NewCache; 6.0's DoneMemory
 is an unnamed private routine of 7.x Memory; the units' @init blocks share one skeleton. So,
@@ -24,7 +24,7 @@ A precaution with NO measured case (controller ruling: kept). It was added for a
 "Dos.@init matched as Crt.@init" row that turned out to be a truth bug (tpmap gave the code
 to a zero-length DOS segment; it is Crt's @init, and FID was right). Unit init blocks are
 short, constant-driven sequences whose skeletons may coincide across units; the rule gives
-up all their matches for that. Measured cost: see reports/round1.md.
+up all their matches for that. Measured cost: see the round-1 report (not shipped).
 
 Rule 3 (`unnamed_twins=True`): a name N with full hash H in library L is excluded when some
 probe of the SAME library L also holds H on an unnamed function (one that ExportFidHashes

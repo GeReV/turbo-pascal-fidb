@@ -57,7 +57,7 @@ A `hand` row (Task 9) ends in one of three states; `source` says which:
   is a far pointer to the caller's buffer, pushed before the first parameter (so at the
   highest offset) and left on the stack for the caller. Everything else stays unknown,
   open array and `OpenString` parameters included (a hidden High word follows them).
-- (b) **source evidence**: a row of `inputs/proto-hand-<slug>.csv` (`HAND_HEADER`,
+- (b) **source evidence**: a row of proto-hand-<slug>.csv (a derivation input, not shipped) (`HAND_HEADER`,
   `apply_hand`); `source` is one or more `;`-joined `FILE:line[-line]` citations of the ASM
   lines that place every register and slot.
 - (c) **unknown**: `kind=unknown`, `params`/`returns`/`flags_out`/`clobbers` empty, and
@@ -973,7 +973,8 @@ HAND_HEADER_DIST = HAND_HEADER + ["distance"]
 
 
 def read_hand(path: Path) -> dict[str, dict[str, str]]:
-    """name -> row of an `inputs/proto-hand-<slug>.csv` (basis (b) fills and (c) reasons)."""
+    """name -> row of a proto-hand-<slug>.csv, a derivation input not
+    shipped (basis (b) fills and (c) reasons)."""
     with open(path, newline="") as f:
         r = csv.reader(f)
         head = next(r, None)
@@ -1067,7 +1068,7 @@ REVIEWED = "controller+review"
 
 
 def read_review(path: Path) -> dict[str, tuple[str, str]]:
-    """name -> (verdict, reason) of an `inputs/proto-review-<slug>.csv` (the controller's
+    """name -> (verdict, reason) of a proto-review-<slug>.csv, a derivation input not shipped (the controller's
     verdicts after the independent review, or `pending` for a row awaiting one). Raises on
     a bad header, an unknown verdict, a name given twice, or a `reject` without a reason."""
     with open(path, newline="") as f:
@@ -1418,7 +1419,7 @@ def read_validation(path: Path, slug: str) -> dict[str, tuple[str, str]]:
 
 
 def read_structs(path: Path) -> list[tuple[str, str, int, int]]:
-    """(struct, field, offset, size) rows of a `reports/structs-<slug>.csv`."""
+    """(struct, field, offset, size) rows of a `data/reports/structs-<slug>.csv`."""
     with open(path, newline="") as f:
         r = csv.reader(f)
         if next(r, None) != STRUCT_HEADER:
@@ -1761,7 +1762,7 @@ def sidecar(slug: str, rows: list[list[str]], struct_rows: list[tuple[str, str, 
     allow.
 
     `relations` (derived names; relations.sidecar_relations: the shipping rows of
-    reports/relations-<slug>.csv) becomes the optional `relations` key, written only when
+    data/reports/relations-<slug>.csv) becomes the optional `relations` key, written only when
     given. The format string is unchanged: an older ApplyTpPrototypes ignores the key."""
     pairs = fidb_pairs(slug, fidbs, allowed_dir)
     check_validation(slug, rows, validation)

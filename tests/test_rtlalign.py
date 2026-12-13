@@ -18,7 +18,6 @@ from tpfidb.tpu import Block, Entry, SystemUnit, read_system_unit
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "local/build"
-SCRIPT = ROOT / "scripts/tpalign"
 
 MOV_AH_0F = bytes([0xB4, 0x0F])
 INT_10 = bytes([0xCD, 0x10])
@@ -322,32 +321,6 @@ def test_crt_alignment_6x_and_55(slug, start):
         assert all(f":{n} " in ev for n in (443, 444, 448, 450)), ev
 
 
-def test_tpalign_cli_70(tmp_path):
-    if not _have("70"):
-        pytest.skip("Borland input absent")
-    d, rtl = _probe("70")
-    out = tmp_path / "70-Crt.csv"
-    r = subprocess.run([str(SCRIPT), "--slug", "70", "--unit", "Crt", "--exe", str(d / "PROBEUNI.EXE"),
-                        "--map", str(d / "PROBEUNI.MAP"), "--names", str(d / "NAMES.csv"),
-                        "--rtl", str(rtl), "--out", str(out)],
-                       capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip().splitlines()[-1] == (
-        "TPALIGN 70 Crt: 39 labels, anchors 20, clean 39, start 0, unplaced 0, data 0, boundary 0")
-    rows = out.read_text().splitlines()
-    assert rows[0] == ("unit,block,label,kind,line,offset,full_link,status,equal,total,prev_anchor,"
-                       "next_anchor,candidates,call_target,call_mismatch,evidence")
-    assert len(rows) == 40
-    assert all(r.split(",")[6] == "0000:" + r.split(",")[5] for r in rows[1:])
-
-
-def test_tpalign_usage_exit_2():
-    r = subprocess.run([str(SCRIPT), "--slug", "70"], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 2
-    r = subprocess.run([str(SCRIPT), "--help"], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0 and "tpalign" in r.stdout
-
-
 # --- reading code as the source spells it (8087 emulator form, prefixes, skip bytes) -------
 
 def test_fpkey_and_src_key():
@@ -578,8 +551,8 @@ def test_system_gate_reports_a_late_anchor_and_a_call_miss(rtl):
 def _sys_inputs(slug):
     rtl = ROOT / "local/round1" / ("rtl01" if slug == "701" else "rtl00")
     tpl = ROOT / "local/tp" / slug / "TURBO.TPL"
-    names = None if slug in ("70", "701") else ROOT / "reports" / f"names-{slug}.csv"
-    hand = ROOT / "inputs/hand-names-7x.csv" if slug in ("70", "701") else None
+    names = None if slug in ("70", "701") else ROOT / "data" / "reports" / f"names-{slug}.csv"
+    hand = ROOT / "data/inputs/hand-names-7x.csv" if slug in ("70", "701") else None
     return rtl, tpl, names, hand
 
 
@@ -726,80 +699,6 @@ def test_read_quarantine_rejects_duplicates(tmp_path):
     p.write_text("slug,module,reason\n")
     with pytest.raises(rtlalign.AlignError, match="header"):
         rtlalign.read_quarantine(p)
-
-
-def test_committed_quarantine_file_reads():
-    q = rtlalign.read_quarantine(ROOT / "inputs/align-quarantine.csv")
-    mods = {(s, m, "") for s in ("60-1990", "60-1991") for m in ("TGPC", "SETH", "DINT")} \
-        | {("55", "SETH", ""), ("55", "DINT", "")}
-    spans = {(s, m, a.upper()) for s in ("60-1990", "60-1991", "55") for m, a in (
-        ("LONG", "LongMul"), ("LONG", "LongDiv"), ("LONG", "LongShr"), ("LONG", "LongShl"),
-        ("STRH", "SPos"), ("TCTL", "AssignText"), ("FCTL", "AssignFile"), ("FDIR", "RenameFile"))}
-    # 5.0 (TP 5.0 round, Task 4): the failures measured with the carried and reviewed hand
-    # names, all on blocks masked-identical to 5.5's; 5.0's STRH block differs from 5.5's and
-    # SPos does not fail there
-    mods |= {("50", "SETH", ""), ("50", "DINT", "")}
-    spans |= {("50", m, a.upper()) for m, a in (
-        ("LONG", "LongMul"), ("LONG", "LongDiv"), ("LONG", "LongShr"), ("LONG", "LongShl"),
-        ("FCTL", "AssignFile"), ("TCTL", "AssignText"), ("FDIR", "RenameFile"))}
-    assert set(q) == mods | spans
-
-
-def _cli(slug, out, quarantine):
-    rtl, tpl, names, hand = _sys_inputs(slug)
-    src = (["--names-csv", str(names)] if names else
-           ["--syspas", str(rtl / "SYSTEM.PAS"), "--rtl-names", str(hand), "--rtl-version", slug])
-    return subprocess.run([str(SCRIPT), "--slug", slug, "--unit", "System", "--tpl", str(tpl),
-                           "--rtl", str(rtl), *src, "--out", str(out), "--quarantine", str(quarantine)],
-                          capture_output=True, text=True, timeout=300)
-
-
-def test_tpalign_system_cli(tmp_path):
-    if not _sys_have("60-1990"):
-        pytest.skip("Borland input absent")
-    out = tmp_path / "s.csv"
-    # covered: the committed quarantine covers every 6.0 failure, TGPC's rows are quarantined
-    r = _cli("60-1990", out, ROOT / "inputs/align-quarantine.csv")
-    assert r.returncode == 0, r.stderr
-    assert "covered by quarantine: call gate: block 5 TGPC" in r.stdout
-    assert r.stdout.strip().splitlines()[-1] == (
-        "TPALIGN 60-1990 System: 37/39 blocks mapped, 112 labels, clean 54, start 4, unplaced 7, "
-        "data 41, entry 0, boundary 0, quarantined 6")
-    rows = list(csv.DictReader(out.open()))
-    assert len(rows) == 112
-    q = {r["label"]: r["grade"] for r in rows if r["status"] == "quarantined"}
-    assert q == {"ReadText": "entry", "WriteBlanks": "entry", "WriteBuffer": "unplaced",
-                 "ReadEnd": "start", "InOutProc": "boundary", "FlushProc": "unplaced"}
-    assert {r["label"]: r["kind"] for r in rows if r["grade"] == "entry"} == {
-        "ReadText": "entry:151", "WriteBlanks": "entry:153"}
-    assert all(r["quarantine"].startswith("BP7 rewrote TGPC") for r in rows if r["status"] == "quarantined")
-    # uncovered: without the TGPC rows the call-gate failure fails the run
-    qf = tmp_path / "q.csv"
-    lines = (ROOT / "inputs/align-quarantine.csv").read_text().splitlines()
-    qf.write_text("\n".join(x for x in lines if not x.startswith("60-1990,TGPC,")) + "\n")
-    r = _cli("60-1990", out, qf)
-    assert r.returncode == 1 and "tpalign: call gate: block 5 TGPC" in r.stderr
-    assert "quarantined 0" in r.stdout
-    r = subprocess.run([str(SCRIPT), "--slug", "70", "--unit", "System", "--rtl", str(_sys_inputs("70")[0]),
-                        "--out", str(out)], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 2   # no --tpl
-
-
-def test_tpalign_stale_quarantine_row_fails(tmp_path):
-    if not _sys_have("70"):
-        pytest.skip("Borland input absent")
-    qf = tmp_path / "q.csv"
-    qf.write_text("slug,module,anchor,reason\n70,MAIN,,nothing fails here\n")
-    r = _cli("70", tmp_path / "s.csv", qf)
-    assert r.returncode == 1 and "stale quarantine row 70,MAIN" in r.stderr
-    # --rtl-version must be the slug
-    rtl, tpl, _, hand = _sys_inputs("70")
-    r = subprocess.run([str(SCRIPT), "--slug", "70", "--unit", "System", "--tpl", str(tpl), "--rtl", str(rtl),
-                        "--rtl-names", str(hand), "--rtl-version", "701", "--out", str(tmp_path / "s.csv")],
-                       capture_output=True, text=True, timeout=60)
-    assert r.returncode == 2
-    r = _cli("70", tmp_path / "s.csv", ROOT / "inputs/align-quarantine.csv")
-    assert r.returncode == 0, r.stderr
 
 
 @needs_ndisasm
@@ -996,25 +895,6 @@ def test_read_inserts(tmp_path):
         rtlalign.read_inserts(p)
 
 
-@pytest.mark.parametrize("slug,start,end,addrs", [
-    ("60-1990", 0x117, 0x1F3, ("0000:06b0", "0000:0732")),
-    ("60-1991", 0x117, 0x1F3, ("0000:06b2", "0000:0734")),
-    ("55", 0x115, 0x1F1, ("0000:1f40", "0000:1fc2"))])
-def test_tfio_inserted_in_the_tctl_block(slug, start, end, addrs):
-    if not _sys_have(slug):
-        pytest.skip("Borland input absent")
-    unit, mods, _, pl, _ = _sys(slug)
-    rtl = _sys_inputs(slug)[0]
-    ins = [i for i in rtlalign.read_inserts(ROOT / "inputs/align-inserts.csv") if i.slug == slug]
-    assert [(i.into, i.module, i.start, i.before) for i in ins] == [("TCTL", "TFIO", start, "FileRead")]
-    gate: list[str] = []
-    b, e, ipl = rtlalign.insert_placements(unit, mods, pl, ins[0], rtl, gate)
-    starts = rtlalign.block_starts(unit)
-    assert (mods[b], e, gate) == ("TCTL", end, [])
-    got = {p.label: (p.status, f"0000:{starts[b] + p.offset:04x}") for p in ipl}
-    assert got == {"FileOpen": ("start", addrs[0]), "FileAppend": ("clean", addrs[1])}
-
-
 # --- --content-map on the real releases (TP 5.0 round) -------------------------------------
 
 _CM_SLUGS = ("50", "55", "60-1990", "60-1991")
@@ -1027,7 +907,7 @@ def _cm_inputs(slug):
         pytest.skip("Borland input or ndisasm absent")
     unit = read_system_unit(tpl.read_bytes())
     named = rtlalign.named_entries(slug, unit, _CM_RTL,
-                                   ROOT / "reports" / f"names-{slug}.csv", None)
+                                   ROOT / "data" / "reports" / f"names-{slug}.csv", None)
     linked = rtlnames.link_modules((_CM_RTL / "SYSTEM.PAS").read_bytes().decode("latin-1"),
                                    {"MSDOS"})
     return unit, named, linked

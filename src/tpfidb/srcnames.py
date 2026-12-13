@@ -2,7 +2,7 @@
 
 Why it exists: tpalign (`rtlalign`) places the RTL source's labels in each version's compiled
 Crt segment and System blocks. Those placements become `pending` rows of
-inputs/rtl-names-<slug>.csv, which an independent reviewer confirms (`controller+review`)
+data/inputs/rtl-names-<slug>.csv, which an independent reviewer confirms (`controller+review`)
 before `tpnames --rtlsrc` applies them (source `rtlsrc`). This module holds the rule that turns
 placements into candidates, and the CSV schema both sides share.
 
@@ -34,7 +34,7 @@ The candidate RULE (`candidates`):
     the other is still named), and the qualified name must not already be the version's
     name elsewhere (`name <q> already at <a>`) nor another placed label's spelling (`name
     <q> is a label at <a>`). `twin_labels` lists every copy with its outcome (the scope
-    report, reports/twin-labels.csv).
+    report, twin-labels.csv, not shipped).
 Evidence (one cell, `; `-separated): the status (`start-only` for start, `entry <k>` with
 `, start-only` when the entry's body differs), the matched instruction count, the anchors,
 `block <b> = <MODULE>` and `containing entry <k> <name|unnamed>` (System; the latter for
@@ -74,7 +74,7 @@ class SrcRow:
 
 
 def read_rows(path) -> list[SrcRow]:
-    """inputs/rtl-names-<slug>.csv. Raises ValueError on a bad header, unit, unit_len,
+    """data/inputs/rtl-names-<slug>.csv. Raises ValueError on a bad header, unit, unit_len,
     address, kind, where or reviewer, an empty name or evidence, or a (unit, address) or
     (unit, name) listed twice."""
     with open(path, newline="") as f:
@@ -476,7 +476,7 @@ NOTE_PREFIX = "hand note: "
 
 
 def read_notes(path, slug: str) -> dict[tuple[str, str], str]:
-    """inputs/rtl-names-notes.csv: {(unit, label): note} of `slug`. Hand-written evidence
+    """rtl-names-notes.csv (a derivation input, not shipped): {(unit, label): note} of `slug`. Hand-written evidence
     sentences, versioned so a batch is reproducible. Raises ValueError on a bad header or
     unit, a note not starting `hand note: ` or holding `; ` (the evidence separator), or a
     (slug, unit, label) listed twice."""

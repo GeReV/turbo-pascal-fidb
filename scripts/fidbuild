@@ -23,7 +23,7 @@
 # contributed 0 functions, is an error (exit 1, message in the tail): it nearly always means
 # names were not stamped or a unit was misspelled.
 #
-# Ghidra steps (fidimport, fidbuild, fidmatch) share local/ghidra-home: run them SERIALLY.
+# Ghidra steps (fidimport, fidbuild) share local/ghidra-home: run them SERIALLY.
 #
 # Usage:
 #   scripts/fidbuild --project DIR/NAME --root FOLDER --out FILE.fidb \

@@ -101,23 +101,6 @@ def test_no_code_segment_raises():
         parse_tpmap(_map([("00000", "0000F", "DATA", "DATA")], []))
 
 
-def test_cli_writes_names_and_segments(tmp_path):
-    out, segs = tmp_path / "n.csv", tmp_path / "s.csv"
-    r = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "tpmap"), str(FIX / "tp6.map"),
-                        str(out), "--segments", str(segs)], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    assert len(read_names(out)) == 5
-    assert segs.read_text().splitlines()[:2] == ["start,stop,name,cls", "00000,00040,DEMO,CODE"]
-
-
-def test_cli_bad_map_exits_1(tmp_path):
-    bad = tmp_path / "bad.map"
-    bad.write_text("nothing here\n")
-    r = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "tpmap"), str(bad), str(tmp_path / "o.csv")],
-                       capture_output=True, text=True)
-    assert r.returncode == 1 and "Publics by Value" in r.stderr
-
-
 def test_real_tp6_hello():
     p = ROOT / "local/round1/work60/HELLO1.MAP"
     if not p.exists():

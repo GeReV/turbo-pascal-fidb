@@ -5,9 +5,9 @@
 # ///
 # tpheldout — list and stage a TP install's shipped demo programs; list the library units.
 #
-# Why it exists: round 1 (scripts/round1-build) scores the database on Borland's own demo
-# programs, picked by one rule (src/tpfidb/heldout.py), and needs the --units list taken
-# from the names CSVs rather than typed by hand. Bash cannot strip Pascal comments or parse
+# Why it exists: the build needs the --units list of the FidDb taken from the names CSVs
+# rather than typed by hand; held-out scoring (not shipped) picked Borland's own demo
+# programs by one rule (src/tpfidb/heldout.py). Bash cannot strip Pascal comments or parse
 # CSV safely, so those three jobs live here.
 #
 # Usage:

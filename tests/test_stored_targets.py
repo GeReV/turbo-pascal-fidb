@@ -279,7 +279,7 @@ def test_createstored_setvec_gap_forgets_registers(tmp_path):
         "skipped=0 rounds=0 farcall_candidates=0 farcall_kept=0 farcall_removed=0 farcall_deferred=0" in got, got
 
 
-# --- farcall split candidates (InitTurbo inside entry; reports/initturbo-split.md) ---------
+# --- farcall split candidates (InitTurbo inside entry) -----------------------------------
 
 FIDB9 = ROOT / "dist" / "r9" / "turbo-pascal-real-mode.fidb"
 

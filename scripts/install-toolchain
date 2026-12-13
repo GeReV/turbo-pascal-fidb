@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# install-toolchain — vendor Ghidra, the DOSBox-X fork and Open Watcom into git-ignored local/toolchain/.
+# install-toolchain — vendor Ghidra and the DOSBox-X fork into git-ignored local/toolchain/.
 #
 # Why it exists: tp-fidb is a standalone repo and must not depend on another project's
 # working tree. Every later task uses only the project-local copies, and toolchain.lock
 # (committed, no source paths) lets --check detect a silently modified or stale copy.
 #
 # Usage:
-#   scripts/install-toolchain --ghidra DIR --dosbox BIN --watcom DIR   # copy + write toolchain.lock
+#   scripts/install-toolchain --ghidra DIR --dosbox BIN                # copy + write toolchain.lock
 #   scripts/install-toolchain --check                                  # re-hash against toolchain.lock
 #   TPFIDB_TOOLCHAIN_ROOT=$TMPDIR/tc scripts/install-toolchain ...     # scratch install root
 #   (lock file path may be overridden with TPFIDB_TOOLCHAIN_LOCK, for scratch tests)
@@ -41,7 +41,6 @@ sha() {
 # main files whose hash is recorded, relative to each component dir
 ghidra_main="Ghidra/Features/Decompiler/os/linux_x86_64/decompile"
 dosbox_main="dosbox-x"
-watcom_main="binl64/wcl"
 
 prop() {
   grep -E "^$1=" "$2" | head -n1 | cut -d= -f2-
@@ -57,7 +56,6 @@ check() {
     case "$name" in
       ghidra) file="$root/ghidra/$ghidra_main" ;;
       dosbox-x) file="$root/dosbox-x/$dosbox_main" ;;
-      open-watcom) file="$root/open-watcom/$watcom_main" ;;
       *) echo "DRIFT $name: unknown component in lock" >&2; rc=1; continue ;;
     esac
     if [ ! -f "$file" ]; then
@@ -108,18 +106,17 @@ ldd_classify() {
   [ "$bad" = 0 ]
 }
 
-ghidra="" dosbox="" watcom="" do_check=0
+ghidra="" dosbox="" do_check=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --check) do_check=1; shift ;;
     --classify-ldd) ldd_classify || exit 5; exit 0 ;;  # test seam: ldd output on stdin; exit 0 system, 5 not
-    --ghidra|--dosbox|--watcom)
+    --ghidra|--dosbox)
       [ $# -ge 2 ] || die 2 "$1 needs an argument"
       case "$1" in
         --ghidra) ghidra="$2" ;;
         --dosbox) dosbox="$2" ;;
-        --watcom) watcom="$2" ;;
       esac
       shift 2 ;;
     *) die 2 "unknown argument: $1 (see --help)" ;;
@@ -129,16 +126,15 @@ done
 if [ "$do_check" = 1 ]; then
   check
 fi
-[ -n "$ghidra" ] && [ -n "$dosbox" ] && [ -n "$watcom" ] \
-  || die 2 "need --ghidra DIR --dosbox BIN --watcom DIR (or --check)"
+[ -n "$ghidra" ] && [ -n "$dosbox" ] \
+  || die 2 "need --ghidra DIR --dosbox BIN (or --check)"
 
 # refuse before copying anything
-for n in ghidra dosbox-x open-watcom; do
+for n in ghidra dosbox-x; do
   [ ! -e "$root/$n" ] || die 3 "$root/$n already exists"
 done
 [ -f "$ghidra/$ghidra_main" ] || die 4 "not a Ghidra install: $ghidra"
 [ -x "$dosbox" ] || die 4 "dosbox binary not executable: $dosbox"
-[ -x "$watcom/$watcom_main" ] || die 4 "not an Open Watcom tree: $watcom"
 
 # dosbox-x shared libraries must all resolve to system locations
 if ! ldd "$dosbox" | ldd_classify; then
@@ -146,23 +142,19 @@ if ! ldd "$dosbox" | ldd_classify; then
 fi
 
 install_tree ghidra "$ghidra"
-install_tree open-watcom "$watcom"
 mkdir -p "$root/dosbox-x"
 \cp -a "$dosbox" "$root/dosbox-x/$dosbox_main" || die 4 "copy of dosbox-x failed"
 
 prove "$ghidra/$ghidra_main" "$root/ghidra/$ghidra_main"
 prove "$dosbox" "$root/dosbox-x/$dosbox_main"
-prove "$watcom/$watcom_main" "$root/open-watcom/$watcom_main"
 
 props="$root/ghidra/Ghidra/application.properties"
 gver="$(prop application.version "$props") ($(prop application.build.date "$props"))"
 dver="$("$root/dosbox-x/$dosbox_main" -version 2>&1 | grep -m1 'DOSBox-X version')"
-wver="$("$root/open-watcom/$watcom_main" 2>&1 | grep -m1 'Version')"
 
 {
   echo "ghidra | $gver | $(sha "$root/ghidra/$ghidra_main")"
   echo "dosbox-x | $dver | $(sha "$root/dosbox-x/$dosbox_main")"
-  echo "open-watcom | $wver | $(sha "$root/open-watcom/$watcom_main")"
 } > "$lock.tmp.$$" || die 4 "cannot write lock"
 mv -f "$lock.tmp.$$" "$lock"
 echo "installed into $root; wrote $lock"

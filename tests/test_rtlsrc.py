@@ -197,25 +197,6 @@ def test_skipbyte_label_is_a_public_code_entry():
         ("DB", "0B8H", ("Skip",)), ("RET", "", ("Real",))]
 
 
-def test_tplabels_cli_synthetic(tmp_path):
-    rtl = tmp_path / "rtl"
-    rtl.mkdir()
-    (rtl / "SE.ASM").write_text("Ignored:\n")
-    (rtl / "AA.ASM").write_text(_p("\tPUBLIC\tFoo\nFoo:\n\tRET\nI:\tNOP\n@@1:\tNOP\nT:\tDB 1\n"))
-    (rtl / "SYSTEM.PAS").write_text("{$L AA.OBJ}\n")
-    out = tmp_path / "o.csv"
-    r = subprocess.run([str(ROOT / "scripts/tplabels"), "--rtl", str(rtl),
-                        "--out", str(out)], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines()[-1] == (
-        f"TPLABELS {rtl}: 1 modules, 4 labels (public 1, internal 1, data 1, local 1)")
-    rows = list(csv.DictReader(out.open()))
-    assert list(rows[0]) == ["module", "label", "kind", "directive", "order", "line", "link_pos", "skipbyte"]
-    assert [(x["label"], x["kind"], x["link_pos"]) for x in rows] == [
-        ("Foo", "public", "1"), ("I", "internal", "1"), ("@@1", "local", "1"), ("T", "data", "1")]
-    assert subprocess.run([str(ROOT / "scripts/tplabels")], capture_output=True).returncode == 2
-
-
 @needs_rtl
 def test_crt_label_index_rtl00():
     m = rtlsrc.parse_asm((RTL00 / "CRT.ASM").read_bytes().decode("latin-1"), "CRT")

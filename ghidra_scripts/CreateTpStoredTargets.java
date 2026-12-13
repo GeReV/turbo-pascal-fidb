@@ -46,8 +46,7 @@
 //   instruction that starts in a DIFFERENT memory block (it straddles the block boundary)
 //   and starts in F's body (Ghidra leaves the target byte itself out of F's body there).
 //   F must not be a function this script created (tagged TP_STORED_TARGET or tentative).
-//   Case (b) is how auto-analysis loses System.InitTurbo (see
-//   reports/initturbo-split.md, "Cause"): flow falls through the program's closing far call
+//   Case (b) is how auto-analysis loses System.InitTurbo: flow falls through the program's closing far call
 //   to Halt into the zero padding before the System segment, and with odd padding a junk
 //   instruction crosses into System and swallows InitTurbo's first instruction, so `entry`'s
 //   body runs on through InitTurbo. A target inside an instruction of its own block is never
@@ -107,8 +106,7 @@
 //   Example:
 //     ghidra-headless DIR NAME -import T.EXE -processor "x86:LE:16:Real Mode" \
 //         -scriptPath ghidra_scripts -preScript MzLastPage.java T.EXE mz.csv \
-//         -postScript CreateTpStoredTargets.java --fidb turbo-pascal-real-mode.fidb \
-//         -postScript ExportFidMatches.java matches.csv turbo-pascal-real-mode.fidb
+//         -postScript CreateTpStoredTargets.java --fidb turbo-pascal-real-mode.fidb
 //
 // Idempotent: a target that already holds a function is skipped, so a second run keeps the
 // same functions and creates nothing new that stays. A kept split's target holds a function,

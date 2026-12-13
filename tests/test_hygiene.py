@@ -5,12 +5,10 @@ together with its operands ("a transcript") must not appear in evidence cells,
 reports or notes. Describe the comparison in prose instead (same reserve
 constant, same comparison, same exit path), or cite `FILE:line`.
 
-Scope (controller ruling R1): `inputs/`, `reports/`, `notes/` and `README.md`.
+Scope: every CSV and Markdown file under `data/`, and `README.md`.
 Deliberately NOT scanned:
   * `tests/`: synthetic ASM written for tests is allowed (it is ours, not
     Borland's), so scanning it would only produce false positives.
-  * `docs/superpowers/`: designs and plans that describe our own tooling
-    (e.g. which interrupts a probe hooks).
 This test does not cover git history; the history is cleaned by squash merging.
 
 ALLOWLIST: an entry is allowed only for a hit that names a SINGLE instruction
@@ -24,10 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 SCAN_GLOBS = [
-    "inputs/**/*.csv",
-    "reports/**/*.csv",
-    "reports/**/*.md",
-    "notes/**/*.md",
+    "data/**/*.csv",
+    "data/**/*.md",
     "README.md",
 ]
 

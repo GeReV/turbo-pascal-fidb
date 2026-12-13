@@ -473,23 +473,6 @@ def test_read_table_kind_validation(tmp_path):
             protos.read_table(table(kind, sk, dist))
 
 
-def test_cli_refuses_reviewed_rows(tmp_path):
-    out = tmp_path / "p.csv"
-    with open(out, "w", newline="") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(protos.PROTO_HEADER)
-        w.writerow(["Crt.X", "pascal_far", "far", "", "", "", "", "CRT.INT:3", "hand",
-                    "controller+review"])
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "table", "--slug", "70",
-                        "--listfid", str(tmp_path / "none.tsv"), "--int-dir", str(tmp_path),
-                        "--rtl", str(tmp_path), "--out", str(out),
-                        "--structs", str(tmp_path / "s.csv")],
-                       capture_output=True, text=True)
-    assert r.returncode == 3 and "reviewed rows" in r.stderr, r.stderr
-
-
-# --- hand rows (Task 9) ------------------------------------------------------------------
-
 def _conv(text: str, far: bool = True, aliases=None):
     return protos.convention_layout(_decl(text), far, aliases)
 
@@ -857,29 +840,6 @@ def test_apply_hand_bad_type_is_a_value_error():
             protos.apply_hand(_hand_rows(), h)
 
 
-def test_cli_bad_hand_type_exits_1(tmp_path):
-    lf = tmp_path / "l.tsv"
-    lf.write_text("FIDFUNC\tTurbo Pascal:7.0 (1992):real-mode\tSystem.Foo\t1\t2\n")
-    idir, rtl = tmp_path / "int", tmp_path / "rtl"
-    idir.mkdir()
-    rtl.mkdir()
-    (idir / "DOS.INT").write_text(_DOS)
-    (rtl / "SE.ASM").write_text(_SE)
-    carry = tmp_path / protos.CARRY["70"][0]       # 7.0 carries interface text from here
-    carry.mkdir()
-    for u in protos.CARRY["70"][1]:
-        (carry / f"{u}.INT").write_text(f"unit {u};\ninterface\nimplementation\nend.\n")
-    hand = tmp_path / "h.csv"
-    hand.write_text(",".join(protos.HAND_HEADER) + "\nSystem.Foo,A:uint99:AX,,,,X.ASM:3\n")
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "table", "--slug", "70",
-                        "--listfid", str(lf), "--int-dir", str(idir), "--rtl", str(rtl),
-                        "--inputs", str(tmp_path), "--hand", str(hand),
-                        "--out", str(tmp_path / "p.csv"), "--structs", str(tmp_path / "s.csv")],
-                       capture_output=True, text=True)
-    assert r.returncode == 1 and "uint99" in r.stderr and "Traceback" not in r.stderr, r.stderr
-    assert not (tmp_path / "p.csv").exists()
-
-
 def test_const_floating_point_param_is_unknown():
     for t in ("Real", "Single", "Double", "Extended", "Comp"):
         d = _decl(f"procedure P(const X: {t}; var F);")
@@ -925,24 +885,6 @@ def test_filerec_offsets_match_se_asm(slug):
     d = {(s, f): o for s, f, o, _ in rows}
     assert d[("FileRec", "Handle")] == 0 and d[("FileRec", "Name")] == 48
     assert d[("TextRec", "Buffer")] == 128
-
-
-@pytest.mark.parametrize("slug", _slugs(
-    lambda s: LISTFID.exists() and _rtl(s).is_dir() and (TP / s).is_dir()))
-def test_real_table_one_row_per_name(slug):
-    names = protos.listfid_names(LISTFID, slug)
-    src = protos.load_sources(slug, TP / slug, _rtl(slug), ROOT / "inputs")
-    hand = protos.read_hand(ROOT / f"inputs/proto-hand-{slug}.csv")
-    rows = protos.rows_for(slug, names, src, hand)
-    assert [r.name for r in rows] == sorted(set(names))
-    col = {h: i for i, h in enumerate(protos.PROTO_HEADER)}
-    for r in rows:
-        assert r.kind in protos.KINDS
-        if r.source_kind != "hand":
-            assert r.source and r.kind != "unknown"
-        else:   # every hand row is filled by (a) or (b), or unknown (c)
-            assert r.basis in ("convention", "source", "unknown")
-        protos.check_cells(protos.row_cells(r), col)
 
 
 # --- gdt-spec (Task 10) ------------------------------------------------------------------
@@ -1265,17 +1207,17 @@ R9_FIDBS = [R9 / protos.COMBINED_FIDB, R9 / protos.SLUG_FIDB_FAMILY["70"]]
 R10 = ROOT / "dist" / "r10"
 
 
-def test_gdt_spec_cli_refuses_fidb_outside_r6_r7_r8(tmp_path):
-    # top level and r5, a scratch pair, and pairs split between r6/r7 and r7/r8: all refused
-    # before any FidDb is read
-    mixed = [R6 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
-    mixed78 = [R7 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
-    for bad in ([ROOT / "dist" / "turbo-pascal-real-mode.fidb",
-                 ROOT / "dist" / "r5" / "turbo-pascal-7-real-mode.fidb"], _fidbs(tmp_path),
-                mixed, mixed78):
+def test_gdt_spec_cli_refuses_a_fidb_pair_split_between_directories(tmp_path):
+    # a pair split between two directories is refused before any FidDb is read; a pair in
+    # one directory (any directory) is accepted
+    a = _fidbs(tmp_path, sub="a")
+    b = _fidbs(tmp_path, sub="b")
+    for bad in ([a[0], b[1]], [R6 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]):
         r = _gdt_cli(tmp_path, tmp_path / "spec.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9, dist/r10" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one directory" in r.stderr, r.stderr
         assert not (tmp_path / "spec.json").exists()
+    r = _gdt_cli(tmp_path, tmp_path / "spec.json", a)
+    assert r.returncode == 0, r.stderr
 
 
 @pytest.mark.skipif(not all(f.exists() for f in R7_FIDBS), reason="dist/r7 FidDbs absent")
@@ -1306,35 +1248,29 @@ def test_gdt_spec_cli_pairs_with_dist_r9(tmp_path):
     assert [f["file"] for f in json.loads(out.read_text())["fidbs"]] == [p.name for p in R9_FIDBS]
 
 
-def test_gdt_spec_cli_refuses_out_in_dist_outside_r10(tmp_path):
-    # dist/r6..r9 are read (their FidDbs pair) but never written, like dist/ and r5
+PROTECTED_OUTS = [ROOT / "dist" / "gdt-spec-test.json"] + [
+    ROOT / "dist" / f"r{n}" / "gdt-spec-test.json" for n in range(5, 11)]
+
+
+def test_cli_refuses_out_in_a_protected_release_directory(tmp_path):
+    # dist/r5..dist/r10 (the released generations' build trees) and dist/ itself are never
+    # written; their FidDbs may still be read for a pairing
     for cli in (_gdt_cli, _sidecar_cli):
-        for out in (ROOT / "dist" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r5" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r6" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r7" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r8" / "gdt-spec-test.json",
-                    ROOT / "dist" / "r9" / "gdt-spec-test.json"):
+        for out in PROTECTED_OUTS:
             assert not out.exists()
             r = cli(tmp_path, out, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
+            assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
             assert not out.exists()
-
-
-def test_cli_out_in_dist_r10_passes_the_dist_rule(tmp_path):
-    # a new dist/r10 path passes the directory rule (the run then stops at the scratch FidDb
-    # pairing, before anything is written); an existing dist/r9, r8, r7 or r6 file is refused
-    # by the directory rule first
-    out = R10 / "dist-rule-test.json"
-    assert not out.exists()
-    for cli in (_gdt_cli, _sidecar_cli):
-        r = cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r10" not in r.stderr, r.stderr
-        assert "one of dist/r6" in r.stderr, r.stderr
-        assert not out.exists()
-        for old in (R9, R8, R7, R6):
+        for old in (R10, R9, R8, R7, R6):
             r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
-            assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
+            assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
+
+
+def test_cli_out_outside_the_protected_directories_is_written(tmp_path):
+    for cli, name in ((_gdt_cli, "spec.json"), (_sidecar_cli, "sc.json")):
+        out = tmp_path / "rebuild" / name
+        r = cli(tmp_path, out, _fidbs(tmp_path))
+        assert r.returncode == 0 and out.exists(), r.stderr
 
 
 # --- the prototype sidecar (Task 11) -----------------------------------------------------
@@ -1566,19 +1502,18 @@ def test_sidecar_cli_writes_json_and_refuses_existing_out(tmp_path):
     assert r.returncode == 3 and "exists" in r.stderr
 
 
-def test_sidecar_cli_refuses_out_in_dist_outside_r10_and_fidb_outside_r6_to_r10(tmp_path):
-    for out in (ROOT / "dist" / "sidecar-test.json", ROOT / "dist" / "r5" / "sidecar-test.json",
-                ROOT / "dist" / "r6" / "sidecar-test.json", ROOT / "dist" / "r7" / "sidecar-test.json",
-                ROOT / "dist" / "r8" / "sidecar-test.json", ROOT / "dist" / "r9" / "sidecar-test.json"):
+def test_sidecar_cli_refuses_protected_out_and_a_split_fidb_pair(tmp_path):
+    for out in PROTECTED_OUTS:
+        out = out.with_name("sidecar-test.json")
         assert not out.exists()
         r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "outside dist/r10" in r.stderr, r.stderr
+        assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
         assert not out.exists()
-    mixed = [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]
-    mixed78 = [R8 / protos.COMBINED_FIDB, R7 / protos.SLUG_FIDB_FAMILY["70"]]
-    for bad in (_fidbs(tmp_path), mixed, mixed78):
+    a = _fidbs(tmp_path, sub="a")
+    b = _fidbs(tmp_path, sub="b")
+    for bad in ([a[0], b[1]], [R7 / protos.COMBINED_FIDB, R6 / protos.SLUG_FIDB_FAMILY["70"]]):
         r = _sidecar_cli(tmp_path, tmp_path / "sc.json", bad)
-        assert r.returncode == 1 and "one of dist/r6, dist/r7, dist/r8, dist/r9, dist/r10" in r.stderr, r.stderr
+        assert r.returncode == 1 and "one directory" in r.stderr, r.stderr
         assert not (tmp_path / "sc.json").exists()
 
 
@@ -2167,151 +2102,6 @@ def test_index_programs(tmp_path):
     assert protos.index_programs(tmp_path, "/Turbo Pascal/5.5/real-mode") == []
 
 
-# The Ghidra tests copy the probe project (the driver does), so local/ghidra is never opened.
-TPFID6 = ROOT / "local" / "ghidra" / "tpfid6" / "tpfid6"
-DIRGET = ["System.DirGet", "pascal_far", "far",
-          "Drive:uint8:stack+10;StrP:uint32:stack+6;StrLen:uint16:stack+4", "", "", "",
-          "A.ASM:60", "asm_arg", R]
-LONGMUL = ["System.LongMul", "register", "far", "DX_AX:uint32:DX:AX;BX_CX:uint32:BX:CX",
-           "uint32:DX:AX", "", "", "A.ASM:62", "asm_comment", R]
-
-
-def _validate_cli(tmp_path: Path, rows: list[list[str]], slug="70", program="OVERLAP.EXE"):
-    _prefs_guard()
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    table = _table(tmp_path / "t.csv", rows)
-    out = tmp_path / "v.csv"
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "validate",
-                        "--slug", slug, "--table", str(table), "--project", str(TPFID6),
-                        "--work", str(tmp_path / "work"), "--program", program,
-                        "--out", str(out)],
-                       capture_output=True, text=True, timeout=1800)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert f"VALIDATE {slug}: rows={len(rows)} " in r.stdout, r.stdout
-    with open(out, newline="") as f:
-        v = {x["name"]: x for x in csv.DictReader(f)}
-    checks = protos.read_checks(tmp_path / f"checks-{slug}.csv")
-    return v, {(c["name"], c["check"]): c for c in checks}
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_ret_size_mismatch_excludes_row(tmp_path):
-    # DirGet pops 8; a row saying 6 bytes fails ret_bytes; LongMul's true row passes
-    bad = list(DIRGET)
-    bad[3] = "Drive:uint8:stack+8;StrP:uint32:stack+4"
-    v, c = _validate_cli(tmp_path, [bad, LONGMUL])
-    assert v["System.DirGet"]["status"] == "fail"
-    assert c[("System.DirGet", "ret_bytes")]["result"] == "fail"
-    assert c[("System.DirGet", "ret_bytes")]["detail"].startswith("row 6; pops 8 at ")
-    assert c[("System.DirGet", "ret_distance")]["result"] == "pass"
-    assert c[("System.DirGet", "present")]["result"] == "pass"
-    assert v["System.LongMul"]["status"] == "pass", c
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_register_in_not_live_fails(tmp_path):
-    # LongMul with an extra In register its code never reads (SI: measured) fails in_live;
-    # its true row passes in the other test, and DirGet's true row passes here
-    bad = list(LONGMUL)
-    bad[3] = LONGMUL[3] + ";SI:uint16:SI"
-    v, c = _validate_cli(tmp_path, [DIRGET, bad])
-    assert v["System.DirGet"]["status"] == "pass", c
-    assert v["System.LongMul"]["status"] == "fail"
-    assert c[("System.LongMul", "in_live")] == _chk(
-        "System.LongMul", "OVERLAP.EXE", "in_live", "fail", "not live at entry: SI")
-    assert c[("System.LongMul", "out_written")]["result"] == "pass"
-
-
-LONGSHL = ["System.LongShl", "register", "far", "DX_AX:uint32:DX:AX;CX:uint16:CX",
-           "uint32:DX:AX", "", "", "A.ASM:63", "asm_comment", R]
-PRINTSTRING = ["System.PrintString", "register", "near", "CS_BX:uint32:CS:BX", "", "", "",
-               "A.ASM:64", "asm_comment", R]
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_pass_through_result_and_cs_override_read(tmp_path):
-    # ruling B: LongShl returns DX:AX unshifted on its zero-count path; DX and AX are both
-    # In and Out, so that path satisfies must-write. Ruling D: PrintString reads its string
-    # through a cs: override, which counts as a read of CS.
-    v, c = _validate_cli(tmp_path, [LONGSHL, PRINTSTRING])
-    assert v["System.LongShl"]["status"] == "pass", c
-    # ruling I1: credited only at the return inside the body that the zero-count path reaches
-    assert c[("System.LongShl", "out_written")]["detail"] == \
-        "DX AX at 2 return points (1 pass-through return: DX AX)"
-    assert v["System.PrintString"]["status"] == "pass", c
-    assert c[("System.PrintString", "in_live")]["detail"] == "CS BX"
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_out_only_register_unwritten_still_fails(tmp_path):
-    # the same code with DX Out only (not In): the zero-count path leaves it unwritten
-    bad = list(LONGSHL)
-    bad[3] = "AX:uint16:AX;CX:uint16:CX"
-    v, c = _validate_cli(tmp_path, [bad])
-    assert v["System.LongShl"]["status"] == "fail"
-    d = c[("System.LongShl", "out_written")]
-    assert d["result"] == "fail" and d["detail"].startswith("not written: DX at "), d
-
-
-def _table_rows(slug: str, *names: str) -> list[list[str]]:
-    rows = {r[0]: r for r in protos.read_table(ROOT / f"reports/prototypes-{slug}.csv")}
-    return [rows[n] for n in names]
-
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_prologue_thunk_needs_a_witness(tmp_path):
-    # ruling A: Graph3.Draw's own body ends in a near `ret n`; it satisfies the far row only
-    # when another row whose entry calls the same prologue target passed through the thunk
-    # path in the same program (Graph3.Arc here)
-    alone, c = _validate_cli(tmp_path / "a", _table_rows("55", "Graph3.Draw"), "55",
-                             "PROBEUNI.EXE")
-    assert alone["Graph3.Draw"]["status"] == "fail"
-    assert c[("Graph3.Draw", "ret_distance")]["detail"].startswith("far row; near return at ")
-    v, c = _validate_cli(tmp_path / "b", _table_rows("55", "Graph3.Draw", "Graph3.Arc"), "55",
-                         "PROBEUNI.EXE")
-    assert v["Graph3.Arc"]["status"] == "pass"
-    assert v["Graph3.Draw"]["status"] == "pass", c
-    assert c[("Graph3.Draw", "ret_distance")]["detail"].startswith(
-        "far via prologue thunk (first call to ")
-
-
-@pytest.mark.ghidra
-@pytest.mark.skipif(not TPFID6.with_suffix(".gpr").exists(), reason="Borland input absent")
-def test_exits_unresolved_flow_and_conservative_liveness(tmp_path):
-    rows = [
-        # I2: Int2Str has one return in its body and one reached through a jump out of it;
-        # a near row claiming 2 bytes fails at BOTH (the exit's return is checked too)
-        ["System.Int2Str", "pascal_near", "near", "X:uint16:stack+2", "", "", "", "A.ASM:70",
-         "hand", R],
-        # I2: a void pascal row on code with an unresolved computed jump fails ret_bytes
-        ["System.RandFloat", "pascal_far", "far", "", "", "", "", "A.ASM:71", "hand", R],
-        # I3: GetIORes zeroes AX first (`xor ax,ax`): a write, so an In AX is not live
-        ["System.GetIORes", "register", "", "AX:uint16:AX", "", "", "", "A.ASM:72",
-         "asm_comment", R],
-        # I3: RSin reads BX only after a call to a routine with no validated row (RealCmp),
-        # which may define it
-        ["System.RSin", "register", "far", R48, "Real48:DX:BX:AX", "", "CX;SI;DI", "A.ASM:73",
-         "asm_comment", R],
-    ]
-    v, c = _validate_cli(tmp_path, rows)
-    assert {n: x["status"] for n, x in v.items()} == dict.fromkeys(
-        ["System.Int2Str", "System.RandFloat", "System.GetIORes", "System.RSin"], "fail")
-    d = c[("System.Int2Str", "ret_bytes")]["detail"]
-    assert d.startswith("row 2; pops 0 at ") and d.count("pops 0 at ") == 2, d
-    assert d.endswith("(1 in the body, 1 via 1 hop)"), d
-    d = c[("System.RandFloat", "ret_bytes")]["detail"]
-    assert "unresolved flow at " in d, d
-    assert c[("System.GetIORes", "in_live")]["detail"] == "not live at entry: AX"
-    assert c[("System.RSin", "in_live")]["detail"] == "not live at entry: BX"
-
-
-
 # --- final-review fixes -------------------------------------------------------------------
 
 def test_gdt_spec_skips_base_names_two_units_share(tmp_path):
@@ -2362,135 +2152,10 @@ def test_gdt_spec_and_sidecar_cli_refuse_a_missing_validation_file(tmp_path):
         assert not (tmp_path / "o.json").exists()
 
 
-def test_table_cli_refuses_an_rtl_tree_of_another_version(tmp_path):
-    for slug, wrong in (("701", "rtl00"), ("70", "rtl01"), ("55", "rtl01")):
-        rtl = tmp_path / wrong
-        rtl.mkdir(exist_ok=True)
-        r = subprocess.run([sys.executable, str(ROOT / "scripts/tpprotos"), "table",
-                            "--slug", slug, "--listfid", str(tmp_path / "none.tsv"),
-                            "--int-dir", str(tmp_path), "--rtl", str(rtl),
-                            "--out", str(tmp_path / "p.csv"),
-                            "--structs", str(tmp_path / "s.csv")],
-                           capture_output=True, text=True)
-        assert r.returncode == 2 and "contradicts" in r.stderr, (slug, r.stderr)
-
-
 def test_table_rtl_tree_derives_from_the_slug():
     assert protos.rtl_tree("701", ROOT) == ROOT / "local/round1/rtl01"
     for slug in ("55", "60-1990", "60-1991", "70"):
         assert protos.rtl_tree(slug, ROOT) == ROOT / "local/round1/rtl00"
-
-
-VALIDATE_JAVA = ROOT / "ghidra_scripts" / "ValidateTpPrototypes.java"
-
-
-def test_validate_script_text_parity():
-    j = VALIDATE_JAVA.read_text()
-    assert f'FORMAT = "{protos.VALIDATE_FORMAT}";' in j
-    assert f'sb.append("{",".join(protos.CHECKS_HEADER)}\\n");' in j
-    # the driver parses `VALIDATETPPROTOTYPES OK program=<name> ...`
-    assert 'println("VALIDATETPPROTOTYPES OK program=" + prog + " rows="' in j
-    t = (ROOT / "scripts" / "tpprotos").read_text()
-    assert '"VALIDATETPPROTOTYPES "' in t and '"VALIDATETPPROTOTYPES OK "' in t
-    assert 'removeprefix("program=")' in t
-
-
-# --- MeasureGdtApply.java (Ghidra) -------------------------------------------------------
-
-MEASURE_JAVA = ROOT / "ghidra_scripts" / "MeasureGdtApply.java"
-
-
-def test_measure_gdt_apply_runs_the_gui_command():
-    """The measurement is only worth its verdict if it runs what the GUI action runs:
-    ApplyFunctionDataTypesAction passes (category, null, USER_DEFINED, true, true)."""
-    j = MEASURE_JAVA.read_text()
-    assert ("new ApplyFunctionDataTypesCmd(\n\t\t\t\t\tdtm.getRootCategory(), null, "
-            "SourceType.USER_DEFINED, true, true)") in j
-    assert ('w.println("function,entry,name,signature_before,signature_after,'
-            'definition_applied");') in j
-    # the function-count bracket refuses before anything is written or OK is printed
-    bracket = j.index("if (nfuncAfter != nfuncBefore) {\n\t\t\t\tthrow new IllegalStateException(")
-    assert bracket < j.index("new PrintWriter(tmp") < j.index('"MEASUREGDTAPPLY OK functions="')
-    header = j.split("//@category")[0]
-    for s in ("MEASUREGDTAPPLY OK functions=", "MEASUREGDTAPPLY FAILED: ",
-              "MEASUREGDTAPPLY DEFS base=", "MEASUREGDTAPPLY functions before=",
-              "MEASUREGDTAPPLY RENAMED "):
-        assert f'"{s}' in j, s                                   # printed
-        assert "//   " + s.rstrip() in header or "as " + s.rstrip() in header, s  # documented
-
-
-# a test-local Ghidra script: on a raw import, make one function per "OFFSET:NAME" argument
-MKFUNCS_JAVA = """\
-import ghidra.app.script.GhidraScript;
-import ghidra.program.model.address.Address;
-import ghidra.program.model.symbol.SourceType;
-
-public class MkFuncs extends GhidraScript {
-	@Override
-	public void run() throws Exception {
-		for (String a : getScriptArgs()) {
-			String[] p = a.split(":", 2);
-			Address at = currentProgram.getMinAddress().add(Integer.parseInt(p[0], 16));
-			disassemble(at);
-			currentProgram.getFunctionManager().createFunction(p[1], at,
-				new ghidra.program.model.address.AddressSet(at), SourceType.ANALYSIS);
-		}
-		println("MKFUNCS OK n=" + getScriptArgs().length);
-	}
-}
-"""
-
-
-def _measure(tmp_path: Path, name: str, spec: dict) -> tuple[str, dict]:
-    d = tmp_path / name
-    d.mkdir()
-    (d / "spec.json").write_text(json.dumps(spec))
-    gdt = d / f"{protos.release_stem('70')}.gdt"
-    text = _headless(d / "pb", d / "spec.json", gdt)
-    assert "BUILDTPGDT OK" in text, text[-3000:]
-    (d / "MkFuncs.java").write_text(MKFUNCS_JAVA)
-    (d / "raw.bin").write_bytes(b"\xcb" * 0x30)           # RETF at every offset
-    (d / "pm").mkdir()
-    r = subprocess.run(
-        [str(ROOT / "scripts/ghidra-headless"), str(d / "pm"), "p", "-import", str(d / "raw.bin"),
-         "-loader", "BinaryLoader", "-processor", "x86:LE:16:Real Mode", "-noanalysis",
-         "-deleteProject", "-scriptPath", f"{ROOT / 'ghidra_scripts'};{d}",
-         "-postScript", "MkFuncs.java", "0:U.Far1", "10:V.Far1", "20:U.Near1",
-         "-postScript", "MeasureGdtApply.java", str(gdt), str(d / "m.csv")],
-        capture_output=True, text=True, timeout=600)
-    text = r.stdout + r.stderr
-    assert "MKFUNCS OK n=3" in text and "MEASUREGDTAPPLY OK" in text, text[-4000:]
-    with open(d / "m.csv", newline="") as f:
-        return text, {x["name"]: x for x in csv.DictReader(f)}
-
-
-@pytest.mark.ghidra
-def test_measure_gdt_apply_bare_name_matching(tmp_path):
-    """Synthetic: the archive names definitions by the bare name, so V.Far1 gets U's Far1
-    when V has none, and neither gets anything when V's Far1 differs."""
-    _prefs_guard()
-    cat = "/TP-RTL/7.0 (1992)"
-    text, m = _measure(tmp_path, "one", _spec(tmp_path))
-    assert "MEASUREGDTAPPLY OK functions=3 changed=3" in text, text[-3000:]
-    assert m["U.Far1"]["definition_applied"] == f"{cat}/U/Far1"
-    assert m["V.Far1"]["definition_applied"] == f"{cat}/U/Far1"      # the other unit's
-    assert m["U.Near1"]["definition_applied"] == f"{cat}/U/Near1"
-    assert {x["function"] for x in m.values()} == {"existing"}
-
-    rows = GDT_ROWS + [["V.Far1", "pascal_far", "far", "A:uint16:stack+4", "", "", "",
-                        "V.PAS:1", "pas_interface", R]]
-    spec = protos.gdt_spec("70", protos.read_table(_table(tmp_path / "p2.csv", rows)),
-                           protos.read_structs(_structs_csv(tmp_path / "s2.csv")),
-                           protos.read_validation(_validation(
-                               tmp_path / "v2.csv", GDT_PASS + [("70", "V.Far1", "pass")],
-                               rows), "70"),
-                           _fidbs(tmp_path, sub="r6b"), tmp_path / "r6b",
-                           keep_shared_base_names=True)
-    text, m = _measure(tmp_path, "two", spec)
-    assert "MEASUREGDTAPPLY DEFS" in text and "shared=1" in text, text[-3000:]
-    assert m["U.Far1"]["definition_applied"] == "none (multiple definitions)"
-    assert m["V.Far1"]["definition_applied"] == "none (multiple definitions)"
-    assert m["U.Near1"]["definition_applied"] == f"{cat}/U/Near1"
 
 
 def test_asm_results_override_sets_a_result_and_refuses_when_stale():
@@ -2506,104 +2171,3 @@ def test_asm_results_override_sets_a_result_and_refuses_when_stale():
                                            source_kind="asm_arg", distance="far"))
     with pytest.raises(ValueError, match="ASM_RESULTS"):
         protos._asm_result(protos.ProtoRow("Crt.CrtRead", source_kind="hand"))
-
-
-# --- ruling C1: INT 21h with a constant DOS file-handle function writes AX ----------------
-
-# a test-local Ghidra script: disassemble and create a function (with its flow body) per
-# "OFFSET:NAME" argument
-MKFLOWFUNCS_JAVA = """\
-import ghidra.app.script.GhidraScript;
-import ghidra.program.model.address.Address;
-
-public class MkFlowFuncs extends GhidraScript {
-	@Override
-	public void run() throws Exception {
-		for (String a : getScriptArgs()) {
-			String[] p = a.split(":", 2);
-			Address at = currentProgram.getMinAddress().add(Integer.parseInt(p[0], 16));
-			disassemble(at);
-			if (createFunction(at, p[1]) == null) {
-				throw new IllegalStateException("no function at " + at);
-			}
-		}
-		println("MKFLOWFUNCS OK n=" + getScriptArgs().length);
-	}
-}
-"""
-
-# name -> (offset, code). Every function ends in a far return and returns AX (pascal_far, no
-# parameters), except T.Live, a register row reading BL after the INT.
-DOS_FUNCS = {
-    "T.AhImm": (0x00, "b43f" "cd21" "cb"),          # AH := 3Fh (read); INT 21h
-    "T.AxImm": (0x10, "b8023d" "cd21" "cb"),        # AX := 3D02h (AH = 3Dh, open)
-    "T.AhReg": (0x20, "88dc" "cd21" "cb"),          # AH := BL: not a constant
-    "T.OtherBlock": (0x30, "b43f" "eb00" "cd21" "cb"),  # the INT starts a new block
-    "T.NotHandle": (0x40, "b409" "cd21" "cb"),      # AH := 09h: not a handle function
-    "T.Int16": (0x50, "b43f" "cd16" "cb"),          # INT 16h, not 21h
-    "T.Live": (0x60, "b43f" "cd21" "88d8" "cb"),    # BL read after the INT
-    "T.AhAdd": (0x70, "b43f" "80c400" "cd21" "cb"),  # AH := 3Fh, then ADD AH, 0: not a copy
-    "T.CallBetween": (0x80, "b43f" "e80600" "cd21" "cb"),  # a CALL (to a RETF) in between
-}
-
-
-@pytest.mark.ghidra
-def test_dos_handle_int21_writes_ax_for_must_write_only(tmp_path):
-    _prefs_guard()
-    code = bytearray(b"\xcb" * 0x90)
-    for off, hexcode in DOS_FUNCS.values():
-        b = bytes.fromhex(hexcode)
-        code[off:off + len(b)] = b
-    (tmp_path / "raw.bin").write_bytes(bytes(code))
-    (tmp_path / "MkFlowFuncs.java").write_text(MKFLOWFUNCS_JAVA)
-    rows = [{"name": n, "kind": "pascal_far", "distance": "far", "bytes": 0, "in": [],
-             "out": ["AX"]} for n in DOS_FUNCS if n != "T.Live"]
-    rows.append({"name": "T.Live", "kind": "register", "distance": "far", "bytes": 0,
-                 "in": ["BL"], "out": ["AX"]})
-    spec = {"format": protos.VALIDATE_FORMAT, "slug": "70",
-            "library": protos.SLUG_LIBRARY["70"], "callees": {}, "rows": rows}
-    (tmp_path / "spec.json").write_text(json.dumps(spec))
-    (tmp_path / "pm").mkdir()
-    folder = f"p/Turbo Pascal/{protos.SLUG_LIBRARY['70']}/real-mode"
-    # import and make the functions; then validate the saved program (the validator reads
-    # its project folder, which an import in progress does not have yet)
-    r = subprocess.run(
-        [str(ROOT / "scripts/ghidra-headless"), str(tmp_path / "pm"), folder,
-         "-import", str(tmp_path / "raw.bin"), "-loader", "BinaryLoader",
-         "-processor", "x86:LE:16:Real Mode", "-noanalysis",
-         "-scriptPath", f"{ROOT / 'ghidra_scripts'};{tmp_path}",
-         "-postScript", "MkFlowFuncs.java",
-         *[f"{off:x}:{n}" for n, (off, _) in DOS_FUNCS.items()]],
-        capture_output=True, text=True, timeout=600)
-    text = r.stdout + r.stderr
-    assert f"MKFLOWFUNCS OK n={len(DOS_FUNCS)}" in text, text[-4000:]
-    r = subprocess.run(
-        [str(ROOT / "scripts/ghidra-headless"), str(tmp_path / "pm"), folder,
-         "-process", "raw.bin", "-readOnly", "-noanalysis",
-         "-scriptPath", str(ROOT / "ghidra_scripts"),
-         "-postScript", "ValidateTpPrototypes.java", str(tmp_path / "spec.json"),
-         str(tmp_path / "out.csv")],
-        capture_output=True, text=True, timeout=600)
-    text = r.stdout + r.stderr
-    assert "VALIDATETPPROTOTYPES OK program=raw.bin rows=9 pass=2 fail=7" in text, text[-4000:]
-    c = {(x["name"], x["check"]): x for x in protos.read_checks(tmp_path / "out.csv")}
-    for n in ("T.AhImm", "T.AxImm"):
-        assert c[(n, "result_written")]["result"] == "pass", c[(n, "result_written")]
-        assert c[(n, "result_written")]["detail"] == "AX at 1 return point"
-    for n in ("T.AhReg", "T.OtherBlock", "T.NotHandle", "T.Int16", "T.AhAdd", "T.CallBetween"):
-        d = c[(n, "result_written")]
-        assert d["result"] == "fail", d
-        assert d["detail"].startswith("not written: AX at ") and \
-            d["detail"].endswith("(body has INT)"), d
-    # liveness is unchanged: the credited INT still clobbers, so BL read after it is not live
-    assert c[("T.Live", "in_live")]["detail"] == "not live at entry: BL"
-    assert c[("T.Live", "out_written")]["result"] == "pass"
-
-
-def test_dos_handle_functions_documented():
-    j = VALIDATE_JAVA.read_text()
-    header = j.split("//@category")[0]
-    for f in ("3Ch", "3Dh", "3Eh", "3Fh", "40h", "41h", "42h", "44h", "45h", "46h", "56h",
-              "57h", "5Ah", "5Bh", "68h"):
-        assert f in header, f
-        assert f"0x{f[:-1].lower()}" in j, f

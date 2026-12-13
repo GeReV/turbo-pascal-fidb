@@ -391,7 +391,7 @@ def test_real_tp70_seeds(tmp_path):
 
 
 def test_cli_tiers_names_system_and_flags_noreturn_seed(tmp_path):
-    """6.0: --tiers (full-link tier names, reports/names-60-1990.csv) names System through
+    """6.0: --tiers (full-link tier names, data/reports/names-60-1990.csv) names System through
     the EXE's own entries; the seeds then carry the no-return flag of a NORETURN_NAMES entry."""
     exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
     tiers = tmp_path / "tiers.csv"
@@ -434,7 +434,7 @@ def test_cli_rtl_names_needs_version_and_syspas(tmp_path):
 
 
 def test_real_tp70_rtl_names_only_reviewed_rows(tmp_path):
-    """Reviewed rows of inputs/hand-names-7x.csv name entries > 154 (source rtl); pending
+    """Reviewed rows of data/inputs/hand-names-7x.csv name entries > 154 (source rtl); pending
     rows name nothing; an rtl entry on an already named address is dropped."""
     _need(WORK70 / "OVERLAP.EXE", TP70 / "TURBO.TPL", SYSPAS)
     hand = tmp_path / "h.csv"

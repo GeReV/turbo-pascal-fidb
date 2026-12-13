@@ -9,7 +9,6 @@ from tpfidb import srcnames
 from tpfidb.srcnames import HEADER, AlignRow, SrcRow, candidates, read_rows, reviewed
 
 ROOT = Path(__file__).parent.parent
-SCRIPT = ROOT / "scripts" / "tpsrcnames"
 
 
 def _csv(tmp_path, *rows, header=",".join(HEADER)):
@@ -166,34 +165,6 @@ def test_long_mnemonic_runs_are_counted_not_listed():
                   "after :231 extra 8 instructions"]
 
 
-def _run(*args):
-    return subprocess.run([sys.executable, "-I", str(SCRIPT), *map(str, args)],
-                          capture_output=True, text=True)
-
-
-def test_tpsrcnames_refuses_to_overwrite_reviewed_rows(tmp_path):
-    out = tmp_path / "rtl-names-70.csv"
-    out.write_text(",".join(HEADER) + "\n" + GOOD.replace("pending", "controller+review") + "\n")
-    before = out.read_bytes()
-    r = _run("--slug", "70", "--align", tmp_path / "a.csv", "--existing", tmp_path / "n.csv",
-             "--known", tmp_path / "k.txt", "--rtl", tmp_path, "--tpl", tmp_path / "T.TPL",
-             "--exe", tmp_path / "P.EXE", "--map", tmp_path / "P.MAP",
-             "--rtl-names", tmp_path / "h.csv", "--dump-dir", tmp_path / "d", "--out", out)
-    assert r.returncode == 3, r.stderr
-    assert "controller+review" in r.stderr
-    assert out.read_bytes() == before
-
-
-def test_tpsrcnames_usage_exits_2(tmp_path):
-    assert _run("--slug", "70").returncode == 2
-    r = _run("--slug", "70", "--align", tmp_path / "a.csv", "--existing", tmp_path / "n.csv",
-             "--known", tmp_path / "k.txt", "--rtl", tmp_path, "--tpl", tmp_path / "T.TPL",
-             "--exe", tmp_path / "P.EXE", "--map", tmp_path / "P.MAP",
-             "--rtl-names", tmp_path / "h.csv", "--dump-dir", tmp_path / "d",
-             "--notes", tmp_path / "missing.csv", "--out", tmp_path / "o.csv")
-    assert r.returncode == 2 and "missing.csv" in r.stderr
-
-
 def test_break_row_needs_a_near_ret_before_init():
     crt = bytes([0x55, 0x89, 0xE5, 0x5D, 0xC3, 0xCB, 0x90])
     row, why = srcnames.break_row(crt, 5, {}, 129)
@@ -241,115 +212,8 @@ def test_other_version_names_only_differing_names():
         ("System", "MAIN", "Int23Handler"): [("70", "LibEntry")]}
 
 
-def _need(*paths):
-    if not all(p.exists() for p in paths):
-        pytest.skip("Borland input absent")
-
-
 TCTL_FILES = {"55": ("201c", "204c", "2071", "2091"), "60-1990": ("078c", "07bc", "07e1", "0801"),
               "60-1991": ("078e", "07be", "07e3", "0803")}
-
-
-@pytest.mark.parametrize("slug", ["50", "55", "60-1990", "60-1991", "70", "701"])
-def test_real_tpsrcnames_batches(tmp_path, slug):
-    """The real CLI path (7.x full-link existing names, Crt existing names, Break gate,
-    hand notes), every version: 7.x gets Break and drops Int23Handler on LibEntry's address;
-    5.5/6.0 have the TCTL file routines (5.5 also the five open-gap entries) and DoFunction's
-    hand note; and the run, with --qualify-twins (TP 5.0 spec addendum), reproduces the
-    committed batch, every column but reviewer. 5.0 is made with --content-map (README
-    "TP 5.0 RTL-source rows") from local/r10/align-cm; its Str2Real row (entry 144, start-only)
-    is in the batch since the user reversed ruling 10 (notes/STATE.md). The --known list is a dummy:
-    it only picks among aliases, and the batches are the same with it."""
-    _need(ROOT / "local" / "tp" / slug / "TURBO.TPL")
-    import shutil
-    if shutil.which("ndisasm") is None:
-        pytest.skip("host ndisasm absent")
-    b = ROOT / "local" / "build" / slug / "PROBEUNI"
-    rtl = "rtl01" if slug == "701" else "rtl00"
-    al = ROOT / "local" / ("r10/align-cm" if slug == "50" else "r6/align")
-    _need(b / "PROBEUNI.EXE", al / f"{slug}-System.csv", al / f"{slug}-Crt.csv",
-          ROOT / "local" / "round1" / rtl / "SYSTEM.PAS")
-    known = tmp_path / "known.txt"
-    known.write_text("LibEntry\nHaltError\n")
-    out = tmp_path / f"rtl-names-{slug}.csv"
-    seven = slug in ("70", "701")
-    extra = ["--qualify-twins"]
-    extra += [] if seven else ["--names-csv", ROOT / "reports" / f"names-{slug}.csv"]
-    if slug == "50":
-        _need(al / "50-System-TFIO.csv")
-        extra += ["--content-map", "--align", al / "50-System-TFIO.csv"]
-        extra += [x for s in ("55", "60-1990", "60-1991", "70", "701") for x in ("--other", s)]
-    elif not seven:
-        extra += ["--align", _tfio_align(slug, tmp_path)]
-    r = _run("--slug", slug, "--align", al / f"{slug}-Crt.csv", "--align", al / f"{slug}-System.csv",
-             "--rtl-names", ROOT / "inputs" / "hand-names-7x.csv", "--existing", b / "NAMES.csv",
-             "--exe", b / "PROBEUNI.EXE", "--map", b / "PROBEUNI.MAP",
-             "--tpl", ROOT / "local" / "tp" / slug / "TURBO.TPL",
-             "--rtl", ROOT / "local" / "round1" / rtl, "--known", known,
-             "--dump-dir", tmp_path / "dump", "--out", out, *extra)
-    assert r.returncode == 0, r.stderr
-    rows = {(x.unit, x.name): x for x in read_rows(out)}
-    if slug == "50":
-        assert rows[("System", "Real2Str")].kind == "entry:143"
-    elif seven:
-        brk = rows[("Crt", "Break")]
-        assert (brk.address, brk.kind, brk.where) == ("0000:0000", "pas", "CRT.PAS:129")
-        assert "not proposed System Int23Handler: address named LibEntry" in r.stdout.splitlines()
-    else:
-        want = dict(zip(("FileRead", "FileWrite", "FileWrDev", "FileClose"),
-                        (f"0000:{a}" for a in TCTL_FILES[slug])))
-        if slug == "55":
-            want |= {"PrintString": "0000:0194", "Terminate": "0000:00dc",
-                     "RSin": "0000:0ddc", "RLn": "0000:0e67", "RArcTan": "0000:0fb3"}
-        assert {n: rows[("System", n)].address for n in want} == want
-        note = srcnames.read_notes(ROOT / "inputs" / "rtl-names-notes.csv", slug)
-        assert note[("System", "DoFunction")] in rows[("System", "DoFunction")].evidence
-    for x in rows.values():
-        assert (tmp_path / "dump" / f"{x.unit}-{x.address.replace(':', '_')}-{x.name}.txt").is_file()
-        if x.evidence.startswith("start-only") or ", start-only" in x.evidence:
-            # ruling 5: name each place where the body differs (a `:<line>` part)
-            assert any(re.search(r"(^|\s):\d", p) for p in x.evidence.split("; ")[3:]), x
-    def key(x):   # every column but reviewer; the dump path depends on --dump-dir
-        return (x.unit, x.unit_len, x.address, x.name, x.kind, x.where,
-                re.sub(r"; dump \S+$", "", x.evidence))
-    committed = read_rows(ROOT / "inputs" / f"rtl-names-{slug}.csv")
-    # the TFIO rows (file-routines work) carry their stored-offset anchors after the
-    # generated evidence: compare that prefix
-    ins = {x.name: x for x in committed if "inserted (align-inserts)" in x.evidence
-           and slug != "50"}     # 5.0's TFIO rows carry no stored-offset suffix
-    assert set(ins) == (set() if seven or slug == "50" else {"FileOpen", "FileAppend"})
-    for n, x in ins.items():
-        got = key(rows.pop(("System", n)))
-        assert key(x)[:6] == got[:6]
-        assert x.evidence.startswith(got[6] + "; "), n
-    # rows placed through a stored-offset relation (derived-names work), not by the aligner:
-    # 6.0 HeapFailure, which tpalign leaves unplaced, so the CLI never proposes it
-    rel = {x.name for x in committed if x.evidence.startswith("stored-offset relation: ")}
-    assert rel == (set() if slug in ("50", "55", "70", "701") else {"HeapFailure"})
-    assert not rel & {n for _, n in rows}
-    if slug == "50":   # ruling 10 reversed by the user: Str2Real is in the batch
-        assert rows[("System", "Str2Real")].kind == "entry:144"
-    twins = {n for (_, n) in rows if n.startswith(("DF48_", "DF87_"))}
-    assert twins == {f"{m}_{n}" for m in ("DF48", "DF87")
-                     for n in ("GetDigit", "DigitStr", "Power10")}
-    assert {key(x) for x in rows.values()} == {key(x) for x in committed
-                                               if x.name not in ins and x.name not in rel}
-
-
-def _tfio_align(slug, tmp_path):
-    """The TFIO insert CSV of a 5.5/6.0 slug, as tpalign writes it (inputs/align-inserts.csv)."""
-    from tpfidb import rtlalign, rtlnames, tpu
-    rtl = ROOT / "local" / "round1" / "rtl00"
-    unit = tpu.read_system_unit((ROOT / "local" / "tp" / slug / "TURBO.TPL").read_bytes())
-    named = rtlalign.named_entries(slug, unit, rtl, ROOT / "reports" / f"names-{slug}.csv", None)
-    linked = rtlnames.link_modules((rtl / "SYSTEM.PAS").read_bytes().decode("latin-1"), {"MSDOS"})
-    mods, _ = rtlalign.block_modules(unit, named, rtl, linked)
-    pl = rtlalign.system_placements(unit, named, mods, rtl)
-    ins = [i for i in rtlalign.read_inserts(ROOT / "inputs" / "align-inserts.csv") if i.slug == slug]
-    _, _, ipl = rtlalign.insert_placements(unit, mods, pl, ins[0], rtl)
-    out = tmp_path / f"{slug}-System-TFIO.csv"
-    out.write_text(rtlalign.insert_csv(ipl, rtlalign.block_starts(unit)))
-    return out
 
 
 def test_read_notes(tmp_path):
@@ -395,22 +259,6 @@ def test_trailing_code_after_the_matched_body_does_not_count():
     ev = ("after :10 extra NOP NOP; :11 MOV -> SUB; :12 MOV -> MOV MOV (split); "
           ":14 RET -> RETF")
     assert srcnames.unmatched_code(ev, [10, 11, 12, 13, 14]) == 2 + 1 + 1
-
-
-@pytest.mark.skipif(not all((ROOT / "local" / "r6" / "align" / f"{s}-System.csv").is_file()
-                            for s in ("55", "60-1990", "60-1991", "70", "701"))
-                    or not (ROOT / "local" / "tp" / "55" / "TURBO.TPL").is_file(),
-                    reason="Borland input absent")
-def test_real_weak_start_rule_removes_exactly_three_rows():
-    """The ruling removes Check8086 (60-1990, 60-1991) and Overflow (55) and nothing else."""
-    import runpy
-    ns = runpy.run_path(str(SCRIPT), run_name="tpsrcnames_test")
-    hit = []
-    for s in ("55", "60-1990", "60-1991", "70", "701"):
-        v = ns["_layout"](s, ROOT / "inputs" / "hand-names-7x.csv")
-        _, np = candidates(v.rows, v.existing, set())
-        hit += [(s, lab) for lab, why in np if why.startswith("weak start")]
-    assert sorted(hit) == [("55", "Overflow"), ("60-1990", "Check8086"), ("60-1991", "Check8086")]
 
 
 def test_read_align_takes_an_inserted_modules_own_column(tmp_path):

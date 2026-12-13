@@ -4,8 +4,7 @@
 # Why it exists: under the command sandbox /tmp is read-only and the user's XDG dirs are
 # not writable, so a bare analyzeHeadless fails writing its temp and settings files. This
 # points the JVM temp dir at $TMPDIR and Ghidra's user settings/cache at local/ghidra-home/
-# (git-ignored), without editing the Ghidra install. Adapted from an earlier wrapper; see
-# notes/REUSED.md.
+# (git-ignored), without editing the Ghidra install. Adapted from an earlier wrapper.
 #
 # Usage:
 #   scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -import FILE ...   # any analyzeHeadless args

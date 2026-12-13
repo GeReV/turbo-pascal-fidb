@@ -39,7 +39,7 @@ Statuses (one `Placement` per label that is not `@@` local):
   anchor    an anchor whose own instruction does not align: its offset is the anchor offset
             (the map's), not a measurement;
   entry     (System) a placed label on the offset of an UNNAMED TPU entry; `entry` = its index.
-  quarantined (System) every row of a (slug, module) listed in inputs/align-quarantine.csv,
+  quarantined (System) every row of a (slug, module) listed in align-quarantine.csv (a derivation input, not shipped),
             whose gate failure is a verified version difference (`apply_quarantine`); the
             status it would have is kept in `grade`. A quarantined row NEVER names anything:
             Task 4 (srcnames) does not propose it.
@@ -771,7 +771,7 @@ def named_entries(slug: str, unit: SystemUnit, rtl: Path, names_csv: Path | None
                   hand7x: Path | None) -> dict[int, str]:
     """{entry index: name} of the System entries already named. 7.x (names_csv None): the
     k-th MSDOS external of the RTL's SYSTEM.PAS, plus that version's reviewed rows of
-    hand7x (inputs/hand-names-7x.csv). 5.5/6.0: the System rows of reports/names-<slug>.csv,
+    hand7x (data/inputs/hand-names-7x.csv). 5.5/6.0: the System rows of data/reports/names-<slug>.csv,
     each naming every entry at its full-link address (an address with no entry raises)."""
     if names_csv is not None:
         by_addr: dict[str, list[int]] = {}
@@ -1010,7 +1010,7 @@ _GATE_DATA = re.compile(r"^data: block (\d+) (\w+) span (\S*): ")
 
 
 def read_quarantine(path) -> dict[tuple[str, str, str], str]:
-    """inputs/align-quarantine.csv: {(slug, MODULE, ANCHOR or ""): reason}. An empty anchor
+    """align-quarantine.csv (a derivation input, not shipped): {(slug, MODULE, ANCHOR or ""): reason}. An empty anchor
     quarantines the whole module; an anchor, only the rows of its span (from it to the next
     anchor). Raises on a bad header, an empty slug/module/reason, or a key listed twice."""
     with open(path, newline="") as f:
@@ -1098,7 +1098,7 @@ def system_csv(placements: list[Placement], block_start: list[int]) -> str:
 #
 # A version's TPU may hold a module's code inside another module's block: 5.5 and 6.0 have no
 # TFIO block, and the code of 7.x's TFIO.ASM (FileOpen, FileAppend) sits in the TCTL block
-# between DoFunction and FileRead. inputs/align-inserts.csv lists each such case (INSERT_HEADER:
+# between DoFunction and FileRead. align-inserts.csv (a derivation input, not shipped) lists each such case (INSERT_HEADER:
 # slug, into = the block's module, module = the inserted one, start = the block offset where
 # the inserted code begins, before = the into-module label that follows it, reason); the
 # inserted module is aligned alone in [start, placed offset of `before`) with no anchors, as
@@ -1118,7 +1118,7 @@ class Insert:
 
 
 def read_inserts(path) -> list[Insert]:
-    """inputs/align-inserts.csv. Raises on a bad header, an empty field, a start that is not
+    """align-inserts.csv (a derivation input, not shipped). Raises on a bad header, an empty field, a start that is not
     hex, or a (slug, module) listed twice."""
     with open(path, newline="") as f:
         r = csv.reader(f)

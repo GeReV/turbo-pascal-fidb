@@ -194,7 +194,7 @@ def test_check_probe_every_relation_every_probe(slug, tmp_path):
             continue
         truth = tmp_path / f"{d.name}.csv"
         write_names(relations.truth_rows(exes[0], tpl, d / "NAMES.csv",
-                                         ROOT / "inputs" / f"rtl-names-{slug}.csv"), truth)
+                                         ROOT / "data" / "inputs" / f"rtl-names-{slug}.csv"), truth)
         for r in rels:
             st, detail = relations.check_probe(r, exes[0], truth)
             assert st != "fail", (d.name, r.target, detail)
@@ -262,52 +262,6 @@ def test_score_heldout_right_wrong_untruthed_absent(tmp_path):
     other = Relation("70", "System.Setup", "setvec", 0x23, None, None, "System.OnAlpha", "K:1",
                      "m")
     assert relations.score_heldout(other, exe, _truth(("1000:0000", "Setup")))[0] == "skipped"
-
-
-def _heldout_cli(tmp_path, rows, *extra):
-    import subprocess
-    from tpfidb.names import write_names
-    d = tmp_path / "work" / "held" / "70" / "PROG"
-    _program(d)
-    write_names(_truth(*rows), d / "TRUTH.csv")
-    rel = tmp_path / "relations-70.csv"
-    rel.write_text(",".join(relations.CSV_HEADER) + "\n"
-                   "System.Setup,setvec,0x24,,,System.OnAlpha,K.ASM:1,m,1,0,0,0,yes\n")
-    rtl = tmp_path / "rtl.csv"
-    rtl.write_text("unit,unit_len,address,name,kind,where,evidence,reviewer\n")
-    out = tmp_path / "ho.csv"
-    r = subprocess.run([str(ROOT / "scripts" / "tprelations"), "heldout", "--slug", "70",
-                        "--work", str(tmp_path / "work"), "--relations", str(rel),
-                        "--tp-dir", str(tmp_path), "--rtl-csv", str(rtl), "--out", str(out),
-                        *extra], capture_output=True, text=True, timeout=300)
-    return r, out
-
-
-@needs_ndisasm
-def test_tprelations_heldout_cli_gates(tmp_path):
-    r, out = _heldout_cli(tmp_path, [("1000:0000", "Setup"), ("1000:0040", "OnAlpha")])
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip().endswith(
-        "programs=1 right=1 wrong=0 untruthed=0 skipped=0 absent=0")
-    assert out.read_text().splitlines()[1] == "System.Setup,System.OnAlpha,1,0,0,0,0"
-    # a wrong target fails the gate, counted as wrong
-    r, _ = _heldout_cli(tmp_path, [("1000:0000", "Setup"), ("1000:0050", "OnAlpha")])
-    assert r.returncode == 1 and "wrong=1 untruthed=0 skipped=0" in r.stdout, r.stdout
-    assert "WRONG PROG" in r.stderr
-    # untruthed fails unless listed with a reason
-    r, _ = _heldout_cli(tmp_path, [("1000:0000", "Setup")])
-    assert r.returncode == 1 and "untruthed=1" in r.stdout and "UNTRUTHED PROG" in r.stderr
-    ok = tmp_path / "ok.csv"
-    ok.write_text("program,installer,target,reason\nPROG,System.Setup,System.OnAlpha,why\n")
-    r, _ = _heldout_cli(tmp_path, [("1000:0000", "Setup")], "--untruthed-ok", str(ok))
-    assert r.returncode == 0, r.stderr
-    # a listed row that does not occur is a stale claim
-    r, _ = _heldout_cli(tmp_path, [("1000:0000", "Setup"), ("1000:0040", "OnAlpha")],
-                        "--untruthed-ok", str(ok))
-    assert r.returncode == 1 and "UNUSED" in r.stderr
-    # an absent installer passes
-    r, _ = _heldout_cli(tmp_path, [("1000:0000", "Main")])
-    assert r.returncode == 0 and "absent=1" in r.stdout, r.stderr
 
 
 def test_truth_rows_drops_detection_gated_rows(tmp_path):

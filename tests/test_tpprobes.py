@@ -93,9 +93,45 @@ def test_tpprobes_skips_rejects_unknown_slug():
 
 
 def test_probe_list_includes_probetvx():
-    """PROBETVX is in tpprobes' probe list and in round1-build's list for every TV slug."""
+    """PROBETVX is in tpprobes' probe list for every TV slug."""
     text = SCRIPT.read_text()
     assert "PROBETV PROBETVX PROBE7X)" in text
     assert (ROOT / "probes" / "PROBETVX.PAS").is_file()
-    build = (ROOT / "scripts" / "round1-build").read_text()
-    assert "PROBETV PROBETVX PROBE7X" in build
+
+
+def _guard_tree(tmp_path):
+    """A copy of tpprobes in a tree that mirrors the repository's protected paths, each holding
+    a SENTINEL, with a stand-in TP install: only the --out guard stands between a protected
+    --out and its `rm -rf`."""
+    (tmp_path / "scripts").mkdir()
+    copy = tmp_path / "scripts" / "tpprobes"
+    copy.write_bytes(SCRIPT.read_bytes())
+    copy.chmod(0o755)
+    tp = tmp_path / "local" / "tp" / "70"
+    tp.mkdir(parents=True)
+    (tp / "TPC.EXE").write_text("stand-in")
+    for d in ("dist/r10", "dist/r5", "local/round1"):
+        (tmp_path / d).mkdir(parents=True)
+    sentinels = [tmp_path / d / "SENTINEL" for d in ("dist/r10", "dist/r5", "local/tp/70",
+                                                    "local/round1", ".")]
+    for s in sentinels:
+        s.write_text("keep")
+    return copy, sentinels
+
+
+@pytest.mark.parametrize("out", ["dist/r10", ".", "dist", "local/tp/70", "local", "dist/r5/x",
+                                 "local/round1", "ABS:dist/r10", "ABS:local/tp", "LINK:70"])
+def test_tpprobes_refuses_a_protected_out(tmp_path, out):
+    copy, sentinels = _guard_tree(tmp_path)
+    if out.startswith("ABS:"):
+        out = str(tmp_path / out[4:])
+    elif out.startswith("LINK:"):
+        # a symlink elsewhere that resolves into local/tp: judged on the realpath
+        (tmp_path / "link").symlink_to(tmp_path / "local" / "tp")
+        out = str(tmp_path / "link" / out[5:])
+    r = subprocess.run([str(copy), "70", "--tp", str(tmp_path / "local" / "tp" / "70"),
+                        "--out", out], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert r.returncode == 2, (out, r.stdout, r.stderr)
+    assert "refusing" in r.stderr
+    for s in sentinels:
+        assert s.read_text() == "keep", f"{s} was removed for --out {out}"

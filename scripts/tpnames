@@ -15,22 +15,22 @@
 #   scripts/tpnames --exe OVERLAP.EXE --map OVERLAP.MAP --tpl local/tp/70/TURBO.TPL \
 #       --syspas SYSTEM.PAS --int-dir local/tp/70 --out names.csv --entries entries.csv \
 #       [--seeds seeds.csv]
-#   scripts/tpnames ... --tiers reports/names-60-1990.csv     # 6.0: System from the tiers
-#   scripts/tpnames ... --syspas SYSTEM.PAS --rtl-names inputs/hand-names-7x.csv --rtl-version 70
+#   scripts/tpnames ... --tiers data/reports/names-60-1990.csv     # 6.0: System from the tiers
+#   scripts/tpnames ... --syspas SYSTEM.PAS --rtl-names data/inputs/hand-names-7x.csv --rtl-version 70
 #   scripts/tpnames --help
 #
 # --rtl-names CSV --rtl-version 70|701 (7.x, with --syspas): name System entries past the
-#   externals from inputs/hand-names-7x.csv, REVIEWED rows of that version only
+#   externals from data/inputs/hand-names-7x.csv, REVIEWED rows of that version only
 #   (rtlnames.reviewed: reviewer controller+review); source `rtl`. An entry on an address
 #   that already has a System name gets none (listed with the dropped aliases); a reviewed
 #   entry whose block this EXE does not link gets none and is listed on the
 #   `rtl skipped (block not linked) <n>; <index> <name>; ...` line.
-# --tiers CSV (6.0 only; exclusive with --syspas): the tier names tptiers wrote, keyed by
+# --tiers CSV (6.0 only; exclusive with --syspas): the reviewed tier names (data/reports/names-<slug>.csv), keyed by
 #   FULL-LINK address. Each placed entry k is named by the tier row at
 #   tiers.full_link_addresses(TPU)[k], at this EXE's address for k (tiers.exe_rows), source
 #   = the tier. So the seeds' no-return flags cover 6.0 too. Without either flag, System
 #   gets no names (seeds are then all plain).
-# --rtlsrc CSV (any version; with --tiers or --syspas, or alone): inputs/rtl-names-<slug>.csv,
+# --rtlsrc CSV (any version; with --tiers or --syspas, or alone): data/inputs/rtl-names-<slug>.csv,
 #   REVIEWED rows only (srcnames.reviewed; pending rows name nothing), source `rtlsrc`
 #   (tpnames.rtlsrc_rows). A System row's full-link address is placed through its TPU block
 #   (a row whose block is not linked is skipped); its unit_len must equal the TPU's System
@@ -147,11 +147,11 @@ def main(argv):
     ap.add_argument("--tpl", type=Path, required=True, help="the version's TURBO.TPL")
     ap.add_argument("--syspas", type=Path, help="SYSTEM.PAS (7.x) to name System entries")
     ap.add_argument("--tiers", type=Path,
-                    help="6.0: full-link tier names CSV (tptiers --out) to name System entries")
-    ap.add_argument("--rtl-names", type=Path, help="7.x: inputs/hand-names-7x.csv")
+                    help="6.0: full-link tier names CSV (data/reports/names-<slug>.csv) to name System entries")
+    ap.add_argument("--rtl-names", type=Path, help="7.x: data/inputs/hand-names-7x.csv")
     ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
     ap.add_argument("--rtlsrc", type=Path,
-                    help="inputs/rtl-names-<slug>.csv: reviewed RTL-source names (any version)")
+                    help="data/inputs/rtl-names-<slug>.csv: reviewed RTL-source names (any version)")
     ap.add_argument("--offset-src", type=Path,
                     help="with --rtlsrc: the RTL source tree; enables the stored-offset rule")
     ap.add_argument("--int-dir", type=Path, required=True,
