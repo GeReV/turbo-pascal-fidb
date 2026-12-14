@@ -26,7 +26,7 @@ A precaution with NO measured case, kept on purpose. It was added for a 6.0
 "Dos.@init matched as Crt.@init" row that turned out to be a truth bug (tpmap gave the code
 to a zero-length DOS segment; it is Crt's @init, and FID was right). Unit init blocks are
 short, constant-driven sequences whose skeletons may coincide across units; the rule gives
-up all their matches for that (measured: about 18 / 10 / 10 correct rows in 6.0 / 7.0 / 7.01).
+up all their matches for that.
 
 Rule 3 (`unnamed_twins=True`): a name N with full hash H in library L is excluded when some
 probe of the SAME library L also holds H on an unnamed function (one that ExportFidHashes

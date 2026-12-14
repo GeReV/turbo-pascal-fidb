@@ -8,11 +8,10 @@ TpuError carrying the offending (hex) offset; a partial table is never returned.
 A TPL is a concatenation of TPUs; System is the first. Only the first unit is read, and
 every offset below is relative to its start (offset 0 of the TPL).
 
-Format facts, pinned 2026-12-08 against `local/tp/60-1990/TURBO.TPL` (TP 6.0, `TPU9`) and
-`local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the OVERLAP probe
-built from the same source under both; `TPU6` (5.5) on
-2026-12-09 and `TPU5` (5.0) on 2026-12-12 against `local/tp/55|50/TURBO.TPL`; `TPU0` (4.0) on
-2026-12-13 against `local/tp/40/TURBO.TPL` (six units) and the standalone `GRAPH.TPU`, plus a
+Format facts, pinned against `local/tp/60-1990/TURBO.TPL` (TP 6.0, `TPU9`) and
+`local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the OVERLAP probe built from the same source
+under both; `TPU6` (5.5) and `TPU5` (5.0) against `local/tp/55|50/TURBO.TPL`; `TPU0` (4.0)
+against `local/tp/40/TURBO.TPL` (six units) and the standalone `GRAPH.TPU`, plus a
 one-statement program compiled by TPC 4.0 (`TPC /$T+`, map by TPMAP):
 
 Header (little-endian words)

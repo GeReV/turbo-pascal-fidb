@@ -1264,17 +1264,17 @@ PROTECTED_OUTS = [ROOT / "dist" / "gdt-spec-test.json"] + [
 
 
 def test_cli_refuses_out_in_a_protected_release_directory(tmp_path):
-    # dist/r5..dist/r11 (the released generations' build trees) and dist/ itself are never
+    # dist/r5..dist/r11 (earlier generations, protected) and dist/ itself are never
     # written; their FidDbs may still be read for a pairing
     for cli in (_gdt_cli, _sidecar_cli):
         for out in PROTECTED_OUTS:
             assert not out.exists()
             r = cli(tmp_path, out, _fidbs(tmp_path))
-            assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
+            assert r.returncode == 1 and "in a protected directory" in r.stderr, r.stderr
             assert not out.exists()
         for old in (R11, R10, R9, R8, R7, R6):
             r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
-            assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
+            assert r.returncode == 1 and "in a protected directory" in r.stderr, r.stderr
 
 
 def test_cli_out_outside_the_protected_directories_is_written(tmp_path):
@@ -1518,7 +1518,7 @@ def test_sidecar_cli_refuses_protected_out_and_a_split_fidb_pair(tmp_path):
         out = out.with_name("sidecar-test.json")
         assert not out.exists()
         r = _sidecar_cli(tmp_path, out, _fidbs(tmp_path))
-        assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
+        assert r.returncode == 1 and "in a protected directory" in r.stderr, r.stderr
         assert not out.exists()
     a = _fidbs(tmp_path, sub="a")
     b = _fidbs(tmp_path, sub="b")

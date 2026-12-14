@@ -72,9 +72,11 @@ can be recovered:
   so a program linked with it does not get that routine named. The other 4.0 routines are the
   same in both releases.
 
-With both fixes applied, about 62% of the library functions in Borland's 7.0 demo programs get
+With both fixes applied, about 62% of the library functions in Borland's 7.0 demo programs got
 their correct name, up from 53% with Function ID alone, with no wrong names on functions of 16
-bytes or more. The figures for every version are in [docs/data.md](docs/data.md#accuracy).
+bytes or more. That was measured with the earlier six-version database; Function ID alone
+gives 7.0 the same 53% today. The figures for every version are in
+[docs/data.md](docs/data.md#accuracy).
 
 ## Which version does my program use
 
