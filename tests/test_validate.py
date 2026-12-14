@@ -99,16 +99,26 @@ def test_small_wrong_not_in_wrong_fraction():
 
 
 def test_version_credit():
-    t = truth(4)
+    t = truth(5)
     m = [
         hit(t[0], libs=(LIB,)),                  # single library, exact
         hit(t[1], libs=(OTHER, LIB)),            # true library among several: correct, not exact
-        hit(t[2], libs=(OTHER,)),                # true library absent: wrong
+        hit(t[2], libs=(OTHER,)),                # right name, true library absent: correct
         hit(t[3], libs=(LIB, OTHER, "X/1/y")),   # among three: correct, not exact
+        hit(t[4], libs=(OTHER,), name="lib_a.f0"),  # wrong name from another library: wrong
     ]
     s = score(t, m, sizes_for(t), LIB)
-    assert (s.correct, s.wrong, s.missed) == (3, 1, 0)
-    assert s.correct_exact_version == 1
+    assert (s.correct, s.wrong, s.missed) == (4, 1, 0)
+    assert s.correct_exact_version == 2
+
+
+def test_right_name_from_another_library_is_correct_wrong_name_is_not():
+    """A right name counts as correct whichever library supplied it; a wrong name stays wrong
+    even when the true library is among the reported ones."""
+    t = truth(2)
+    m = [hit(t[0], libs=(OTHER,)), hit(t[1], libs=(LIB,), name="lib_a.f0")]
+    s = score(t, m, sizes_for(t), LIB)
+    assert (s.correct, s.wrong) == (1, 1)
 
 
 def test_empty_matched_name_is_missed():
@@ -201,6 +211,35 @@ def test_duplicate_truth_address_rejected():
         score(t, [], {}, LIB)
 
 
+def test_alias_truth_accepts_either_name():
+    """Rows marked tpmap-alias (the TP 4.0 truth rule) at one address are one truth row: a
+    match with either name is correct, another name is wrong, and the outcome carries the
+    matched name."""
+    a = [NameRow("1000:0010", "HiResColor", "Graph3", "tpmap-alias"),
+         NameRow("1001:0000", "GraphBackground", "Graph3", "tpmap-alias")]
+    other = NameRow("1000:0020", "Plot", "Graph3", "tpmap")
+    sz = {"1000:0010": 32, other.address: 32}
+    for name, want in (("Graph3.GraphBackground", "correct"), ("Graph3.HiResColor", "correct"),
+                       ("Graph3.Plot", "wrong")):
+        rows = outcomes(a + [other], [MatchRow("1000:0010", name, (OTHER,), ())], sz, LIB)
+        assert [(o.address, o.outcome) for o in rows] == [
+            ("1000:0010", want), ("1000:0020", "missed")]
+        assert rows[0].truth_name == (name if want == "correct" else "Graph3.HiResColor")
+    s = score(a + [other], [], sz, LIB)
+    assert (s.correct, s.wrong, s.missed) == (0, 0, 2)
+
+
+def test_alias_needs_every_row_marked_and_one_unit():
+    """An unmarked row, an @init or a second unit at the address is still a duplicate."""
+    al = NameRow("1000:0010", "HiResColor", "Graph3", "tpmap-alias")
+    for second in (NameRow("1000:0010", "GraphBackground", "Graph3", "tpmap"),
+                   NameRow("1000:0010", "@init", "Graph3", "tpmap-alias"),
+                   NameRow("1000:0010", "GraphBackground", "Graph", "tpmap-alias"),
+                   NameRow("1000:0010", "HiResColor", "Graph3", "tpmap-alias")):
+        with pytest.raises(ValueError, match="two truth rows"):
+            score([al, second], [], {}, LIB)
+
+
 def test_read_sizes_normalises_and_rejects_duplicates(tmp_path):
     p = tmp_path / "f.csv"
     p.write_text("address,name,source,body_size\n1001:0000,a,X,7\n")
@@ -250,7 +289,7 @@ def test_outcomes_one_row_per_truth_and_per_off_truth_match():
     rows = outcomes(t, m, sz, LIB)
     assert [(o.address, o.outcome, o.small) for o in rows] == [
         ("1000:0000", "correct", False), ("1000:0020", "wrong", False),
-        ("1000:0040", "wrong", False), ("1000:0060", "missed", True),
+        ("1000:0040", "correct", False), ("1000:0060", "missed", True),
         ("1000:0400", "false_positive", False)]
     assert rows[1] == Outcome("1000:0020", "lib_a.f1", "tpmap", 32, False, "lib_a.f9", (LIB,),
                               "wrong")

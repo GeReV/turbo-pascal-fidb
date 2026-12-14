@@ -16,6 +16,13 @@ host clock (measured 2026-12-08, 20 runs: an output's mtime was 1.0-2.8 s BEFORE
 time at which the run started). So "the start of the run" is not taken from the host: the
 batch's first line writes START.TXT, and an output is fresh when its mtime is not before
 that marker's, both stamps coming from the same DOS clock.
+
+TP 4.0 (TURBO.TPL's System unit signed `TPU0`): TPC 4.0 has no /G switch and writes no map.
+`TPC /Q /B /$T+ [/$X...] NAME.PAS > TPC.LOG` writes NAME.TPM, then `TPMAP NAME > TPMAP.LOG`
+turns it into NAME.MAP (segment table, then "Publics by Value"; parsed by tpmap unchanged).
+The install must ship TPMAP.EXE. NAME.TPM must be fresh, and NAME.MAP fresh and holding a
+segment table (check_map); TPMAP.LOG is kept beside TPC.LOG, and TPC.CMD has both lines.
+Measured: the /$T+ EXE is byte-identical to a plain `TPC /Q /B NAME.PAS` build (tested).
 """
 
 import os
@@ -25,10 +32,11 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from tpfidb import dosrun
+from tpfidb import dosrun, tpmap
 
 _ERROR = re.compile(r"\bError \d+:")
 _NAME83 = re.compile(r"^[A-Z0-9_]{1,8}$")
+_TPM_SIGNATURE = b"TPU0"  # TP 4.0's unit signature: the TPM/TPMAP route
 
 
 class CompileError(RuntimeError):
@@ -59,6 +67,24 @@ def check_fresh(paths: list[Path], start: float) -> None:
             raise CompileError(f"{p.name} is stale: mtime {mtime:.0f} before run start {start:.0f}")
 
 
+def check_map(path: Path, start: float = 0.0) -> None:
+    """Raise CompileError unless the map is fresh (check_fresh) and has a segment table: at
+    least one `start stop length name class` row (tpmap.has_segment_table)."""
+    check_fresh([path], start)
+    text = path.read_text("latin-1")
+    if not tpmap.has_segment_table(text):
+        raise CompileError(f"{path.name} has no segment table")
+
+
+def uses_tpm_route(tp: Path) -> bool:
+    """True for a TP 4.0 install: its TURBO.TPL starts with the `TPU0` System unit."""
+    tpl = _find(Path(tp), "TURBO.TPL")
+    if tpl is None:
+        return False
+    with open(tpl, "rb") as f:
+        return f.read(4) == _TPM_SIGNATURE
+
+
 def _find(d: Path, name: str) -> Path | None:
     return next((p for p in d.iterdir() if p.name.upper() == name.upper()), None)
 
@@ -76,6 +102,9 @@ def compile_probe(tp: Path, src: Path, out: Path, defines: list[str] | None = No
     for f in ("TPC.EXE", "TURBO.TPL"):
         if _find(tp, f) is None:
             raise ValueError(f"{tp} has no {f}")
+    tpm = uses_tpm_route(tp)
+    if tpm and _find(tp, "TPMAP.EXE") is None:
+        raise ValueError(f"{tp} is a TP 4.0 install (TPU0) but has no TPMAP.EXE")
     defines = list(defines or [])
     for d in defines:
         if not re.fullmatch(r"[A-Za-z][+-]", d):
@@ -86,7 +115,7 @@ def compile_probe(tp: Path, src: Path, out: Path, defines: list[str] | None = No
         stale = _find(out, name + ext)
         if stale is not None:
             stale.unlink()
-    for f in ("TPC.LOG", "TPC.CMD"):
+    for f in ("TPC.LOG", "TPC.CMD", "TPMAP.LOG"):
         stale = _find(out, f)
         if stale is not None:
             stale.unlink()
@@ -97,16 +126,22 @@ def compile_probe(tp: Path, src: Path, out: Path, defines: list[str] | None = No
         if " " in str(work.resolve()):
             raise CompileError(f"work dir path contains a space: {work}")
         for p in tp.iterdir():
-            if p.name.upper() in ("TPC.EXE", "TURBO.TPL") or p.suffix.upper() == ".TPU":
+            if p.name.upper() in ("TPC.EXE", "TURBO.TPL") or p.suffix.upper() == ".TPU" \
+                    or (tpm and p.name.upper() == "TPMAP.EXE"):
                 shutil.copy2(p, work / p.name.upper())
         for p in src.parent.iterdir():
             if p.is_file() and p.suffix.upper() == ".PAS":
                 shutil.copyfile(p, work / p.name.upper())  # copyfile: mtime = now, not the source's
 
         switches = "".join(f" /${d.upper()}" for d in defines)
-        command = f"TPC /GD /Q /B{switches} {name}.PAS"
-        r = dosrun.run_dos(work, ["ECHO start> START.TXT", f"{command} > TPC.LOG"],
-                           timeout_s=timeout_s)
+        if tpm:
+            command = f"TPC /Q /B /$T+{switches} {name}.PAS"
+            tpmap_command = f"TPMAP {name}"
+            lines = [f"{command} > TPC.LOG", f"{tpmap_command} > TPMAP.LOG"]
+        else:
+            command = f"TPC /GD /Q /B{switches} {name}.PAS"
+            lines = [f"{command} > TPC.LOG"]
+        r = dosrun.run_dos(work, ["ECHO start> START.TXT"] + lines, timeout_s=timeout_s)
         log_path = _find(work, "TPC.LOG")
         log = log_path.read_text("cp437") if log_path else ""
         if r.returncode == 124:
@@ -121,12 +156,23 @@ def compile_probe(tp: Path, src: Path, out: Path, defines: list[str] | None = No
             raise CompileError("the batch did not write its START.TXT marker")
         start = marker.stat().st_mtime
         try:
-            check_fresh([work / f"{name}.EXE", work / f"{name}.MAP"], start)
+            if tpm:
+                check_fresh([work / f"{name}.EXE", work / f"{name}.TPM"], start)
+            else:
+                check_fresh([work / f"{name}.EXE", work / f"{name}.MAP"], start)
         except CompileError as e:
             raise CompileError(f"{e}; TPC said:\n{log.strip()}") from None
+        if tpm:
+            mlog_path = _find(work, "TPMAP.LOG")
+            mlog = mlog_path.read_text("cp437") if mlog_path else ""
+            try:
+                check_map(work / f"{name}.MAP", start)
+            except CompileError as e:
+                raise CompileError(f"{e}; TPMAP said:\n{mlog.strip()}") from None
+            command = f"{command}\n{tpmap_command}"
 
         outputs = []
-        for f in (f"{name}.EXE", f"{name}.MAP", f"{name}.OVR", "TPC.LOG"):
+        for f in (f"{name}.EXE", f"{name}.MAP", f"{name}.OVR", "TPC.LOG", "TPMAP.LOG"):
             p = _find(work, f)
             if p is not None:
                 shutil.copy2(p, out / f)

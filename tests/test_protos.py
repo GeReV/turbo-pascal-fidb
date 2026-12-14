@@ -16,7 +16,7 @@ RTL00 = ROOT / "local/round1/rtl00"
 RTL01 = ROOT / "local/round1/rtl01"
 TP = ROOT / "local/tp"
 LISTFID = ROOT / "local/r9/listfid.tsv"
-SLUGS = ("55", "60-1990", "60-1991", "70", "701")
+SLUGS = ("40", "50", "55", "60-1990", "60-1991", "70", "701")
 
 
 def _asm(body: str) -> str:
@@ -733,6 +733,16 @@ def _review(tmp_path, lines):
     return protos.read_review(p)
 
 
+def test_review_reason_with_an_unquoted_comma_is_refused(tmp_path):
+    # read loosely, the reason would end at its first comma; a quoted one is read whole
+    with pytest.raises(ValueError, match="not 3 fields"):
+        _review(tmp_path, ["U.Regs,reject,wrong register, AX is not read"])
+    with pytest.raises(ValueError, match="not 3 fields"):
+        _review(tmp_path, ["U.Regs,confirm"])
+    assert _review(tmp_path, ['U.Regs,reject,"wrong register, AX is not read"']) == {
+        "U.Regs": ("reject", "wrong register, AX is not read")}
+
+
 def test_review_confirm_keeps_the_row(tmp_path):
     rows = _reviewed_rows()
     before = protos.row_cells(rows[0])
@@ -1205,6 +1215,7 @@ R8_FIDBS = [R8 / protos.COMBINED_FIDB, R8 / protos.SLUG_FIDB_FAMILY["70"]]
 R9 = ROOT / "dist" / "r9"
 R9_FIDBS = [R9 / protos.COMBINED_FIDB, R9 / protos.SLUG_FIDB_FAMILY["70"]]
 R10 = ROOT / "dist" / "r10"
+R11 = ROOT / "dist" / "r11"
 
 
 def test_gdt_spec_cli_refuses_a_fidb_pair_split_between_directories(tmp_path):
@@ -1249,11 +1260,11 @@ def test_gdt_spec_cli_pairs_with_dist_r9(tmp_path):
 
 
 PROTECTED_OUTS = [ROOT / "dist" / "gdt-spec-test.json"] + [
-    ROOT / "dist" / f"r{n}" / "gdt-spec-test.json" for n in range(5, 11)]
+    ROOT / "dist" / f"r{n}" / "gdt-spec-test.json" for n in range(5, 12)]
 
 
 def test_cli_refuses_out_in_a_protected_release_directory(tmp_path):
-    # dist/r5..dist/r10 (the released generations' build trees) and dist/ itself are never
+    # dist/r5..dist/r11 (the released generations' build trees) and dist/ itself are never
     # written; their FidDbs may still be read for a pairing
     for cli in (_gdt_cli, _sidecar_cli):
         for out in PROTECTED_OUTS:
@@ -1261,7 +1272,7 @@ def test_cli_refuses_out_in_a_protected_release_directory(tmp_path):
             r = cli(tmp_path, out, _fidbs(tmp_path))
             assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
             assert not out.exists()
-        for old in (R10, R9, R8, R7, R6):
+        for old in (R11, R10, R9, R8, R7, R6):
             r = cli(tmp_path, old / protos.COMBINED_FIDB, _fidbs(tmp_path))
             assert r.returncode == 1 and "protected release directory" in r.stderr, r.stderr
 
@@ -1718,6 +1729,7 @@ def test_apply_script_slug_tables_match_protos():
 
 def test_release_stem_values():
     assert protos.RELEASE_STEMS == {
+        "40": "turbo-pascal-4.0-real-mode",
         "50": "turbo-pascal-5.0-real-mode",
         "55": "turbo-pascal-5.5-real-mode",
         "60-1990": "turbo-pascal-6.0-1990-real-mode",

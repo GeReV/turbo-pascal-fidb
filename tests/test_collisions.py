@@ -293,3 +293,84 @@ def test_rtlsrc_in_one_probe_other_source_in_another_is_an_error(tmp_path):
                         f"{V71}={p2}", "--out", str(tmp_path / "x.tsv"), "--report",
                         str(tmp_path / "x.csv"), f"{V7}={a}"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr   # other library: not a conflict
+
+
+# --- rule 5: the rule 1 group ----------------------------------------------------------------
+
+V4, V5 = "Turbo Pascal/4.0/real-mode", "Turbo Pascal/5.0/real-mode"
+
+
+def _ellipse_sector():
+    """The measured shape: 4.0 holds the hash on Ellipse and on an unnamed function; 5.0 and
+    7.0 hold it on Sector and on Ellipse (two probes, two programs)."""
+    return {V4: [_r("Graph.Ellipse", "c1"), _r("FUN_11f8_1f17", "c1", source="DEFAULT",
+                                              addr="1000:0027")],
+            V5: [_r("Graph.Sector", "c1"), _r("Graph.Ellipse", "c1", addr="1000:0030")],
+            V7: [_r("Graph.Sector", "c1", prog="A"), _r("Graph.Ellipse", "c1", prog="B"),
+                 _r("System.Other", "d2")]}
+
+
+def test_rule1_group_takes_the_whole_identical_code_group():
+    libs = _ellipse_sector()
+    base = {(e.library, e.name) for e in exclusions(libs, unnamed_twins=True)}
+    # without rule 5: Sector goes (rule 1) and 4.0's Ellipse (rule 3); 5.0/7.0 Ellipse stay
+    assert base == {(V4, "Graph.Ellipse"), (V5, "Graph.Sector"), (V7, "Graph.Sector")}
+    got = exclusions(libs, unnamed_twins=True, rule1_groups=True)
+    assert sorted((e.library, e.name, e.rules) for e in got) == [
+        (V4, "Graph.Ellipse", (3, 5)), (V5, "Graph.Ellipse", (5,)), (V5, "Graph.Sector", (1,)),
+        (V7, "Graph.Ellipse", (5,)), (V7, "Graph.Sector", (1,))]
+    e = next(x for x in got if x.library == V7 and x.name == "Graph.Ellipse")
+    assert e.others == ("(identical code of a rule 1 exclusion: Graph.Sector)",)
+    assert e.programs == ("B",) and e.full_hash == "c1"
+
+
+def test_rule1_group_needs_a_rule1_exclusion():
+    """Rules 2-4 start no group: an unnamed twin (rule 3) leaves other libraries' copies of
+    the name alone, and a hash every library names alike is untouched."""
+    libs = {V6: [_r("System.InOutProc", "a5"), _r("FUN_1", "a5", source="DEFAULT")],
+            V7: [_r("System.InOutProc", "a5")],
+            V71: [_r("Crt.@init", "ee"), _r("Dos.@init", "ee", addr="1000:0010")]}
+    plain = exclusions(libs, init_blocks=True, unnamed_twins=True)
+    assert exclusions(libs, init_blocks=True, unnamed_twins=True, rule1_groups=True) == plain
+    assert {(e.library, e.name) for e in plain} == {
+        (V6, "System.InOutProc"), (V71, "Crt.@init"), (V71, "Dos.@init")}
+
+
+def test_rule1_group_leaves_other_hashes_of_a_name():
+    libs = _ellipse_sector()
+    libs[V7].append(_r("Graph.Ellipse", "e9", prog="C"))  # another body of Ellipse
+    got = exclusions(libs, unnamed_twins=True, rule1_groups=True)
+    assert (V7, "Graph.Ellipse", "e9") not in {(e.library, e.name, e.full_hash) for e in got}
+
+
+def test_fidcollisions_cli_rule1_groups(tmp_path):
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    a.write_text("address,name,source,code_units,full_hash\n"
+                 "1000:0000,Graph.Ellipse,IMPORTED,12,c1\n")
+    b.write_text("address,name,source,code_units,full_hash\n"
+                 "1000:0000,Graph.Sector,IMPORTED,12,c1\n1000:0030,Graph.Ellipse,IMPORTED,12,c1\n")
+    out, rep = tmp_path / "x.tsv", tmp_path / "x.csv"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "fidcollisions"
+    args = [str(script), "--out", str(out), "--report", str(rep), f"{V4}={a}", f"{V5}={b}"]
+    r = subprocess.run(args, capture_output=True, text=True)
+    assert r.returncode == 0 and out.read_text() == f"{V5}\tGraph.Sector\tc1\n"
+    r = subprocess.run(args + ["--rule1-groups"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == (f"{V4}\tGraph.Ellipse\tc1\n{V5}\tGraph.Ellipse\tc1\n"
+                               f"{V5}\tGraph.Sector\tc1\n")   # 4.0's Ellipse too: any library
+    assert " rule 5 " in r.stdout.splitlines()[0]
+
+
+def test_source_names_takes_a_set_of_sources(tmp_path):
+    """Rule 4's restriction reads rtlsrc and fidtwin rows together (both are reviewed rows
+    placed like RTL-source labels); one of each across probes is not a conflict."""
+    from tpfidb.collisions import source_names
+    p1, p2, p3 = tmp_path / "1.csv", tmp_path / "2.csv", tmp_path / "3.csv"
+    p1.write_text("address,name,unit,source\n1000:0000,RealAddP,System,rtlsrc\n"
+                  "1000:0010,FileData,System,fidtwin\n")
+    p2.write_text("address,name,unit,source\n1000:0010,FileData,System,rtlsrc\n")
+    p3.write_text("address,name,unit,source\n1000:0010,FileData,System,tpmap\n")
+    assert source_names([p1], "rtlsrc") == {"SYSTEM.REALADDP"}
+    assert source_names([p1, p2], {"rtlsrc", "fidtwin"}) == {"SYSTEM.REALADDP", "SYSTEM.FILEDATA"}
+    with pytest.raises(ValueError, match=r"SYSTEM.FILEDATA \(fidtwin/tpmap\)"):
+        source_names([p1, p3], {"rtlsrc", "fidtwin"})

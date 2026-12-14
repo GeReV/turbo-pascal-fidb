@@ -12,10 +12,13 @@ HEADER = ["address", "name", "unit", "source"]
 # Every producer's `source` value: the 6.0 tiers, `carried` (a 6.0 1990 name on
 # byte-identical 1991 code), tpmap, syspas (7.x externals), rtl (reviewed 7.x RTL rows),
 # rtlsrc (reviewed rows of data/inputs/rtl-names-<slug>.csv: RTL source labels placed by
-# rtlalign, any version).
+# rtlalign, any version), fidtwin (reviewed rows of data/inputs/fid-twins-<slug>.csv: a
+# routine whose FID full hash equals a reviewed name of another version; 4.0), and
+# tpmap-alias (4.0 held-out truth only, heldout.tpmap_truth: a map public that shares its
+# address with another public of its unit; validate accepts either name).
 # read_names rejects anything else, so a typo cannot slip through.
 SOURCES = frozenset({"exact", "same-code", "same-slot", "hand", "carried", "tpmap", "syspas",
-                     "rtl", "rtlsrc"})
+                     "rtl", "rtlsrc", "fidtwin", "tpmap-alias"})
 
 
 @dataclass(frozen=True)

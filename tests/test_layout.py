@@ -39,6 +39,8 @@ DATA_ALLOWLIST: dict[str, str] = {
         _EVIDENCE.format("inputs/align-inserts.csv, reports/derived-names.md"),
     "data/inputs/rtl-names-60-1991.csv":
         _EVIDENCE.format("inputs/align-inserts.csv, reports/derived-names.md"),
+    "data/inputs/fid-twins-40.csv": _EVIDENCE.format(
+        "reports/names-<slug>.csv, inputs/rtl-names-<slug>.csv, inputs/hand-names-7x.csv"),
 }
 
 DROPPED = ["docs/superpowers", "notes", "inputs", "reports", "tests/fixtures/owlib"]

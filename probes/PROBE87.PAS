@@ -1,5 +1,5 @@
 { PROBE87.PAS -- probe for the 8087 side of the System unit.
-  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 5.5, 6.0, 7.0 and 7.01;
+  Our own code (tp-fidb). Compiles under Turbo Pascal 4.0 (VER40: no $O, no Test8087), 5.5, 6.0, 7.0 and 7.01;
   avoids 7.0-only syntax (Break/Continue, open arrays, const params, $Q, Assigned).
   Built twice: as is (N+ here, E+ by default: 8087 code with the emulator linked) and
   with /$E- on the TPC command line (the -87 build: 8087 code, no emulator). $E is
@@ -7,11 +7,11 @@
   Mirrors OVERLAP's real arithmetic on Single, Double, Extended and Comp, plus Str/Val,
   Read/Write and Real <-> Extended conversions. Under 7.x only (IFDEF VER70, so the
   source still compiles under 5.5 and 6.0) it also does Str/Val of 8087 reals on a zero-based
-  Char array with extended syntax (X+), which 5.5 and 6.0 do not have.
+  Char array with extended syntax (X+, set as "$N+,X+": TPC 4.0 rejects even a skipped bare $X+).
   It is only compiled and disassembled, never meant to be run. }
-{$N+,R+,S+,I+,V+,B-,F-,O-}
+{$IFDEF VER40} {$N+,R+,S+,I+,V+,B-,F-} {$ELSE} {$N+,R+,S+,I+,V+,B-,F-,O-} {$ENDIF}
 {$IFDEF VER70}
-{$X+}
+{$N+,X+}
 {$ENDIF}
 program Probe87;
 
@@ -132,6 +132,6 @@ begin
   MixedOps;
   StrValOps;
   TextOps;
-  if Test8087 = 0 then
+  {$IFNDEF VER40} if Test8087 = 0 then {$ENDIF}
     Halt(1);
 end.

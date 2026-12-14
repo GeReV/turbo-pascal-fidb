@@ -12,8 +12,10 @@
 #
 # Usage:
 #   scripts/tpheldout programs local/tp/70            # one program stem per line
+#   scripts/tpheldout stage local/tp/40 DIR           # 4.0: 13 programs (GREXAMPL.ARC stays packed)
 #   scripts/tpheldout stage local/tp/70 DIR           # copy the stageable .PAS files to DIR
 #   scripts/tpheldout units --own-dir probes CSV...   # comma-joined unit list on one line
+#   scripts/tpheldout truth TPNAMES.csv TRUTH.csv      # TP 4.0 (TPMAP map) held-out truth
 #   scripts/tpheldout --help
 #
 #   programs: sources whose first token is `program`, or with no `unit X;` heading.
@@ -21,6 +23,13 @@
 #             the shipped TPU); DIR must not exist yet (exit 3 if it does).
 #   units:    every unit in the CSVs (address,name,unit,source), minus the stems of
 #             --own-dir/*.PAS (our probe programs and units), case-insensitively.
+#   truth:    the names CSV tpnames wrote for a program whose map TPMAP made (TP 4.0), as
+#             held-out truth: an exact duplicate row is kept once, and an `@init` row at an
+#             address another row names otherwise (TPMAP's `@` for a unit with no init code)
+#             is dropped; a genuine alias (two names, one address) stays for the scorer
+#             (src/tpfidb/validate.py), which accepts either name. One `dropped ADDRESS Unit.Name: reason` line per
+#             dropped row, then `TRUTH OUT: N rows (D dropped)`. OUT is overwritten. The
+#             5.0-7.x truths do not pass through here (src/tpfidb/heldout.tpmap_truth).
 #
 # Exit codes: 0 OK; 1 unreadable input; 2 usage error; 3 stage DIR exists.
 import argparse
@@ -51,6 +60,9 @@ def main() -> int:
     u = sub.add_parser("units")
     u.add_argument("--own-dir", type=Path, required=True)
     u.add_argument("csvs", type=Path, nargs="+")
+    t = sub.add_parser("truth")
+    t.add_argument("names", type=Path)
+    t.add_argument("out", type=Path)
     a = ap.parse_args()
     try:
         if a.cmd == "programs":
@@ -65,6 +77,15 @@ def main() -> int:
             for src in heldout.staged_sources(a.install):
                 shutil.copyfile(src, tmp / src.name.upper())
             tmp.rename(a.dir)
+        elif a.cmd == "truth":
+            from tpfidb import names
+            kept, dropped = heldout.tpmap_truth(names.read_names(a.names))
+            tmp = a.out.with_name(a.out.name + ".tmp")
+            names.write_names(kept, tmp)
+            tmp.replace(a.out)
+            for line in dropped:
+                print(f"dropped {line}")
+            print(f"TRUTH {a.out}: {len(kept)} rows ({len(dropped)} dropped)")
         else:
             own = {x.stem.upper() for x in a.own_dir.glob("*.PAS")}
             if not own:

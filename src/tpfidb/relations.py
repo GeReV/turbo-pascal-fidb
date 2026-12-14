@@ -53,8 +53,9 @@ def reviewed_names(slug: str, root: Path) -> list[dict]:
     """[{"unit", "name"}] of every reviewed name tpnames applies for `slug` (the sources
     scripts/build passes tpnames): the reviewed rows of data/inputs/rtl-names-SLUG.csv; for
     7.x also SYSTEM.PAS's MSDOS externals (the BP7 RTL source's SYSTEM.PAS, --syspas) and the reviewed
-    data/inputs/hand-names-7x.csv rows of the version (--rtl-names); for 5.5/6.0 the System rows of
-    data/reports/names-SLUG.csv (--tiers)."""
+    data/inputs/hand-names-7x.csv rows of the version (--rtl-names); for 4.0-6.0 the System rows of
+    data/reports/names-SLUG.csv (--tiers); and, where data/inputs/fid-twins-SLUG.csv exists (4.0),
+    its reviewed rows (--twins, source fidtwin)."""
     out = [{"unit": s.unit, "name": s.name}
            for s in srcnames.reviewed(srcnames.read_rows(root / "data" / "inputs" / f"rtl-names-{slug}.csv"))]
     if slug in SEVEN_X:
@@ -66,6 +67,10 @@ def reviewed_names(slug: str, root: Path) -> list[dict]:
     else:
         out += [{"unit": r.unit, "name": r.name}
                 for r in read_names(root / "data" / "reports" / f"names-{slug}.csv") if r.unit == "System"]
+    twins = root / "data" / "inputs" / f"fid-twins-{slug}.csv"
+    if twins.exists():
+        out += [{"unit": s.unit, "name": s.name}
+                for s in srcnames.reviewed(srcnames.read_twin_rows(twins))]
     return out
 
 

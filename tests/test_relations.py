@@ -7,7 +7,7 @@ from tpfidb import relations
 from tpfidb.relations import Relation, from_source
 
 ROOT = Path(__file__).parent.parent
-SLUGS = ("50", "55", "60-1990", "60-1991", "70", "701")
+SLUGS = ("40", "50", "55", "60-1990", "60-1991", "70", "701")
 
 
 def _rtl(slug):
@@ -46,12 +46,61 @@ def test_relations_from_source_7x():
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_relations_from_source_every_slug(slug):
-    """5.0 and 5.5 have no reviewed HeapFailure (their InitTurbo stores no HeapError default)."""
+    """5.0 and 5.5 have no reviewed HeapFailure (their InitTurbo stores no HeapError default).
+    4.0 names none of the interrupt handlers, FileOpen/FileClose or Crt.CtrlBreak (withheld by
+    review), so only the Crt close-procedure store remains."""
     _need_local(slug)
     got = from_source(slug, relations.reviewed_names(slug, ROOT), _rtl(slug))
     want = SETVEC | STORE | (set() if slug in ("50", "55") else HEAP)
+    if slug == "40":
+        want = {("Crt.CrtOpen", "store", None, 3, 3, "Crt.CrtReturn")}
     assert {_key(r) for r in got} == want
     assert all(r.slug == slug for r in got)
+
+
+def _twin_root(tmp_path, twins: list[list[str]] | None):
+    """A synthetic root with one reviewed rtlsrc row, a names CSV, and optionally a
+    fid-twins file (invented names, not RTL source)."""
+    import csv
+    inputs = tmp_path / "data" / "inputs"
+    reports = tmp_path / "data" / "reports"
+    inputs.mkdir(parents=True)
+    reports.mkdir(parents=True)
+    (inputs / "rtl-names-40.csv").write_text(
+        "unit,unit_len,address,name,kind,where,evidence,reviewer\n"
+        "System,2ac1,0000:0010,Alpha,public,MAIN.ASM:1,clean,controller+review\n")
+    (reports / "names-40.csv").write_text("address,name,unit,source\n"
+                                          "0000:0020,Beta,System,carried\n")
+    if twins is not None:
+        with open(inputs / "fid-twins-40.csv", "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["unit", "unit_len", "address", "name", "kind", "full_hash", "evidence",
+                        "reviewer"])
+            w.writerows(twins)
+    return tmp_path
+
+
+def test_reviewed_names_include_reviewed_fid_twin_rows(tmp_path):
+    """tpnames names reviewed fid-twins rows (source fidtwin), so they are reviewed names of
+    the slug; a pending row names nothing, and no file changes nothing."""
+    base = relations.reviewed_names("40", _twin_root(tmp_path / "a", None))
+    assert base == [{"unit": "System", "name": "Alpha"}, {"unit": "System", "name": "Beta"}]
+    root = _twin_root(tmp_path / "b", [
+        ["System", "2ac1", "0000:0030", "Gamma", "internal", "0123456789abcdef", "same hash",
+         "controller+review"],
+        ["System", "2ac1", "0000:0040", "Delta", "entry:5", "fedcba9876543210", "same hash",
+         "pending"]])
+    assert relations.reviewed_names("40", root) == base + [{"unit": "System", "name": "Gamma"}]
+
+
+def test_reviewed_names_real_40_has_the_fid_twins():
+    path = ROOT / "data" / "inputs" / "fid-twins-40.csv"
+    if not path.exists():
+        pytest.skip("no fid-twins file")
+    from tpfidb import srcnames
+    twins = {s.name for s in srcnames.reviewed(srcnames.read_twin_rows(path))}
+    got = {d["name"] for d in relations.reviewed_names("40", ROOT) if d["unit"] == "System"}
+    assert twins and twins <= got
 
 
 # invented routines (not RTL source): Setup hands two handlers to DOS and stores a default
@@ -175,16 +224,27 @@ def test_check_probe_untruthed_and_absent(tmp_path):
     assert relations.check_probe(other, tmp_path / "none.EXE", truth)[0] == "absent"
 
 
+def _named_probes(slug: str) -> Path | None:
+    """WORK/lib/SLUG of a build that named this slug's probes: scripts/build's default --work
+    (local/build-public) first, else the newest local/r<N> generation that has the slug."""
+    gens = sorted((p for p in (ROOT / "local").glob("r*") if p.name[1:].isdigit()),
+                  key=lambda p: -int(p.name[1:]))
+    for base in (ROOT / "local" / "build-public", *gens):
+        if (base / "lib" / slug).is_dir():
+            return base / "lib" / slug
+    return None
+
+
 @pytest.mark.skipif(shutil.which("ndisasm") is None, reason="host ndisasm absent")
 @pytest.mark.parametrize("slug", SLUGS)
 def test_check_probe_every_relation_every_probe(slug, tmp_path):
     """Against every probe of the slug, with the truth of `truth_rows`: no relation fails,
     and each is ok in at least one probe."""
     _need_local(slug)
-    lib = ROOT / "local" / "r8" / "lib" / slug
+    lib = _named_probes(slug)
     tpl = ROOT / "local" / "tp" / slug / "TURBO.TPL"
-    if not lib.is_dir() or not tpl.exists():
-        pytest.skip("Borland input absent")
+    if lib is None or not tpl.exists():
+        pytest.skip("Borland input absent (no named probes of the slug)")
     from tpfidb.names import write_names
     rels = from_source(slug, relations.reviewed_names(slug, ROOT), _rtl(slug))
     seen = {r: set() for r in rels}

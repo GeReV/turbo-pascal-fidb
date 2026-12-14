@@ -11,8 +11,10 @@ Rule (`exclusions`): for a function named N (source IMPORTED) with full hash H i
 if some other library M has functions with hash H but N is NOT among their names (they carry
 other names, or none: an unnamed function placed in that probe, source not IMPORTED), then
 (L, N, H) is excluded. Siblings that share one skeleton under the same names in both
-versions (Graph.GetMaxX/GetMaxY) are kept: FID separates them by parent/child relations, and
-excluding them was measured to have removed no wrong row while costing correct ones.
+versions (Graph.GetMaxX/GetMaxY) are kept by this rule: FID separates them by parent/child
+relations, and excluding them was measured to have removed no wrong row while costing correct
+ones. (Rule 5 excludes that group anyway, because 4.0 holds its hash on GetGraphMode, which
+rule 1 excludes.)
 Only that hash is excluded; other bodies of N in L (another hash) stay. Collisions inside
 one library are not rule 1 (between named functions FID's own duplicate handling covers
 them; an unnamed twin is rule 3). Functions without
@@ -43,13 +45,30 @@ leave the others free to land on its code, so the whole group goes.
 `twin_names` restricts the rule: when given ({library: set of UPPER names}), a group is
 excluded only if EVERY one of its names is in that library's set, so a name from another
 source is never excluded by this rule. scripts/build passes the names a probe took from
-reviewed RTL-source rows (NAMES.csv source `rtlsrc`), because the
+reviewed RTL-source rows (NAMES.csv source `rtlsrc`) or reviewed FID hash-twin rows (source
+`fidtwin`, 4.0: placed like rtlsrc rows, so a group with a fidtwin name is treated the
+same; no such group exists in the shipped inputs), because the
 general rule measured a cost: it would also drop the Graph/Turbo3/Drivers sibling groups
 (GetMaxX/GetMaxY, Ellipse/Sector, ...) and with them 15 / 30 / 30 / 9 / 9 rows that were
-scored correct (5.5 / 6.0 x2 / 7.0 / 7.01); FID separates those by parent/child relations.
+scored correct (5.5 / 6.0 x2 / 7.0 / 7.01); FID separates those by parent/child relations
+(rule 5 now excludes the GetMaxX/GetMaxY and Ellipse/Sector groups).
 A mixed group stays: 7.x FlushProc (rtlsrc) and InOutProc (rtl) share a hash; excluding both
 (an "any name listed" reading, measured) cost 60 correct rows per 7.x version (WriteEnd 20
 scored, FlushProc 20 and InOutProc 20 small) and removed no wrong row.
+
+Rule 5, the rule 1 group (`rule1_groups=True`): when rule 1 excludes a name by its full hash
+H, every other NAMED function holding H, in any library, is excluded too (by that hash), so
+the whole identical-code group goes. Why (measured when 4.0 was added): rule 1
+compares the names each library holds for H BEFORE any exclusion and is applied once, not
+to a fixpoint. 4.0 holds the Graph Ellipse/Sector hash on Graph.Ellipse and on an unnamed
+function, so rule 1 excluded Sector in 5.0-7.01 (4.0 has no Sector on that code) but kept
+5.0-7.01's Ellipse (Ellipse is among 4.0's names); rule 3 then dropped 4.0's own Ellipse.
+The surviving Ellipse records landed on Sector's code (a wrong row per version), and with
+no Sector record FID resolved the Arc/PieSlice pair, which shares another hash and was
+separated only by their Ellipse/Sector child relations, to Arc at PieSlice's code. The
+second measured group is 4.0 GetGraphMode, whose hash is GetMaxX/GetMaxY/GetX/GetY in every
+version. Only rule 1 starts a group (a group started by rules 2-4 was not priced). A group
+exclusion lists rule 5 and its colliding names.
 """
 import csv
 from dataclasses import dataclass
@@ -61,6 +80,7 @@ UNNAMED = "(unnamed)"
 INIT = "(unit initialization block)"
 TWIN = "(unnamed twin in the same library)"
 NAMED_TWIN = "(differently named twin in the same library: {})"
+GROUP = "(identical code of a rule 1 exclusion: {})"
 
 
 @dataclass(frozen=True)
@@ -79,7 +99,7 @@ class Exclusion:
     full_hash: str
     others: tuple[str, ...]          # "<other library>: <name or (unnamed)>", sorted
     programs: tuple[str, ...] = ()   # programs of `library` where the name has this hash
-    rules: tuple[int, ...] = ()      # the rules (1, 2, 3, 4) that exclude it
+    rules: tuple[int, ...] = ()      # the rules (1, 2, 3, 4, 5) that exclude it
 
 
 def read_hashes(path, program: str) -> list[HashRow]:
@@ -93,7 +113,8 @@ def read_hashes(path, program: str) -> list[HashRow]:
 
 def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False,
                unnamed_twins: bool = False, named_twins: bool = False,
-               twin_names: dict[str, set[str]] | None = None) -> list[Exclusion]:
+               twin_names: dict[str, set[str]] | None = None,
+               rule1_groups: bool = False) -> list[Exclusion]:
     by_hash: dict[str, dict[str, dict[str, str]]] = {}  # hash -> library -> UPPER -> spelling
     for lib, rows in libs.items():
         for r in rows:
@@ -130,6 +151,20 @@ def exclusions(libs: dict[str, list[HashRow]], init_blocks: bool = False,
                 o |= others
                 progs.add(r.program)
                 rs |= rules
+    if rule1_groups:
+        started = {h: sorted({n for (_l, n, hh), (_o, _p, rs) in found.items()
+                              if hh == h and 1 in rs}, key=str.upper)
+                   for (_l, _n, h), (_o, _p, rs) in found.items() if 1 in rs}
+        for lib in sorted(libs):
+            for r in libs[lib]:
+                if r.source != NAMED or r.full_hash not in started:
+                    continue
+                if 1 in found.get((lib, r.name, r.full_hash), ((), (), ()))[2]:
+                    continue    # a rule 1 exclusion itself: it started the group
+                o, progs, rs = found.setdefault((lib, r.name, r.full_hash), (set(), set(), set()))
+                o.add(GROUP.format(", ".join(started[r.full_hash])))
+                progs.add(r.program)
+                rs.add(5)
     return [Exclusion(lib, name, h, tuple(sorted(o)), tuple(sorted(p)), tuple(sorted(rs)))
             for (lib, name, h), (o, p, rs) in sorted(found.items())]
 
@@ -150,11 +185,13 @@ def write_report(excl: list[Exclusion], path) -> None:
                         ";".join(map(str, e.rules))])
 
 
-def source_names(paths: list, source: str) -> set[str]:
+def source_names(paths: list, source: str | set[str]) -> set[str]:
     """UPPER `Unit.name` that the NAMES.csv files at `paths` (the probes of ONE library) take
-    from `source`. A name that one probe takes from `source` and another probe from a
-    different source is an error (ValueError): rule 4's restriction would depend on which
-    probe was read."""
+    from `source` (one source, or a set of sources taken together). A name that one probe
+    takes from `source` and another probe from a different source is an error (ValueError):
+    rule 4's restriction would depend on which probe was read."""
+    wanted = {source} if isinstance(source, str) else set(source)
+    label = "/".join(sorted(wanted))
     got: dict[str, set[str]] = {}
     for path in paths:
         with open(path, newline="") as f:
@@ -163,11 +200,11 @@ def source_names(paths: list, source: str) -> set[str]:
                 raise ValueError(f"{path}: not a NAMES.csv (needs name, unit, source columns)")
             for x in r:
                 got.setdefault(f"{x['unit']}.{x['name']}".upper(), set()).add(x["source"])
-    mixed = sorted(n for n, s in got.items() if source in s and len(s) > 1)
+    mixed = sorted(n for n, s in got.items() if s & wanted and s - wanted)
     if mixed:
-        raise ValueError(f"names from {source} in one probe and another source in another: "
+        raise ValueError(f"names from {label} in one probe and another source in another: "
                          + ", ".join(f"{n} ({'/'.join(sorted(got[n]))})" for n in mixed))
-    return {n for n, s in got.items() if source in s}
+    return {n for n, s in got.items() if s & wanted}
 
 
 def library_dirs(pairs: list[tuple[str, Path]]) -> dict[str, list[HashRow]]:

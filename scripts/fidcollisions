@@ -17,6 +17,7 @@
 #   scripts/fidcollisions --init-blocks --out ... --report ... LIBRARY=CSV ...   # + rule 2
 #   scripts/fidcollisions --init-blocks --unnamed-twins ...                         # + rule 3
 #   scripts/fidcollisions ... --named-twins [--twin-names LIBRARY=NAMES.csv ...] ...  # + rule 4
+#   scripts/fidcollisions ... --rule1-groups ...                                    # + rule 5
 #   scripts/fidcollisions --help
 #
 #   Each LIBRARY=CSV is one library program's ExportFidHashes.java output; give every program
@@ -28,9 +29,12 @@
 #   same library has (rule 3). --named-twins also excludes every name of a group of
 #   differently named functions sharing one hash in one library (rule 4); with
 #   --twin-names (repeatable, a probe's NAMES.csv per library) only groups whose names
-#   all came from reviewed RTL-source rows (source `rtlsrc`) in that library's probes. A
-#   name that is rtlsrc in one probe and from another source in another probe of the same
-#   library is an error (exit 2).
+#   all came from reviewed RTL-source or FID twin rows (source `rtlsrc` or `fidtwin`) in that
+#   library's probes. A name that is rtlsrc/fidtwin in one probe and from another source in
+#   another probe of the same library is an error (exit 2).
+#   --rule1-groups also excludes, for every hash on which rule 1 excluded a name, every other
+#   named function with that hash in any library (rule 5, the rule 1 group: the whole
+#   identical-code group goes, not only the name rule 1 caught).
 #   The report's `rules` column lists the rules that hit a row.
 # Stdout: one line per exclusion (with its rules), then
 #   `COLLISIONS <n> excluded (<version> <k>, ...)`.
@@ -60,6 +64,7 @@ def main() -> int:
     ap.add_argument("--init-blocks", action="store_true")
     ap.add_argument("--unnamed-twins", action="store_true")
     ap.add_argument("--named-twins", action="store_true")
+    ap.add_argument("--rule1-groups", action="store_true")
     ap.add_argument("--twin-names", action="append", default=[], metavar="LIBRARY=NAMES.csv")
     ap.add_argument("hashes", nargs="+", metavar="LIBRARY=CSV")
     a = ap.parse_args()
@@ -81,11 +86,12 @@ def main() -> int:
             twin_names = {}
             for lib, paths in per_lib.items():
                 try:
-                    twin_names[lib] = collisions.source_names(paths, "rtlsrc")
+                    twin_names[lib] = collisions.source_names(paths, {"rtlsrc", "fidtwin"})
                 except ValueError as e:
                     raise ValueError(f"{lib}: {e}") from None
         excl = collisions.exclusions(collisions.library_dirs(pairs), a.init_blocks,
-                                     a.unnamed_twins, a.named_twins, twin_names)
+                                     a.unnamed_twins, a.named_twins, twin_names,
+                                     a.rule1_groups)
         collisions.write_exclude(excl, a.out)
         collisions.write_report(excl, a.report)
     except (OSError, ValueError) as e:

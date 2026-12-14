@@ -1,0 +1,2 @@
+installer,kind,vector,ordinal,count,target,where,mechanism,probes_ok,probes_fail,probes_absent,probes_untruthed,ships
+Crt.CrtOpen,store,,3,3,Crt.CrtReturn,CRT.ASM:557,Crt text-file flush/close procedure,1,0,4,0,yes

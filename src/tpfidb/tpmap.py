@@ -6,7 +6,9 @@ than being dropped: a silently missing name is a silently wrong database.
 
 Rows cover code publics only. `unit` is the owning CODE segment's name (case-normalised for
 the standard units, see UNIT_CASE). The first CODE segment is the main program and is
-excluded; `@` is a unit's initialisation code and is named `@init`.
+excluded; `@` is a unit's initialisation code and is named `@init`, except System's: only a
+TP 4.0 map (TPMAP) lists a System `@`, on entry 1 (InitTurbo), which other versions' maps do not
+name, so it gives no row (InitTurbo is named like any other System entry).
 Addresses are `load_seg + seg : off`; the load segment is fixed at 0x1000 (the DOS MZ loader
 Ghidra uses).
 """
@@ -52,6 +54,11 @@ class TpMap:
     program: str
 
 
+def has_segment_table(text: str) -> bool:
+    """True when the map text has at least one `start stop length name class` segment row."""
+    return any(_SEG.match(line) for line in text.splitlines())
+
+
 def parse_tpmap(text: str) -> TpMap:
     lines = text.splitlines()
     segments = []
@@ -93,6 +100,8 @@ def parse_tpmap(text: str) -> TpMap:
         if owner is None:
             raise TpMapError(f"line {lineno}: public {name} at {m[1]}:{m[2]} is outside every segment")
         if owner.cls != "CODE" or owner.name == program:
+            continue
+        if name == "@" and owner.name.upper() == "SYSTEM":  # TPMAP (4.0) only; see the docstring
             continue
         rows.append(NameRow(f"{LOAD_SEG + seg:04x}:{off:04x}",
                             "@init" if name == "@" else name,

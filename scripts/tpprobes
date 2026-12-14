@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tpprobes — build every probe under one TP version and name it with tpnames.
 #
-# Why it exists: the probe set is built the same way for 50, 55, 60-1990, 60-1991, 70 and 701,
+# Why it exists: the probe set is built the same way for 40, 50, 55, 60-1990, 60-1991, 70 and 701,
 # and later tasks (FID import, tier report) read the outputs from one fixed layout. One
 # command per version keeps the per-probe switches (the -87 build) and the --syspas rule in
 # one place.
@@ -12,12 +12,13 @@
 #   scripts/tpprobes 70
 #   scripts/tpprobes 55
 #   scripts/tpprobes 50
+#   scripts/tpprobes 40
 #   scripts/tpprobes --skips 50      # print the slug's SKIP lines only; needs no install
 #   scripts/tpprobes 70 --tp DIR --out DIR --syspas FILE   # another install, output, SYSTEM.PAS
 #
 # Defaults: --tp local/tp/SLUG, --out local/build/SLUG, --syspas local/round1/rtl00/SYSTEM.PAS
 # (used for 7.x only). --out is emptied first, so it is refused (exit 2, judged on the realpath)
-# when it is in a protected release folder (dist/r5 .. dist/r10), local/tp or local/round1
+# when it is in a protected release folder (dist/r5 .. dist/r11), local/tp or local/round1
 # (the inputs), or an ancestor of one of them
 # (dist/, local/, the repository root, $HOME, /).
 #
@@ -32,7 +33,12 @@
 # `SKIP 55 PROBETV: no Turbo Vision in TP 5.5` (and the same for PROBETVX) in their place;
 # 50 also skips PROBEOBJ (`SKIP 50 PROBEOBJ: no objects in TP 5.0`; measured: TPC 5.0 stops
 # at PROBEOBJ's object type with Error 3, and at PROBETV/PROBETVX's directives with Error 17).
-# OVERLAP, PROBEOVR and PROBETXT build under 5.0 through same-line IFNDEF VER50 guards. local/build/SLUG is emptied
+# OVERLAP, PROBEOVR and PROBETXT build under 5.0 through same-line IFNDEF VER50 guards.
+# 40 skips PROBE87-87 (`no $E switch in TP 4.0`: TPC 4.0 rejects `/$E-`, and its N+ code has no
+# emulator anyway), PROBEOVR (no overlays), PROBEOBJ (no objects) and PROBETV/PROBETVX (no Turbo
+# Vision); measured with the 4.0-invalid directives trimmed: Error 15 at `uses Overlay` and at the
+# TV units, Error 3 at PROBEOBJ's object type. OVERLAP, PROBE87, PROBETXT and PROBEUNI build
+# under 4.0 through same-line VER40 guards (the map comes from TPMAP; see tpcompile). local/build/SLUG is emptied
 # first, so it holds exactly these probes (a renamed probe's leftover dir would otherwise be
 # picked up as a probe). Prints one `OK SLUG PROBE`
 # line per probe; stops at the first failure.
@@ -46,7 +52,7 @@ usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 
 # --- protected_path (keep identical in scripts/build and scripts/tpprobes; a test compares) ---
 # protected_path PATH: status 0, with the reason on stdout, when PATH (judged on its realpath)
-# must never be emptied or written by a build: anything in dist/r5 .. dist/r10, local/tp or
+# must never be emptied or written by a build: anything in dist/r5 .. dist/r11, local/tp or
 # local/round1, or an ancestor of any of them (dist/, local/, the repository root, $HOME, /).
 protected_path() {
   local p q
@@ -55,7 +61,7 @@ protected_path() {
     echo "is the filesystem root"
     return 0
   fi
-  for q in "$root"/dist/r{5,6,7,8,9,10} "$root/local/tp" "$root/local/round1"; do
+  for q in "$root"/dist/r{5,6,7,8,9,10,11} "$root/local/tp" "$root/local/round1"; do
     q="$(realpath -m -- "$q")"
     case "$p/" in
       "$q/"*) echo "is in the protected tree $q"; return 0 ;;
@@ -73,6 +79,10 @@ probes=(OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV P
 # skip_reason SLUG PROBE: print why PROBE is not built for SLUG; status 1 if it is built
 skip_reason() {
   case "$1:$2" in
+    40:PROBE87-87) echo 'no $E switch in TP 4.0' ;;
+    40:PROBEOVR) echo "no overlays in TP 4.0" ;;
+    40:PROBEOBJ) echo "no objects in TP 4.0" ;;
+    40:PROBETV|40:PROBETVX) echo "no Turbo Vision in TP 4.0" ;;
     50:PROBEOBJ) echo "no objects in TP 5.0" ;;
     50:PROBETV|50:PROBETVX) echo "no Turbo Vision in TP 5.0" ;;
     55:PROBETV|55:PROBETVX) echo "no Turbo Vision in TP 5.5" ;;
@@ -82,9 +92,9 @@ skip_reason() {
 
 check_slug() {
   case "$1" in
-    50|55|60-1990|60-1991|70|701) return 0 ;;
+    40|50|55|60-1990|60-1991|70|701) return 0 ;;
   esac
-  echo "tpprobes: unknown version slug: $1 (50, 55, 60-1990, 60-1991, 70 or 701)" >&2
+  echo "tpprobes: unknown version slug: $1 (40, 50, 55, 60-1990, 60-1991, 70 or 701)" >&2
   exit 2
 }
 

@@ -11,37 +11,50 @@ every offset below is relative to its start (offset 0 of the TPL).
 Format facts, pinned 2026-12-08 against `local/tp/60-1990/TURBO.TPL` (TP 6.0, `TPU9`) and
 `local/tp/70/TURBO.TPL` (TP 7.0, `TPUQ`), plus the OVERLAP probe
 built from the same source under both; `TPU6` (5.5) on
-2026-12-09 and `TPU5` (5.0) on 2026-12-12 against `local/tp/55|50/TURBO.TPL`:
+2026-12-09 and `TPU5` (5.0) on 2026-12-12 against `local/tp/55|50/TURBO.TPL`; `TPU0` (4.0) on
+2026-12-13 against `local/tp/40/TURBO.TPL` (six units) and the standalone `GRAPH.TPU`, plus a
+one-statement program compiled by TPC 4.0 (`TPC /$T+`, map by TPMAP):
 
 Header (little-endian words)
-  +0x00  4-byte signature: `TPU5` (5.0), `TPU6` (5.5), `TPU9` (6.0) or `TPUQ` (7.0).
+  +0x00  4-byte signature: `TPU0` (4.0), `TPU5` (5.0), `TPU6` (5.5), `TPU9` (6.0) or `TPUQ`
+         (7.0).
          Anything else raises.
   +0x08  offset of the unit's own name record: 2 bytes, 1 type byte, then a length-prefixed
          name. TPU5 has no type byte there: 2 bytes, the length-prefixed name, then the type
-         byte (all five units of the 5.0 TPL). Measured: `SYSTEM` (5.0, 5.5, 6.0), `System`
-         (7.0); the second unit in every TPL is `OVERLAY`/`Overlay`, used as the negative
-         control. Compared case-insensitively.
+         byte (all five units of the 5.0 TPL). TPU0 is the same (`SYSTEM` at 0x661, then 'Z';
+         all six 4.0 units and GRAPH.TPU). Measured: `SYSTEM` (4.0, 5.0, 5.5, 6.0), `System`
+         (7.0); the second unit in every TPL from 5.0 on is `OVERLAY`/`Overlay`, used as the
+         negative control (4.0 has no Overlay unit: SYSTEM, PRINTER, DOS, CRT, TURBO3,
+         GRAPH3). Compared case-insensitively.
   +0x0C  entry-point table, +0x0E block map, +0x10 end of the block map. The entry table
          runs from +0x0C to +0x0E. Block-map records are 8 bytes; entry records are 4 bytes
          in TPU5/TPU6 and 8 bytes in TPU9/TPUQ (see entry_record_size).
          TPU5 SWAPS the two tables: +0x0C block map, +0x0E entry table, +0x10 end of the
          entry table (5.0 System: 0x9E8, 0xB18, 0xD94 = 38 block records, then 159 entry
          records). Read the other way round, the block map is not a whole number of records.
-  The remaining words depend on the signature (TPU5 sits one word lower than TPU6, TPU6
-  one word lower than TPU9, and 7.0 adds header fields):
-                    TPU5   TPU6   TPU9   TPUQ
-    header end      0x18   0x1A   0x1C   0x1E   (end of the symbol/header area)
-    code size       0x1A   0x1C   0x1E   0x22
-    typed-const     0x1E   0x1E   0x20   0x24
-    reloc size      0x1C   0x20   0x22   0x26
+         TPU0 swaps them the same way (4.0 System: 0x7FA, 0x90A, 0xB6E = 34 block records, then
+         153 entry records; +0x10..+0x12 = 0xCCE holds the SYSTEM.PAS and 33 .OBJ file names).
+  The remaining words depend on the signature (TPU0 sits two words lower than TPU5, TPU5
+  one word lower than TPU6, TPU6 one word lower than TPU9, and 7.0 adds header fields):
+                    TPU0   TPU5   TPU6   TPU9   TPUQ
+    header end      0x14   0x18   0x1A   0x1C   0x1E   (end of the symbol/header area)
+    code size       0x16   0x1A   0x1C   0x1E   0x22
+    typed-const     0x1A   0x1E   0x1E   0x20   0x24
+    reloc size      0x18   0x1C   0x20   0x22   0x26
+  TPU0 (4.0 System: +0x12 == +0x14 == 0xCCE, +0x16 0x2AC1, +0x18 0xBF4, +0x1A 0, +0x1C 0x249).
+  +0x1C (not read) is the data size: 0x249 = 585, TPC's "585 bytes data" for a program using
+  only System, and TPMAP's DATA segment length. The reloc-size word is pinned by the block-map
+  reloc sum (0xBF4), the typed-const word only by GRAPH.TPU, the one 4.0 unit with typed consts
+  (+0x1A 0x211; the TPL's six units all have 0 there): see tests/test_tpu.py::test_tpu0_graph_tpu.
   TPU5 stores the reloc size BEFORE the typed-const size (5.0 System: +0x1C 0x10B8 equals the
   block-map reloc sum, +0x1E 0x3C).
   In every System unit the header-end word equals the word before it (6.0: +0x1A == +0x1C
   == 0x1371; 7.0: +0x1C == +0x1E == 0x176C; 5.5: +0x18 == +0x1A == 0x10E7; 5.0: +0x16 ==
   +0x18 == 0xFC4), so which of the two is the true base is not discriminated by this data.
   Checked: block sizes sum to the code-size word (6.0: 0x5451 = 21585; 7.0: 0x58E3 =
-  22755; 5.5: 0x549B; 5.0: 0x5354) and block reloc sizes sum to the reloc-size word (0x10A8;
-  0x11F8; 5.5: 0x10E0 = 540 records; 5.0: 0x10B8 = 535 records).
+  22755; 5.5: 0x549B; 5.0: 0x5354; 4.0: 0x2AC1) and block reloc sizes sum to the reloc-size
+  word (0x10A8; 0x11F8; 5.5: 0x10E0 = 540 records; 5.0: 0x10B8 = 535 records; 4.0: 0xBF4 = 510
+  six-byte records). Both sums also hold in every other 4.0 unit and in GRAPH.TPU.
 
 Areas after the header, each starting on a 16-byte boundary:
   code    = align16(header end)        6.0: 0x1380   7.0: 0x1770   5.5: 0x10F0   5.0: 0xFD0
@@ -56,23 +69,37 @@ Areas after the header, each starting on a 16-byte boundary:
   0x73F0 equal 5.5's typed consts. unit_end() gives every 5.0 unit's end as the next unit's
   signature (0x7430 OVERLAY, 0x8050 CRT, 0x8F90 DOS, 0xA690 PRINTER) and the last as the file
   length (0xA810).
+  TPU0 also puts the relocs first. Measured on GRAPH.TPU (relocs 0x1056, consts 0x211): read at
+  align16(code + code size) = 0x57B0, all 697 records keep patch + 2 <= size and a first byte
+  of 0x40 or 0x42; read after the consts, 302 break the size rule. unit_end() gives every 4.0
+  unit's end as the next unit's signature (0x43A0 PRINTER, 0x4500 DOS, 0x5950 CRT, 0x6970
+  TURBO3, 0x6FB0 GRAPH3), the last as the file length (0x8FD0), and GRAPH.TPU's as its length
+  (0x6A30). 4.0 System's code area starts at 0xCD0.
   Code blocks are laid out back to back in block-map order: block i starts at
   code + sum(size of blocks 0..i-1). Found by searching the TPL for a fixup-free run of
   InitTurbo's bytes from OVERLAP.EXE (6.0: found once, at 0x1389 = code + 9).
+  4.0: the compiled program links System blocks 0, 1, 12, 18, 19 and 23; their sizes sum to
+  the EXE's System segment length (0x869) and each is found once there, block 0 at offset 0,
+  with every differing byte at a fixup's patch or patch+1 (240 bytes, none unexplained).
 
-Block-map record: (0, size, reloc bytes, 0xFFFF); TPU5: (0, size, reloc bytes, 0). Words 0
+Block-map record: (0, size, reloc bytes, 0xFFFF); TPU5 and TPU0: (0, size, reloc bytes, 0).
+  Words 0
   and 3 are constant within each format and are not read.
   The block's fixups are the next `reloc bytes / 8` records of the reloc area, blocks in order.
 
 Entry record: TPU9/TPUQ (0, 0, block-map offset, offset in block); words 0 and 1 are zero
   in every record of both files. TPU6 (5.5) and TPU5 (5.0) drop the two zero words:
-  (block-map offset, offset in block), 4 bytes. Block word 0xFFFF marks a dummy (Entry.block = None, offset
-  kept raw). Table position 0 is a reserved dummy (FFFF/FFFF) in all three formats and is not
-  an entry.
+  (block-map offset, offset in block), 4 bytes; TPU0 (4.0) likewise. Block word 0xFFFF marks
+  a dummy (Entry.block = None, offset kept raw). Table position 0 is a reserved dummy
+  (FFFF/FFFF) in every format and is not an entry.
   INDEX RULE: Entry.index (1-based, as SYSTEM.PAS counts) == table position. So 6.0 has
   165 records = 164 entries, 7.0 188 = 187, 5.5 165 = 164 (39 blocks, no dummies), 5.0
   159 = 158 (38 blocks, no dummies; entry 1 = block 0 offset 0, whose first 16 bytes equal
-  5.5's InitTurbo).
+  5.5's InitTurbo), 4.0 153 records = 1 reserved dummy + 152 entries (34 blocks; no entry
+  is a dummy; entry 1 = block 0 offset 0, the compiled program's System segment start).
+  For 4.0 the rule is carried over, not checked against SYSTEM.PAS numbering; what is
+  checked is that the 19 entry-ref fixups in the linked blocks resolve, with index =
+  ref // 4, to the routine the EXE calls.
   Verified by:
     - entry 1 = block 0 offset 0 = InitTurbo, the EXE's System segment start;
     - 7.0 entries 5-8 share one block (28), 9 is block 29, 10 another block: SYSTEM.PAS's
@@ -83,6 +110,18 @@ Entry record: TPU9/TPUQ (0, 0, block-map offset, offset in block); words 0 and 1
       index 9 at offset 0x99, mid-routine.
 
 Fixup (reloc) record, 8 bytes: (byte unit?, byte type, word ref, word target, word patch).
+  TPU0 records are 6 bytes: (byte unit?, byte type, word value, word patch), no target word;
+  Reloc keeps the value as `ref` and target 0. The first byte is 0x40 in all 510 records of
+  4.0 System (other units also use 0x42 and 0x44: other units, undecoded); read_system_unit
+  raises on anything else. TPU0's value word does NOT mean what TPU5's ref does. On the six
+  linked blocks (138 records), the word the EXE holds at patch is:
+    0x00  entry k's System offset - (patch address + 2), k = value // 4 (a rel16 call);
+    0x40  value - (patch + 2): a rel16 jump/call to offset `value` in the same block;
+    0x50  the block's placement + value: an absolute near offset into the same block;
+    0x90  value: an offset in DATA (0x200 = PrefixSeg, as TPMAP names it);
+    0xA0  the DATA segment's paragraph (value 0x239 in all three).
+  So a 4.0 record compares equal to a 5.0 one only when type and meaning agree (0x00 entry
+  refs: same ref; 5.0's 0x50 keeps the offset in target and 8 * block in ref).
   The first byte is 0 in every record of the 5.0, 5.5, 6.0 and 7.x System units; Reloc does not
   keep it, so a non-zero value raises TpuError rather than being silently dropped.
   `patch` is the byte offset within the block of the 16-bit word the linker writes.
@@ -106,13 +145,16 @@ import struct
 from dataclasses import dataclass
 from typing import NamedTuple
 
-SIGNATURES = ("TPU5", "TPU6", "TPU9", "TPUQ")
+SIGNATURES = ("TPU0", "TPU5", "TPU6", "TPU9", "TPUQ")
 # signature -> (header end, code size, typed-const size, reloc size) word offsets
-_LAYOUT = {"TPU5": (0x18, 0x1A, 0x1E, 0x1C), "TPU6": (0x1A, 0x1C, 0x1E, 0x20),
+_LAYOUT = {"TPU0": (0x14, 0x16, 0x1A, 0x18), "TPU5": (0x18, 0x1A, 0x1E, 0x1C),
+           "TPU6": (0x1A, 0x1C, 0x1E, 0x20),
            "TPU9": (0x1C, 0x1E, 0x20, 0x22), "TPUQ": (0x1E, 0x22, 0x24, 0x26)}
-_OLD = "TPU5"  # swapped tables, no type byte before the name, relocs before consts
+_OLD = ("TPU0", "TPU5")  # swapped tables, no type byte before the name, relocs before consts
 _NAME = 0x08
-_REC = 8  # block-map and fixup records, every signature
+_REC = 8  # block-map records, every signature; fixup records except TPU0's
+_REC0 = 6  # TPU0 fixup records: no target word
+_SELF0 = 0x40  # TPU0 fixup first byte, in every System record (0 in the other formats)
 _DUMMY = 0xFFFF
 
 
@@ -121,15 +163,16 @@ class TpuError(ValueError):
 
 
 def entry_record_size(signature: str) -> int:
-    """Bytes per entry-table record: 4 for TPU5/TPU6, 8 for TPU9/TPUQ. An entry-ref fixup's
+    """Bytes per entry-table record: 4 for TPU0/TPU5/TPU6, 8 for TPU9/TPUQ. An entry-ref fixup's
     `ref` is a byte offset into the entry table, so ref // entry_record_size(sig) is the index."""
     if signature not in _LAYOUT:
         raise TpuError(f"bad TPU signature {signature!r}; expected one of {SIGNATURES}")
-    return 4 if signature in ("TPU5", "TPU6") else 8
+    return 4 if signature in ("TPU0", "TPU5", "TPU6") else 8
 
 
 class Reloc(NamedTuple):
-    """One fixup record of a block (module doc); patch is the byte offset in the block."""
+    """One fixup record of a block (module doc); patch is the byte offset in the block.
+    TPU0 records have no target word: target is 0 and ref is the record's one value word."""
     type: int
     ref: int
     target: int
@@ -212,7 +255,7 @@ def _areas(r: _Reader, sig: str) -> _Areas:
     const_size = r.word(cz_w, "typed-const-size word")
     reloc_size = r.word(rz_w, "reloc-size word")
     code = _align(header_end)
-    if sig == _OLD:
+    if sig in _OLD:
         reloc = _align(code + code_size)
         const = _align(reloc + reloc_size)
         end = _align(const + const_size)
@@ -239,7 +282,7 @@ def read_system_unit(tpl: bytes) -> SystemUnit:
     _, cs_w, _, rz_w = _LAYOUT[sig]
 
     name_ofs = r.word(_NAME, "unit-name offset")
-    len_at = name_ofs + (2 if sig == _OLD else 3)  # TPU5: no type byte before the length
+    len_at = name_ofs + (2 if sig in _OLD else 3)  # TPU0/5: no type byte before the length
     r.need(len_at, 1, "unit-name length")
     n = tpl[len_at]
     r.need(len_at + 1, n, "unit name")
@@ -248,7 +291,7 @@ def read_system_unit(tpl: bytes) -> SystemUnit:
         raise TpuError(f"first unit is {name!r} (name at {name_ofs:#x}), not System")
 
     w0, w1, w2 = (r.word(o, "header") for o in (0x0C, 0x0E, 0x10))
-    if sig == _OLD:
+    if sig in _OLD:
         blk_ofs, ent_ofs, ent_end = w0, w1, w2
         blk_end = ent_ofs
     else:
@@ -275,22 +318,25 @@ def read_system_unit(tpl: bytes) -> SystemUnit:
     r.need(code_ofs, code_size, "code area")
     r.need(reloc_ofs, reloc_size, "reloc area")
 
+    rec_size, self_b = (_REC0, _SELF0) if sig == "TPU0" else (_REC, 0)
+    rec_fmt = "<BBHH" if sig == "TPU0" else "<BBHHH"
     blocks: list[Block] = []
     cpos, rpos = code_ofs, reloc_ofs
     for i, (_, size, rbytes, _) in enumerate(blk_recs):
         rec_at = blk_ofs + i * _REC
-        if rbytes % _REC:
+        if rbytes % rec_size:
             raise TpuError(f"block {i} (record at {rec_at:#x}): reloc size {rbytes:#x} is not "
-                           f"a multiple of {_REC}")
+                           f"a multiple of {rec_size}")
         relocs: list[Reloc] = []
-        for k, (unit_b, rtype, ref, target, patch) in enumerate(
-                r.recs(rpos, rpos + rbytes, "<BBHHH", f"block {i} fixups")):
-            if unit_b != 0:
+        for k, rec in enumerate(r.recs(rpos, rpos + rbytes, rec_fmt, f"block {i} fixups")):
+            unit_b, rtype, ref, patch = rec[0], rec[1], rec[2], rec[-1]
+            target = rec[3] if len(rec) == 5 else 0
+            if unit_b != self_b:
                 # Reloc keeps no unit: a record about another unit would be read as System's
-                raise TpuError(f"fixup at {rpos + k * _REC:#x}: first (unit?) byte "
-                               f"{unit_b:#04x} is not 0; only 0 has been measured")
+                raise TpuError(f"fixup at {rpos + k * rec_size:#x}: first (unit?) byte "
+                               f"{unit_b:#04x} is not {self_b:#04x}; only that has been measured")
             if patch + 2 > size:
-                raise TpuError(f"fixup at {rpos + k * _REC:#x}: patch offset {patch:#x} + 2 "
+                raise TpuError(f"fixup at {rpos + k * rec_size:#x}: patch offset {patch:#x} + 2 "
                                f"is past block {i}'s size {size:#x}")
             relocs.append(Reloc(rtype, ref, target, patch))
         fixups = sorted({p for rec in relocs for p in (rec.patch, rec.patch + 1)})

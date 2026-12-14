@@ -3,9 +3,12 @@
 Truth rows are the LIBRARY functions that are present in the held-out program (the caller
 filters by unit). A match row says what FID applied at an address. Definitions:
 
-- correct: a match at a truth address whose name equals the truth `unit.name` AND whose
-  reported libraries include `true_library`.
-- wrong: a match at a truth address with a different name, or with the true library absent.
+- correct: a match at a truth address whose name equals the truth `unit.name`, whichever
+  library supplied it. Identical code may be named from another version's library (every
+  program is matched against the whole database), and the name is what a user sees; the
+  libraries stay in the outcome, and the accuracy report counts the correct rows whose libraries
+  lack `true_library` (they once counted as wrong).
+- wrong: a match at a truth address with a different name.
 - missed: a truth address with no applied match (an empty matched_name, i.e. FID had
   candidates but applied none, counts as no match).
   So correct + wrong + missed == number of truth rows (split into >= MIN and small sets).
@@ -25,7 +28,12 @@ Addresses are compared LINEARLY (`seg*16 + off`), not as `seg:off` strings: the 
 from `load_seg + map_seg:off` while matches and sizes come from whatever segment Ghidra gave
 the MZ block, so one location can be spelled several ways. The strings are kept for display.
 Two rows that land on one linear address are duplicates (ValueError), in the matches, in
-the truth and in the sizes.
+the truth and in the sizes, with one exception: a genuine ALIAS in the truth, rows that the
+TP 4.0 truth rule (heldout.tpmap_truth) marked with source `tpmap-alias`: map publics of
+one unit with distinct names at one address (GR3DEMO: Graph3's HiResColor and
+GraphBackground are one routine). Every row at that address must be so marked. It is one
+truth row, and a match with EITHER name is correct; its outcome carries the matched name
+when that is one of them, else the first. Any other duplicate still raises.
 """
 import csv
 from dataclasses import dataclass
@@ -36,6 +44,8 @@ from tpfidb.names import NameRow, qualified
 MAX_WRONG_FRACTION = 0.01
 MIN_RECALL = 0.80
 MIN_SIZE_BYTES = 16
+
+ALIAS = "tpmap-alias"   # names.SOURCES: an alias row of the TP 4.0 truth (heldout.tpmap_truth)
 
 MATCH_HEADER = ["address", "matched_name", "libraries", "candidates"]
 
@@ -150,22 +160,30 @@ def outcomes(
         sz = sizes.get(addr)
         return sz, sz is not None and sz < MIN_SIZE_BYTES
 
+    groups: dict[int, list[NameRow]] = {}
+    for row in truth:
+        groups.setdefault(linear(row.address), []).append(row)
+    for lin, rows in groups.items():
+        if len(rows) > 1 and not _alias(rows):
+            raise ValueError(f"two truth rows at {rows[1].address} (linear {lin:#x})")
     out: list[Outcome] = []
     truth_addrs: set[int] = set()
     for row in truth:
         lin = linear(row.address)
         if lin in truth_addrs:
-            raise ValueError(f"two truth rows at {row.address} (linear {lin:#x})")
+            continue      # a later name of an alias: scored with the first
         truth_addrs.add(lin)
+        names = [qualified(r) for r in groups[lin]]
         m = by_addr.get(lin)
         if m is None:
             outcome = "missed"
-        elif m.matched_name == qualified(row) and true_library in m.libraries:
+        elif m.matched_name in names:
             outcome = "correct"
         else:
             outcome = "wrong"
+        name = m.matched_name if m is not None and m.matched_name in names else names[0]
         sz, small = size(lin)
-        out.append(Outcome(row.address, qualified(row), row.source, sz, small,
+        out.append(Outcome(row.address, name, row.source, sz, small,
                            m.matched_name if m else "", m.libraries if m else (), outcome))
     for lin, m in by_addr.items():
         if lin in truth_addrs:
@@ -174,6 +192,14 @@ def outcomes(
         out.append(Outcome(m.address, "", "", sz, small, m.matched_name, m.libraries,
                            "false_positive"))
     return out
+
+
+def _alias(rows: list[NameRow]) -> bool:
+    """Rows at one address form a genuine alias: all marked `tpmap-alias` (heldout.tpmap_truth),
+    one unit, distinct names, no `@init` among them."""
+    return (all(r.source == ALIAS and r.name != "@init" for r in rows)
+            and len({r.unit for r in rows}) == 1
+            and len({r.name for r in rows}) == len(rows))
 
 
 def summarize(rows: list[Outcome]) -> Score:

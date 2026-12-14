@@ -214,7 +214,7 @@ def canonical_names(rows: list[NameRow], int_texts: dict[str, str],
     (case-insensitive).
 
     `int_texts` maps a unit name (any case: the interface file's stem) to its interface text
-    (interface_texts: a .INT file, or 5.5's unit .DOC). The unit field
+    (interface_texts: a .INT file, or a 5.5/5.0/4.0 unit .DOC). The unit field
     takes the spelling of that file's `unit X;` heading (so 6.0's `OBJECTS` and 7.0's
     `Objects` compare equal); a heading naming a different unit raises ValueError; no file,
     or no heading, keeps the unit as it is. The name is looked up in the INTERFACE headings;
@@ -329,6 +329,7 @@ def seed_rows(entries: list[EntryRow], rows: list[NameRow],
 # --- reviewed RTL-source rows (`--rtlsrc`) ------------------------------------------------
 
 RTLSRC = "rtlsrc"
+FIDTWIN = "fidtwin"
 
 
 NO_START = "no function start (no call target)"
@@ -776,12 +777,12 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
         off = int(s.address.split(":")[1], 16)
         if s.unit == SYSTEM:
             if int(s.unit_len, 16) != pos:
-                raise ValueError(f"rtlsrc row System.{s.name}: unit_len {s.unit_len} is not "
+                raise ValueError(f"{_kind(s)} row System.{s.name}: unit_len {s.unit_len} is not "
                                  f"this TPU's System code size {pos:04x}")
             blk = next((b.index for b in unit.blocks
                         if b.size and starts[b.index] <= off < starts[b.index] + b.size), None)
             if blk is None:
-                raise ValueError(f"rtlsrc row System.{s.name}: {s.address} is in no block")
+                raise ValueError(f"{_kind(s)} row System.{s.name}: {s.address} is in no block")
             if blk not in at:
                 cand.append((s, None, None, f"block {blk} not linked"))
                 continue
@@ -811,13 +812,13 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
         old = by_addr.get(addr)
         if old is not None:
             if old.name != s.name:
-                raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, which the "
+                raise ValueError(f"{_kind(s)} row {s.unit}.{s.name} lands on {addr}, which the "
                                  f"{old.source} row names {old.unit}.{old.name}")
             skipped.append(f"{s.unit}.{s.name} (duplicate of the {old.source} row at {addr})")
             continue
         twin = by_name.get((name_unit.upper(), s.name))
         if twin is not None:
-            raise ValueError(f"rtlsrc row {s.unit}.{s.name} lands on {addr}, but the "
+            raise ValueError(f"{_kind(s)} row {s.unit}.{s.name} lands on {addr}, but the "
                              f"{twin.source} row at {twin.address} already names it")
         by_store = by_setvec = False
         if addr not in entry_addrs and addr not in targets:
@@ -836,7 +837,7 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
             else:
                 skipped.append(f"{s.unit}.{s.name} ({NO_START})")
                 continue
-        row = NameRow(addr, s.name, name_unit, RTLSRC)
+        row = NameRow(addr, s.name, name_unit, _kind(s))
         by_addr[addr] = row
         by_name[(name_unit.upper(), s.name)] = row
         out.append(row)
@@ -847,6 +848,12 @@ def rtlsrc_rows(rows, unit: SystemUnit, placement: list[tuple[int, int]], seg_gh
         if by_setvec and setvec_seeded is not None:
             setvec_seeded.append(row)
     return out
+
+
+def _kind(s) -> str:
+    """The source a SrcRow names with: `fidtwin` for a FID hash-twin row (srcnames.read_twin_rows
+    gives it `where` FIDHASH:<hash>), else `rtlsrc`. Also names the row in error messages."""
+    return FIDTWIN if s.where.startswith("FIDHASH:") else RTLSRC
 
 
 def containing_name(row: NameRow, names: list[NameRow], entries: list[EntryRow]) -> str:

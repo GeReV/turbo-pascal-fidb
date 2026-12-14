@@ -1,9 +1,9 @@
 { OVERLAP.PAS -- probe that pulls in as much of the System unit as practical.
-  Our own code (tp-fidb). Compiles under TP 5.0 (objects: IFNDEF VER50), 5.5, 6.0, 7.0;
+  Our own code (tp-fidb). Compiles under TP 4.0 and 5.0 (objects: IFNDEF VER50/VER40), 5.5, 6.0, 7.0;
   avoids 7.0-only syntax (Break/Continue, open arrays, const params, $Q, Assigned).
-  Uses software 6-byte Real ($N-, $E-): no 8087 code. Range and stack checks on.
-  It is only compiled and disassembled, never meant to be run. }
-{$N-,E-,R+,S+,I+,V+,B-,F-,O-}
+  Uses software 6-byte Real ($N-, $E-): no 8087 code. Range and stack checks on. VER40: no $E/$O, no RunError.
+  It is only compiled and disassembled, never meant to be run (TPC 4.0 checks the first letter of a skipped directive). }
+{$IFDEF VER40} {$N-,R+,S+,I+,V+,B-,F-} {$ELSE} {$N-,E-,R+,S+,I+,V+,B-,F-,O-} {$ENDIF}
 program Overlap;
 
 type
@@ -15,7 +15,7 @@ type
   end;
   TCharSet = set of Char;
   TByteSet = set of Byte;
-{$IFNDEF VER50}
+{$IFNDEF VER50} {$IFNDEF VER40}
   PBase = ^TBase;
   TBase = object
     X: Integer;
@@ -31,7 +31,7 @@ type
     destructor Done; virtual;
     function Value: LongInt; virtual;
   end;
-{$ENDIF}
+{$ENDIF} {$ENDIF}
 var
   S, T, U: string;
   S10: string[10];
@@ -53,11 +53,11 @@ var
   PI1: ^Integer;
   PR: ^TRec;
   HeapMark: Pointer;
-  {$IFNDEF VER50} Obj: PBase;
-  Child: TChild; {$ENDIF}
+  {$IFNDEF VER50} {$IFNDEF VER40} Obj: PBase;
+  Child: TChild; {$ENDIF} {$ENDIF}
   NRead: Word;
   Ok: Boolean;
-{$IFNDEF VER50}
+{$IFNDEF VER50} {$IFNDEF VER40}
 constructor TBase.Init(AX: Integer);
 begin
   X := AX;
@@ -87,7 +87,7 @@ function TChild.Value: LongInt;
 begin
   Value := TBase.Value * Y;
 end;
-{$ENDIF}
+{$ENDIF} {$ENDIF}
 function Recurse(N: Integer): LongInt;
 var
   Local: array[1..64] of Byte;
@@ -290,7 +290,7 @@ begin
 end;
 
 procedure ObjOps;
-begin {$IFNDEF VER50}
+begin {$IFNDEF VER50} {$IFNDEF VER40}
   Obj := New(PChild, Init(3, 4));
   L := Obj^.Value;
   Dispose(Obj, Done);
@@ -300,7 +300,7 @@ begin {$IFNDEF VER50}
   Child.Init(1, 2);
   L := Child.Value;
   Child.Done;
-{$ENDIF} end;
+{$ENDIF} {$ENDIF} end;
 
 procedure MiscOps;
 begin
@@ -330,6 +330,6 @@ begin
   ObjOps;
   MiscOps;
   if ExitCode <> 0 then
-    RunError(201);
+    {$IFNDEF VER40} RunError(201); {$ELSE} ; {$ENDIF}
   Halt(3);
 end.

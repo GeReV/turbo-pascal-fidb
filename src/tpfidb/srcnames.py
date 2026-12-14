@@ -113,6 +113,59 @@ def read_rows(path) -> list[SrcRow]:
         return out
 
 
+TWIN_HEADER = ["unit", "unit_len", "address", "name", "kind", "full_hash", "evidence",
+               "reviewer"]
+_TWIN_KIND = re.compile(r"^(internal|entry:[1-9][0-9]*)$")
+_HASH = re.compile(r"^[0-9a-f]{16}$")
+
+
+def read_twin_rows(path) -> list[SrcRow]:
+    """data/inputs/fid-twins-<slug>.csv (TWIN_HEADER): System routines named by FID full-hash
+    identity with a reviewed name of another version (`tpnames --twins`). Each row becomes a
+    SrcRow whose `where` is `FIDHASH:<full_hash>`, so tpnames places it exactly like an rtlsrc
+    row (same unit_len check, block placement and function-start rule). Raises ValueError on
+    a bad header, a unit other than System, a bad unit_len, address, kind (internal or
+    entry:N), full_hash (16 lower-case hex digits) or reviewer, an empty name or evidence, or
+    an address or name listed twice."""
+    with open(path, newline="") as f:
+        r = csv.reader(f)
+        if next(r, None) != TWIN_HEADER:
+            raise ValueError(f"{path}: header is not {','.join(TWIN_HEADER)}")
+        out: list[SrcRow] = []
+        seen: set[str] = set()
+        for n, row in enumerate(r, 2):
+            if len(row) != len(TWIN_HEADER):
+                raise ValueError(f"{path}:{n}: expected {len(TWIN_HEADER)} fields, "
+                                 f"got {len(row)}")
+            unit, unit_len, address, name, kind, full_hash, evidence, reviewer = row
+            bad = []
+            if unit != "System":
+                bad.append(f"unit {unit!r} (System only)")
+            if not _HEX.match(unit_len):
+                bad.append(f"unit_len {unit_len!r}")
+            if not _ADDR.match(address):
+                bad.append(f"address {address!r}")
+            if not _TWIN_KIND.match(kind):
+                bad.append(f"kind {kind!r}")
+            if not _HASH.match(full_hash):
+                bad.append(f"full_hash {full_hash!r}")
+            if reviewer not in REVIEWERS:
+                bad.append(f"reviewer {reviewer!r}")
+            if not name.strip():
+                bad.append("empty name")
+            if not evidence.strip():
+                bad.append("empty evidence")
+            if bad:
+                raise ValueError(f"{path}:{n}: " + ", ".join(bad))
+            for key in (address, name):
+                if key in seen:
+                    raise ValueError(f"{path}:{n}: {key} listed twice")
+                seen.add(key)
+            out.append(SrcRow(unit, unit_len, address, name, kind, f"FIDHASH:{full_hash}",
+                              evidence, reviewer))
+        return out
+
+
 def write_rows(rows: list[SrcRow], path) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -338,15 +391,21 @@ def twin_labels(placements: list[AlignRow], existing: dict[tuple[str, str], str]
 def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
                known_names: set[str], *,
                other_names: dict[tuple[str, str, str], list[tuple[str, str]]] | None = None,
-               qualify_twins: bool = False, outcomes: dict[int, str] | None = None
+               qualify_twins: bool = False, outcomes: dict[int, str] | None = None,
+               unmapped_copies: dict[tuple[str, str], list[str]] | None = None
                ) -> tuple[list[SrcRow], list[tuple[str, str]]]:
     """(pending rows, (label, reason) not proposed), by the module RULE. `existing`:
     (unit, address) -> the version's existing name; `known_names`: every version's existing
     names; `other_names`: (unit, MODULE, label) -> [(version, that version's name on it)];
     `qualify_twins`: name each copy of a two-module label `<MODULE>_<label>`
     instead of proposing neither; `outcomes`, when given, is filled with id(placement) ->
-    `proposed <name>` or the reason that placement is not proposed."""
+    `proposed <name>` or the reason that placement is not proposed.
+    `unmapped_copies` (with `qualify_twins` only): (unit, label) -> the modules that the RTL's
+    SYSTEM.PAS links and that also define the label, but that no block of this version maps
+    (`unmapped_twin_copies`). Whether such a module is linked into the version is not
+    established, so neither the plain nor a qualified name is proposed."""
     other_names = other_names or {}
+    unmapped_copies = (unmapped_copies or {}) if qualify_twins else {}
     # twin_modules counts distinct modules, so a code label one module held twice would be
     # taken for a single copy: refuse that input rather than name it
     copies: set[tuple[str, str, str]] = set()
@@ -396,6 +455,10 @@ def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
         by_name.setdefault((p.unit, p.label), []).append(p)
     rows = []
     for p in winners:
+        if (p.unit, p.label) in unmapped_copies:
+            no(p, f"label also in {', '.join(unmapped_copies[(p.unit, p.label)])}, which "
+                  f"SYSTEM.PAS links but no block maps: twin status undetermined")
+            continue
         if (p.unit, p.label) in twins:
             q = qualified_name(p.module, p.label)
             if (p.unit, q) in named_at:
@@ -429,6 +492,27 @@ def candidates(placements: list[AlignRow], existing: dict[tuple[str, str], str],
     if outcomes is not None:
         outcomes.update(seen)
     return rows, np
+
+
+def unmapped_twin_copies(placements: list[AlignRow], linked: list[str],
+                         mapped: set[str], labels_of) -> dict[tuple[str, str], list[str]]:
+    """(System, label) -> sorted modules of `linked` (SYSTEM.PAS's link list) that `mapped`
+    (the modules of the version's mapped blocks and inserts) lacks and whose code labels
+    (`labels_of(module)`: a set, or None for a module with no ASM source) include the label of
+    a System code placement. A module can be linked into a version without rtlalign mapping its
+    block (4.0's DF87: its block has no named entry and no unique content fit), so a label
+    shared with it may be a two-module label that the align CSVs do not show."""
+    code = {p.label for p in placements if p.unit == "System" and p.kind != "data"}
+    out: dict[tuple[str, str], list[str]] = {}
+    for m in linked:
+        if m.upper() in {x.upper() for x in mapped}:
+            continue
+        labs = labels_of(m)
+        if not labs:
+            continue
+        for lab in sorted(code & labs):
+            out.setdefault(("System", lab), []).append(m)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def other_version_names(version: str, placements: list[AlignRow],
@@ -496,6 +580,32 @@ def read_notes(path, slug: str) -> dict[tuple[str, str], str]:
             seen.add(key)
             if row[0] == slug:
                 out[(row[1], row[2])] = row[3]
+        return out
+
+
+REJECTS_HEADER = ["slug", "unit", "address", "name", "reason"]
+
+
+def read_rejects(path, slug: str) -> dict[tuple[str, str, str], str]:
+    """rtl-rejects.csv (a derivation input, not shipped): {(unit, address, name): reason} of `slug`. Rows an independent
+    review rejected, so that regenerating the batch does not propose them again (the review's
+    reason, in prose). Raises ValueError on a bad header or unit, an empty reason, or a
+    (slug, unit, address, name) listed twice."""
+    with open(path, newline="") as f:
+        r = csv.reader(f)
+        if next(r, None) != REJECTS_HEADER:
+            raise ValueError(f"{path}: header is not {','.join(REJECTS_HEADER)}")
+        seen: set[tuple[str, str, str, str]] = set()
+        out: dict[tuple[str, str, str], str] = {}
+        for n, row in enumerate(r, 2):
+            if len(row) != 5 or row[1] not in UNITS or not all(x.strip() for x in row):
+                raise ValueError(f"{path}:{n}: expected slug,unit (System|Crt),address,name,reason")
+            key = (row[0], row[1], row[2], row[3])
+            if key in seen:
+                raise ValueError(f"{path}:{n}: {' '.join(key)} listed twice")
+            seen.add(key)
+            if row[0] == slug:
+                out[(row[1], row[2], row[3])] = row[4]
         return out
 
 

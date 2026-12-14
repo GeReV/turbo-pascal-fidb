@@ -56,6 +56,14 @@
 #   stored-offset seed ends ` [stored offset]`, a set-vector seed ` [set vector]`); the
 #   TPNAMES line gains
 #   `, rtlsrc <r>`. Without --rtlsrc the output has no rtlsrc rows.
+# --twins CSV (4.0; needs --rtlsrc): data/inputs/fid-twins-<slug>.csv
+#   (srcnames.read_twin_rows): System routines whose FID full hash equals a reviewed name of
+#   another version. REVIEWED rows only (pending rows name nothing). They are placed exactly
+#   like rtlsrc rows, in the same pass (unit_len, block, duplicate/clash and function-start
+#   rules), but get source `fidtwin`. An address or name that both --twins and --rtlsrc list is
+#   exit 1. The TPNAMES line then reads `, rtlsrc <s>, fidtwin <t>` (s counts the rtlsrc rows
+#   only); skipped and seeded twin rows appear on the rtlsrc skipped/seeds lines. Without
+#   --twins the output is unchanged.
 #
 # Output: NAMES.csv (address,name,unit,source: tpmap rows then syspas or tier rows);
 #   ENTRIES.csv (index,address,block,linked_size; linked_size = the linked block's size).
@@ -63,9 +71,11 @@
 #   where its System name is in tpnames.NORETURN_NAMES; input to `fidimport --seeds`.
 #   Entries aliasing one address get one name row (lowest index wins; dropped ones listed).
 #   A map public on a System entry address is an error (exit 1). Names and units are
-#   respelled as the .INT files spell them (5.5, which has none: its unit .DOC files,
-#   tpnames.interface_texts). All CSVs are written to temps and renamed,
-#   so a failure (exit 1) leaves no partial NAMES.csv, ENTRIES.csv or SEEDS.csv.
+#   respelled as the .INT files spell them (5.5, 5.0 and 4.0 have none: their unit .DOC
+#   files, tpnames.interface_texts). A 4.0 map (TPMAP) also lists System's own `@` public, on
+#   entry 1's address: tpmap gives it no row (other versions' maps do not list it). All CSVs
+#   are written to temps and renamed, so a failure (exit 1) leaves no partial NAMES.csv,
+#   ENTRIES.csv or SEEDS.csv.
 #   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
 #   with --seeds a
 #   `seeds <n> (noreturn <k>) -> <path>` line, then the final line
@@ -79,6 +89,7 @@ import csv
 import os
 import struct
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -152,10 +163,12 @@ def main(argv):
     ap.add_argument("--rtl-version", choices=rtlnames.VERSIONS, help="its version column")
     ap.add_argument("--rtlsrc", type=Path,
                     help="data/inputs/rtl-names-<slug>.csv: reviewed RTL-source names (any version)")
+    ap.add_argument("--twins", type=Path,
+                    help="with --rtlsrc: data/inputs/fid-twins-<slug>.csv (FID full-hash twins)")
     ap.add_argument("--offset-src", type=Path,
                     help="with --rtlsrc: the RTL source tree; enables the stored-offset rule")
     ap.add_argument("--int-dir", type=Path, required=True,
-                    help="install dir: *.INT, or 5.5's unit *.DOC (name spelling)")
+                    help="install dir: *.INT, or 5.5/5.0/4.0 unit *.DOC (name spelling)")
     ap.add_argument("--out", type=Path, required=True, help="names CSV to write")
     ap.add_argument("--entries", type=Path, required=True, help="entries CSV to write")
     ap.add_argument("--seeds", type=Path, help="seeds CSV to write (for fidimport --seeds)")
@@ -166,6 +179,8 @@ def main(argv):
         ap.error("--rtl-names needs --rtl-version and --syspas")
     if args.offset_src and not args.rtlsrc:
         ap.error("--offset-src needs --rtlsrc")
+    if args.twins and not args.rtlsrc:
+        ap.error("--twins needs --rtlsrc")
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
         seg = _system_segment(m)
@@ -274,11 +289,27 @@ def main(argv):
                             for o in offs:
                                 found.setdefault(f"{g}:{o:04x}", set()).add(vec)
                     return found
+            src_in = srcnames.reviewed(srcnames.read_rows(args.rtlsrc))
+            twin_in = (srcnames.reviewed(srcnames.read_twin_rows(args.twins))
+                       if args.twins else [])
+            if args.twins:
+                both = ({s.address for s in src_in if s.unit == "System"}
+                        & {s.address for s in srcnames.read_twin_rows(args.twins)}) \
+                    | ({s.name for s in src_in if s.unit == "System"}
+                       & {s.name for s in srcnames.read_twin_rows(args.twins)})
+                if both:
+                    raise ValueError(f"{args.twins} and {args.rtlsrc} both list "
+                                     f"{', '.join(sorted(both))}")
             src_rows = tpnames.rtlsrc_rows(
-                srcnames.reviewed(srcnames.read_rows(args.rtlsrc)), unit, placement, seg_g, crt,
+                src_in + twin_in, unit, placement, seg_g, crt,
                 crt_unit, map_rows + sys_rows, src_skipped, {e.address for e in entries},
                 call_targets, src_seeded, stored_targets, offset_names, src_stored,
                 setvec_fn, setvec_names, src_setvec)
+            twin_names = {s.name for s in twin_in}
+            src_rows = [replace(r, source="fidtwin")
+                        if r.unit.upper() == "SYSTEM" and r.name in twin_names else r
+                        for r in src_rows]
+            twin_count = sum(r.source == "fidtwin" for r in src_rows)
         all_rows = map_rows + sys_rows + src_rows
         seeds = (tpnames.seed_rows(entries, all_rows, [r.address for r in src_seeded])
                  if args.seeds else [])
@@ -305,7 +336,9 @@ def main(argv):
         print(f"seeds {len(seeds)} (noreturn {sum(s.noreturn for s in seeds)}) -> {args.seeds}")
     tiers_part = f", tiers {len(tier_rows)}" if args.tiers else ""
     tiers_part += f", rtl {len(rtl_rows)}" if args.rtl_names else ""
-    tiers_part += f", rtlsrc {len(src_rows)}" if args.rtlsrc else ""
+    tiers_part += (f", rtlsrc {len(src_rows) - twin_count}" if args.twins
+                   else f", rtlsrc {len(src_rows)}" if args.rtlsrc else "")
+    tiers_part += f", fidtwin {twin_count}" if args.twins else ""
     print(f"TPNAMES {args.out}: {len(all_rows)} rows (tpmap {len(map_rows)}, "
           f"syspas {len(sys_rows) - len(tier_rows) - len(rtl_rows)}{tiers_part}), {len(entries)} entries placed, "
           f"{len(placement)}/{len(unit.blocks)} blocks linked")

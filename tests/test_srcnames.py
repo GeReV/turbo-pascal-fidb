@@ -340,3 +340,51 @@ def test_twin_labels_lists_every_copy():
     assert [(t.label, t.modules, t.module, t.address, t.outcome) for t in got] == [
         ("GetDigit", "DF48 DF87", "DF48", "0000:0010", "weak start (1/22, 0 extra)"),
         ("GetDigit", "DF48 DF87", "DF87", "0000:0020", "proposed DF87_GetDigit")]
+
+
+def test_label_in_two_mapped_modules_placed_in_one_is_qualified():
+    # both modules are linked (their blocks are mapped), the label is placed in DF48 only:
+    # it is still a two-module label, so the placed copy gets the qualified name
+    rows, np = candidates([_row("GetDigit", 0x100, module="DF48", block=13),
+                           _row("GetDigit", None, "unplaced", module="DF87", block=14)],
+                          {}, set(), qualify_twins=True)
+    assert [(r.name, r.address) for r in rows] == [("DF48_GetDigit", "0000:0100")]
+    assert ("GetDigit", "unplaced") in np
+
+
+def test_label_shared_with_an_unmapped_linked_module_is_not_proposed():
+    # 4.0: DF87 is in SYSTEM.PAS's link list but no block maps it, so whether the label is a
+    # two-module label is not established: neither name is proposed
+    pl = [_row("GetDigit", 0x100, module="DF48", block=13), _row("Solo", 0x120, module="DF48")]
+    labels = {"DF48": {"GetDigit", "Solo"}, "DF87": {"GetDigit", "Other"}, "EM87": None}
+    un = srcnames.unmapped_twin_copies(pl, ["DF48", "DF87", "EM87"], {"DF48"}, labels.get)
+    assert un == {("System", "GetDigit"): ["DF87"]}
+    rows, np = candidates(pl, {}, set(), qualify_twins=True, unmapped_copies=un)
+    assert [r.name for r in rows] == ["Solo"]
+    assert ("GetDigit", "label also in DF87, which SYSTEM.PAS links but no block maps: "
+                        "twin status undetermined") in np
+    # without --qualify-twins the output is unchanged (the flag is opt-in)
+    rows, _ = candidates(pl, {}, set(), unmapped_copies=un)
+    assert sorted(r.name for r in rows) == ["GetDigit", "Solo"]
+
+
+def test_read_rejects(tmp_path):
+    p = tmp_path / "r.csv"
+    p.write_text("slug,unit,address,name,reason\n40,Crt,0000:0163,CtrlBreak,wrong entry\n"
+                 "50,System,0000:0010,X,y\n")
+    assert srcnames.read_rejects(p, "40") == {("Crt", "0000:0163", "CtrlBreak"): "wrong entry"}
+    assert srcnames.read_rejects(p, "55") == {}
+    p.write_text("slug,unit,address,name,reason\n40,Crt,0000:0163,CtrlBreak,a\n"
+                 "40,Crt,0000:0163,CtrlBreak,b\n")
+    with pytest.raises(ValueError, match="twice"):
+        srcnames.read_rejects(p, "40")
+    p.write_text("slug,unit,address,name,reason\n40,Graph,0000:0163,X,a\n")
+    with pytest.raises(ValueError, match="expected"):
+        srcnames.read_rejects(p, "40")
+    p.write_text("slug,unit,address,name,reason\n40,Crt,0000:0163,X,\n")
+    with pytest.raises(ValueError, match="expected"):
+        srcnames.read_rejects(p, "40")
+    p.write_text("slug,unit,name\n")
+    with pytest.raises(ValueError, match="header"):
+        srcnames.read_rejects(p, "40")
+

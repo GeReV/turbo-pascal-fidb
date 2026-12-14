@@ -1,10 +1,10 @@
 { PROBETXT.PAS -- probe for text-file I/O and typed constants.
-  Our own code (tp-fidb). Compiles under Turbo Pascal 5.5, 6.0, 7.0 and 7.01; avoids
-  7.0-only syntax. Under VER55/VER50 `far;` and the procedural typed constant go; VER50 objects.
+  Our own code (tp-fidb). Compiles under Turbo Pascal 4.0, 5.0, 5.5, 6.0, 7.0 and 7.01; avoids
+  7.0-only syntax. Under VER55/VER50 `far;` and the procedural typed constant go; VER50 objects; VER40 $E/$O, proc types.
   Every Read/ReadLn/Write/WriteLn of each type, with width and precision; Eof, Eoln,
   SeekEof, SeekEoln, Flush, SetTextBuf, Append; typed constants of every kind.
   Software Real ($N-). It is only compiled and disassembled, never meant to be run. }
-{$N-,E-,R+,S+,I+,V+,B-,F-,O-}
+{$IFDEF VER40} {$N-,R+,S+,I+,V+,B-,F-} {$ELSE} {$N-,E-,R+,S+,I+,V+,B-,F-,O-} {$ENDIF}
 program ProbeTxt;
 
 type
@@ -12,13 +12,13 @@ type
   TPoint = record
     X, Y: Integer;
   end;
-  TProc = procedure; {$IFNDEF VER50}
+  {$IFNDEF VER40} TProc = procedure; {$ENDIF} {$IFNDEF VER50} {$IFNDEF VER40}
   TCounter = object
     N: Integer;
     procedure Bump;
-  end; {$ENDIF}
+  end; {$ENDIF} {$ENDIF}
 
-procedure Nop; {$IFNDEF VER55} {$IFNDEF VER50} far; {$ENDIF} {$ENDIF}
+procedure Nop; {$IFNDEF VER55} {$IFNDEF VER50} {$IFNDEF VER40} far; {$ENDIF} {$ENDIF} {$ENDIF}
 begin
 end;
 
@@ -41,8 +41,8 @@ const
   CRec: TPoint = (X: 10; Y: 20);
   CRecs: array[1..2] of TPoint = ((X: 1; Y: 2), (X: 3; Y: 4));
   CPtr: Pointer = nil;
-  {$IFNDEF VER55} {$IFNDEF VER50} CProc: TProc = Nop; {$ENDIF} {$ENDIF}
-  {$IFNDEF VER50} CObj: TCounter = (N: 4); {$ENDIF}
+  {$IFNDEF VER55} {$IFNDEF VER50} {$IFNDEF VER40} CProc: TProc = Nop; {$ENDIF} {$ENDIF} {$ENDIF}
+  {$IFNDEF VER50} {$IFNDEF VER40} CObj: TCounter = (N: 4); {$ENDIF} {$ENDIF}
 
 var
   TF, TF2: Text;
@@ -59,10 +59,10 @@ var
   S8: string[8];
   Ok: Boolean;
 
-{$IFNDEF VER50} procedure TCounter.Bump;
+{$IFNDEF VER50} {$IFNDEF VER40} procedure TCounter.Bump;
 begin
   Inc(N);
-end; {$ENDIF}
+end; {$ENDIF} {$ENDIF}
 
 procedure WriteAll(var F: Text);
 begin
@@ -134,8 +134,8 @@ begin
   if Ch in CSet then
     Ch := CChars[2];
   Bo := CBool and (CColor = Green) and (CPtr = nil);
-  {$IFNDEF VER55} {$IFNDEF VER50} CProc; {$ENDIF} {$ENDIF}
-  {$IFNDEF VER50} CObj.Bump; {$ENDIF}
+  {$IFNDEF VER55} {$IFNDEF VER50} {$IFNDEF VER40} CProc; {$ENDIF} {$ENDIF} {$ENDIF}
+  {$IFNDEF VER50} {$IFNDEF VER40} CObj.Bump; {$ENDIF} {$ENDIF}
   S := CStr;
   S8 := S;
 

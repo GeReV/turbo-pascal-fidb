@@ -1071,3 +1071,147 @@ def test_tpnames_offset_src_seeds_setvec_target(tmp_path):
     assert read_names(out) == []
     assert ("rtlsrc skipped 1; System.InC (set-vector target, but the RTL source hands it to "
             "DOS for no such vector)") in r.stdout.splitlines()
+
+
+# --- FID full-hash twins (tpnames --twins, 4.0) ----------------------------------------------
+
+TWINHDR = "unit,unit_len,address,name,kind,full_hash,evidence,reviewer\n"
+H16 = "0123456789abcdef"
+
+
+def _twins(tmp_path, rows):
+    f = tmp_path / "fid-twins.csv"
+    f.write_text(TWINHDR + "".join(r + "\n" for r in rows))
+    return f
+
+
+@needs_ndisasm
+def test_twins_placed_like_rtlsrc_with_source_fidtwin(tmp_path):
+    """A reviewed twin row is placed through its block like an rtlsrc row (here a near CALL
+    target: named and seeded) and gets source fidtwin; a pending one names nothing; the
+    TPNAMES line counts rtlsrc and fidtwin rows apart."""
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tw = _twins(tmp_path, [f"System,0010,0000:0003,TwinA,internal,{H16},e,{REV}",
+                           f"System,0010,0000:0004,TwinP,internal,{H16},e,pending"])
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"], "--twins", tw)
+    assert r.returncode == 0, r.stderr
+    assert [(x.address, x.name, x.source) for x in read_names(out)] == [
+        ("1001:0008", "InC", "rtlsrc"), ("1001:0003", "TwinA", "fidtwin")]
+    assert r.stdout.splitlines()[-1].endswith(
+        "syspas 0, rtlsrc 1, fidtwin 1), 2 entries placed, 2/3 blocks linked")
+    assert "1001:0003,0" in (tmp_path / "s.csv").read_text().splitlines()
+
+
+@needs_ndisasm
+def test_twins_all_pending_leave_output_unchanged(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    rows = [f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"]
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, rows)
+    names, seeds = out.read_bytes(), (tmp_path / "s.csv").read_bytes()
+    tw = _twins(tmp_path, [f"System,0010,0000:0003,TwinA,internal,{H16},e,pending"])
+    r2, out2 = _rtlsrc_run(tmp_path, exe, mp, tpl, rows, "--twins", tw)
+    assert r.returncode == 0 and r2.returncode == 0, r2.stderr
+    assert out2.read_bytes() == names and (tmp_path / "s.csv").read_bytes() == seeds
+
+
+@needs_ndisasm
+def test_twins_and_rtlsrc_listing_one_address_or_name_is_error(tmp_path):
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    rows = [f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"]
+    for twin in (f"System,0010,0000:000c,Other,internal,{H16},e,pending",
+                 f"System,0010,0000:0003,InC,internal,{H16},e,pending"):
+        r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, rows, "--twins",
+                             _twins(tmp_path, [twin]))
+        assert r.returncode == 1 and "both list" in r.stderr, r.stderr
+        assert not out.exists()
+
+
+@needs_ndisasm
+def test_twin_clash_is_reported_as_a_fidtwin_row(tmp_path):
+    """A twin row that clashes with a tier row is named a `fidtwin row` in the error (it was
+    reported as an rtlsrc row)."""
+    exe, mp, tpl, _ = _crt_inputs(tmp_path)
+    tiers = tmp_path / "tiers.csv"
+    tiers.write_text("address,name,unit,source\n0000:0000,HaltError,System,same-slot\n")
+    tw = _twins(tmp_path, [f"System,0010,0000:0003,HaltError,internal,{H16},e,{REV}"])
+    r, out = _rtlsrc_run(tmp_path, exe, mp, tpl, [
+        f"System,0010,0000:000c,InC,internal,M.ASM:3,e,{REV}"], "--tiers", tiers, "--twins", tw)
+    assert r.returncode == 1, r.stderr
+    assert "fidtwin row System.HaltError lands on" in r.stderr, r.stderr
+    assert "1001:0000 already names it" in r.stderr and "rtlsrc row" not in r.stderr
+    assert not out.exists()
+
+
+def test_twins_need_rtlsrc(tmp_path):
+    exe, mp, tpl = _synthetic_inputs(tmp_path, [A, B, C], A + C)
+    r = _run("--exe", exe, "--map", mp, "--tpl", tpl, "--int-dir", tmp_path, "--twins",
+             _twins(tmp_path, []), "--out", tmp_path / "n.csv", "--entries", tmp_path / "e.csv")
+    assert r.returncode == 2 and "--twins needs --rtlsrc" in r.stderr
+
+
+def test_read_twin_rows_validation(tmp_path):
+    from tpfidb import srcnames
+    ok = f"System,2ac1,0000:015e,PrintString,entry:152,{H16},e,pending"
+    rows = srcnames.read_twin_rows(_twins(tmp_path, [ok]))
+    assert rows[0].where == f"FIDHASH:{H16}" and rows[0].kind == "entry:152"
+    for bad, why in ((ok.replace("System", "Crt", 1), "unit"),
+                     (ok.replace("entry:152", "public"), "kind"),
+                     (ok.replace(H16, H16[:-1]), "full_hash"),
+                     (ok.replace("pending", "me"), "reviewer"),
+                     (ok.replace(",e,", ",,"), "empty evidence")):
+        with pytest.raises(ValueError, match=why):
+            srcnames.read_twin_rows(_twins(tmp_path, [bad]))
+    with pytest.raises(ValueError, match="listed twice"):
+        srcnames.read_twin_rows(_twins(tmp_path, [ok, ok.replace("0000:015e", "0000:0160")]))
+    with pytest.raises(ValueError, match="header"):
+        (tmp_path / "h.csv").write_text(SRCHDR)
+        srcnames.read_twin_rows(tmp_path / "h.csv")
+
+
+def test_committed_fid_twins_40_reads():
+    from tpfidb import srcnames
+    rows = srcnames.read_twin_rows(ROOT / "data" / "inputs" / "fid-twins-40.csv")
+    assert len(rows) == 9 and all(s.unit_len == "2ac1" for s in rows)
+
+
+B40 = ROOT / "local" / "build" / "40"
+
+
+@needs_ndisasm
+@pytest.mark.skipif(not (B40 / "OVERLAP" / "OVERLAP.EXE").exists()
+                    or not (ROOT / "local" / "tp" / "40" / "TURBO.TPL").exists(),
+                    reason="Borland input absent")
+def test_real_fid_twins_40_land_on_their_hash_twins(tmp_path):
+    """With the committed (reviewed) rows of data/inputs/fid-twins-40.csv, OVERLAP names exactly
+    the nine 4.0 addresses whose FID full hash the ExportFidHashes run measured as the twins
+    of the other versions' names; with every row set back to pending (built here) the output
+    is the same as without --twins."""
+    rev = ROOT / "data" / "inputs" / "fid-twins-40.csv"
+    assert rev.read_text().count(",controller+review\n") == 9
+    f = tmp_path / "pending.csv"
+    f.write_text(rev.read_text().replace(",controller+review\n", ",pending\n"))
+    assert ",controller+review" not in f.read_text()
+    b = B40 / "OVERLAP"
+    base = ["--exe", b / "OVERLAP.EXE", "--map", b / "OVERLAP.MAP",
+            "--tpl", ROOT / "local/tp/40/TURBO.TPL", "--int-dir", ROOT / "local/tp/40",
+            "--tiers", ROOT / "data/reports/names-40.csv",
+            "--rtlsrc", ROOT / "data/inputs/rtl-names-40.csv",
+            "--offset-src", ROOT / "local/round1/rtl00"]
+    outs = {}
+    for tag, extra in (("none", []), ("pending", ["--twins", f]), ("rev", ["--twins", rev])):
+        d = tmp_path / tag
+        d.mkdir()
+        r = _run(*base, *extra, "--out", d / "n.csv", "--entries", d / "e.csv",
+                 "--seeds", d / "s.csv")
+        assert r.returncode == 0, r.stderr
+        outs[tag] = d
+    for x in ("n.csv", "s.csv"):
+        assert (outs["pending"] / x).read_bytes() == (outs["none"] / x).read_bytes()
+    got = {(x.address, x.name) for x in read_names(outs["rev"] / "n.csv")
+           if x.source == "fidtwin"}
+    assert got == {("114f:015e", "PrintString"), ("114f:01a0", "PrintChar"),
+                   ("114f:114a", "RandInt"), ("114f:1514", "DF48_DigitStr"),
+                   ("114f:1550", "DF48_Power10"), ("114f:1834", "DoFunction"),
+                   ("114f:1f3d", "GetFPos"), ("114f:1f54", "GetFSize"),
+                   ("114f:1f86", "FileData")}

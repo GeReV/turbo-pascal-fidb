@@ -12,11 +12,16 @@
 #   TPC /GD /Q /B [/$X...] NAME.PAS > TPC.LOG
 # It requires NAME.EXE and NAME.MAP both written during this run. OUT then holds NAME.EXE,
 # NAME.MAP, NAME.OVR (overlaid programs), TPC.LOG (compiler output) and TPC.CMD (the command
-# line). OUT's previous NAME.EXE/.MAP/.OVR/TPC.LOG/TPC.CMD are deleted before the build.
+# line). OUT's previous NAME.EXE/.MAP/.OVR/TPC.LOG/TPC.CMD/TPMAP.LOG are deleted before the build.
+# TP 4.0 (a TURBO.TPL whose System unit is signed TPU0) has no /GD: it runs
+#   TPC /Q /B /$T+ [/$X...] NAME.PAS > TPC.LOG   and then   TPMAP NAME > TPMAP.LOG
+# (TPMAP.EXE must be in the install) and requires a fresh NAME.TPM and a fresh NAME.MAP with a
+# segment table; OUT gains TPMAP.LOG, and TPC.CMD holds both lines.
 #
 # Usage:
 #   scripts/tpcompile --tp local/tp/60-1990 --src probes/PROBETXT.PAS --out local/build/60-1990/PROBETXT
 #   scripts/tpcompile --tp local/tp/70 --src probes/PROBE87.PAS --define E- --out local/build/70/PROBE87-87
+#   scripts/tpcompile --tp local/tp/40 --src probes/PROBETXT.PAS --out local/build/40/PROBETXT
 #
 # --define X+ / X- (repeatable) adds a /$X+ / /$X- compiler switch.
 # Prints: COMPILED <OUT>/<NAME>.EXE

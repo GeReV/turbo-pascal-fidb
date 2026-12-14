@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# build — rebuild the release (4 FidDbs, 6 .gdt archives, 6 prototype sidecars) from your TP installs.
+# build — rebuild the release (5 FidDbs, 7 .gdt archives, 7 prototype sidecars) from your TP installs.
 #
 # Why it exists: the release is made from Borland's libraries, which this repository does not
 # ship, and from the reviewed names and prototypes it does ship (data/). One driver keeps
 # every switch (probe set, folders, naming flags per version, exclusion rules, library sets of
 # the per-version files, FidDb pairing) in one place, so anyone with the installs can
-# reproduce the 16 files exactly. It builds only: no held-out programs, matching or scoring.
+# reproduce the 19 files exactly. It builds only: no held-out programs, matching or scoring.
 #
 # Usage:
 #   scripts/build                                   # everything, into dist/rebuild
@@ -19,9 +19,10 @@
 # Defaults: --out dist/rebuild, --work local/build-public, --tp SLUG=local/tp/SLUG,
 #   --rtl-src local/round1/rtl00, --rtl-src-701 local/round1/rtl01 (where the maintainer's
 #   copies live; any path works).
-#   SLUG is one of 50 55 60-1990 60-1991 70 701 (TP 5.0, 5.5, 6.0 of 10-23-1990 and of
-#   6-11-1991, 7.0, 7.01). An install directory holds TPC.EXE and TURBO.TPL (and the units'
-#   .INT/.DOC/.PAS interface texts as shipped). --rtl-src is the Borland Pascal 7.0 RTL source tree
+#   SLUG is one of 40 50 55 60-1990 60-1991 70 701 (TP 4.0 of 12-16-1987, 5.0, 5.5, 6.0 of
+#   10-23-1990 and of 6-11-1991, 7.0, 7.01). An install directory holds TPC.EXE and TURBO.TPL
+#   (and the units' .INT/.DOC/.PAS interface texts as shipped; for 4.0 also GRAPH.TPU and
+#   TPMAP.EXE, which makes its maps). --rtl-src is the Borland Pascal 7.0 RTL source tree
 #   (SYSTEM.PAS and the RTL .ASM files); --rtl-src-701 is the 7.01 one.
 # Tools: Ghidra 12.3 (local/toolchain/ghidra or TPFIDB_GHIDRA), DOSBox-X
 #   (local/toolchain/dosbox-x/dosbox-x or TPFIDB_DOSBOX), ndisasm and uv on PATH.
@@ -35,20 +36,21 @@
 #   probes   per version: scripts/tpprobes (compile every probe in probes/ under DOSBox-X,
 #            into WORK/probes/SLUG), then scripts/tpnames names each probe for the FidDb into
 #            WORK/lib/SLUG/PROBE (NAMES.csv, SEEDS.csv, the EXE as PROBE.EXE):
-#              5.0, 5.5, 6.0: --tiers data/reports/names-SLUG.csv;
+#              4.0, 5.0, 5.5, 6.0: --tiers data/reports/names-SLUG.csv;
 #              7.0, 7.01: --syspas RTL/SYSTEM.PAS --rtl-names data/inputs/hand-names-7x.csv
 #                         --rtl-version SLUG (RTL = --rtl-src for both);
 #              every version: --rtlsrc data/inputs/rtl-names-SLUG.csv --offset-src RTL
-#                         (--rtl-src-701 for 701, --rtl-src otherwise).
+#                         (--rtl-src-701 for 701, --rtl-src otherwise);
+#              where data/inputs/fid-twins-SLUG.csv exists (4.0): --twins with it.
 #   import   scripts/fidimport of every probe into the Ghidra project WORK/ghidra/project,
 #            folder "Turbo Pascal/<VERSION>/real-mode", with its names and seeds.
 #   hashes   ExportFidHashes.java per probe -> WORK/hashes/SLUG-PROBE.csv; refuses a function
 #            named by analysis rather than by fidimport; then scripts/fidcollisions
-#            --init-blocks --unnamed-twins --named-twins (--twin-names per probe) ->
-#            WORK/exclude.tsv, WORK/collisions.csv.
-#   fidb     scripts/fidbuild --root / --exclude WORK/exclude.tsv: the combined file (all six
+#            --init-blocks --unnamed-twins --named-twins --rule1-groups (--twin-names per
+#            probe) -> WORK/exclude.tsv, WORK/collisions.csv.
+#   fidb     scripts/fidbuild --root / --exclude WORK/exclude.tsv: the combined file (all seven
 #            libraries; --units: scripts/tpheldout units over every probe's NAMES.csv) and the
-#            three family files (--libraries: 5 = 5.0 + 5.5, 6.0 = both 6.0 releases,
+#            four family files (--libraries: 4 = 4.0, 5 = 5.0 + 5.5, 6.0 = both 6.0 releases,
 #            7 = 7.0 + 7.01; --units over those versions' probes only).
 #   protos   per version: scripts/tpprotos gdt-spec, BuildTpGdt.java (the .gdt, then its
 #            listing to WORK/protos/SLUG.gdt-list.txt), scripts/tpprotos sidecar
@@ -56,7 +58,7 @@
 #            file and the version's family file in --out. Reads
 #            data/reports/{prototypes,structs,validation,relations}-SLUG.csv.
 #
-# Refusals: an --out or --work that is in a protected release folder (dist/r5 .. dist/r10,
+# Refusals: an --out or --work that is in a protected release folder (dist/r5 .. dist/r11,
 # the maintainer's earlier release builds), local/tp or local/round1 (the inputs), or an
 # ancestor of one of them (dist/, local/, the repository root, $HOME, /), judged on the
 # realpath (exit 2, before anything else is checked); an --out that already holds an output of
@@ -67,7 +69,7 @@
 # `scripts/ghidra-headless --check-prefs` (a registered user FidDb would rename library
 # functions during import). Ghidra runs are serial. Progress lines (with times) go to stderr.
 #
-# Exit codes: 0 the selected steps finished (all 16 files written when every step ran);
+# Exit codes: 0 the selected steps finished (all 19 files written when every step ran);
 #             1 a step failed, an output exists, or the work directory is stale; 2 usage
 #             error or a missing input.
 set -uo pipefail
@@ -80,7 +82,7 @@ say() { echo "[build $(date +%H:%M:%S)] $*" >&2; }
 
 # --- protected_path (keep identical in scripts/build and scripts/tpprobes; a test compares) ---
 # protected_path PATH: status 0, with the reason on stdout, when PATH (judged on its realpath)
-# must never be emptied or written by a build: anything in dist/r5 .. dist/r10, local/tp or
+# must never be emptied or written by a build: anything in dist/r5 .. dist/r11, local/tp or
 # local/round1, or an ancestor of any of them (dist/, local/, the repository root, $HOME, /).
 protected_path() {
   local p q
@@ -89,7 +91,7 @@ protected_path() {
     echo "is the filesystem root"
     return 0
   fi
-  for q in "$root"/dist/r{5,6,7,8,9,10} "$root/local/tp" "$root/local/round1"; do
+  for q in "$root"/dist/r{5,6,7,8,9,10,11} "$root/local/tp" "$root/local/round1"; do
     q="$(realpath -m -- "$q")"
     case "$p/" in
       "$q/"*) echo "is in the protected tree $q"; return 0 ;;
@@ -102,27 +104,28 @@ protected_path() {
 }
 # --- end protected_path ---
 
-SLUGS=(50 55 60-1990 60-1991 70 701)
-declare -A VER=([50]="5.0" [55]="5.5" [60-1990]="6.0 (10-23-1990)" [60-1991]="6.0 (6-11-1991)"
-                [70]="7.0 (1992)" [701]="7.01")
+SLUGS=(40 50 55 60-1990 60-1991 70 701)
+declare -A VER=([40]="4.0" [50]="5.0" [55]="5.5" [60-1990]="6.0 (10-23-1990)"
+                [60-1991]="6.0 (6-11-1991)" [70]="7.0 (1992)" [701]="7.01")
 # the release stems of the per-version files (protos.RELEASE_STEMS)
-declare -A STEM=([50]="turbo-pascal-5.0-real-mode" [55]="turbo-pascal-5.5-real-mode"
+declare -A STEM=([40]="turbo-pascal-4.0-real-mode" [50]="turbo-pascal-5.0-real-mode" [55]="turbo-pascal-5.5-real-mode"
                  [60-1990]="turbo-pascal-6.0-1990-real-mode"
                  [60-1991]="turbo-pascal-6.0-1991-real-mode"
                  [70]="turbo-pascal-7.0-real-mode" [701]="turbo-pascal-7.01-real-mode")
 COMBINED="turbo-pascal-real-mode.fidb"
-FAMILIES=(5 6.0 7)
-declare -A FAMFILE=([5]="turbo-pascal-5-real-mode.fidb" [6.0]="turbo-pascal-6.0-real-mode.fidb"
-                    [7]="turbo-pascal-7-real-mode.fidb")
-declare -A FAMSLUGS=([5]="50 55" [6.0]="60-1990 60-1991" [7]="70 701")
-declare -A FAMOF=([50]=5 [55]=5 [60-1990]=6.0 [60-1991]=6.0 [70]=7 [701]=7)
+FAMILIES=(4 5 6.0 7)
+declare -A FAMFILE=([4]="turbo-pascal-4-real-mode.fidb" [5]="turbo-pascal-5-real-mode.fidb"
+                    [6.0]="turbo-pascal-6.0-real-mode.fidb" [7]="turbo-pascal-7-real-mode.fidb")
+declare -A FAMSLUGS=([4]="40" [5]="50 55" [6.0]="60-1990 60-1991" [7]="70 701")
+declare -A FAMOF=([40]=4 [50]=5 [55]=5 [60-1990]=6.0 [60-1991]=6.0 [70]=7 [701]=7)
 ALL_STEPS=(probes import hashes fidb protos)
 
 library() { echo "Turbo Pascal/${VER[$1]}/real-mode"; }
 # probes_of SLUG: tpprobes' probe list minus `tpprobes --skips SLUG` (5.5 has no Turbo
-# Vision; 5.0 has no objects either)
+# Vision; 5.0 has no objects either; 4.0 has no $E switch and no overlays either)
 probes_of() {
   case "$1" in
+    40) printf '%s\n' OVERLAP PROBE87 PROBETXT PROBEUNI PROBE7X ;;
     50) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBETXT PROBEUNI PROBE7X ;;
     55) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBE7X ;;
     *) printf '%s\n' OVERLAP PROBE87 PROBE87-87 PROBEOVR PROBEOBJ PROBETXT PROBEUNI PROBETV PROBETVX PROBE7X ;;
@@ -251,6 +254,8 @@ SYSPAS="$rtl_src/SYSTEM.PAS"
 HAND7X="$root/data/inputs/hand-names-7x.csv"
 offset_src() { if [ "$1" = 701 ]; then echo "$rtl_src_701"; else echo "$rtl_src"; fi; }
 tiers_csv() { case "$1" in 70|701) ;; *) echo "$root/data/reports/names-$1.csv" ;; esac; }
+# twins_csv SLUG: the slug's reviewed FID full-hash twin rows (tpnames --twins), if it has any
+twins_csv() { [ ! -f "$root/data/inputs/fid-twins-$1.csv" ] || echo "$root/data/inputs/fid-twins-$1.csv"; }
 for s in "${SLUGS[@]}"; do
   if [ -n "${RUN[probes]:-}" ]; then
     [ -f "${TP[$s]}/TPC.EXE" ] && [ -f "${TP[$s]}/TURBO.TPL" ] || die "no TP install at ${TP[$s]} (--tp $s=DIR)"
@@ -277,6 +282,7 @@ fi
 inputs_fp() {
   local s
   (cd "$root" && sha256sum probes/*.PAS data/inputs/hand-names-7x.csv data/inputs/rtl-names-*.csv \
+     data/inputs/fid-twins-*.csv \
      data/reports/names-*.csv scripts/{tpprobes,tpcompile,tpnames,fidimport,fidcollisions} \
      scripts/ghidra-headless src/tpfidb/*.py \
      ghidra_scripts/{MzLastPage,SeedFunctions,CheckSeeds,ApplyNames,ExportFidHashes}.java) || return 1
@@ -341,6 +347,9 @@ if [ -n "${RUN[probes]:-}" ]; then
       sysargs=(--syspas "$SYSPAS" --rtl-names "$HAND7X" --rtl-version "$s")
     fi
     sysargs+=(--rtlsrc "$root/data/inputs/rtl-names-$s.csv" --offset-src "$(offset_src "$s")")
+    if [ -n "$(twins_csv "$s")" ]; then
+      sysargs+=(--twins "$(twins_csv "$s")")
+    fi
     for p in $(probes_of "$s"); do
       d="$work/lib/$s/$p" b="$pb/$p"
       [ -f "$d/DONE" ] && continue
@@ -415,7 +424,8 @@ if [ -n "${RUN[hashes]:-}" ]; then
     echo "$bad" | head -10 >&2
     exit 1
   fi
-  "$root/scripts/fidcollisions" --init-blocks --unnamed-twins --named-twins "${twinargs[@]}" \
+  "$root/scripts/fidcollisions" --init-blocks --unnamed-twins --named-twins --rule1-groups \
+    "${twinargs[@]}" \
     --out "$work/exclude.tsv.tmp" --report "$work/collisions.csv.tmp" "${hashargs[@]}" \
     > "$work/collisions.txt" || fail "fidcollisions"
   mv -f "$work/exclude.tsv.tmp" "$work/exclude.tsv"
@@ -428,7 +438,7 @@ if [ -n "${RUN[fidb]:-}" ]; then
   todo=0
   for f in "$COMBINED" "${FAMFILE[@]}"; do complete "$f" || todo=1; done
   if [ "$todo" -eq 0 ]; then
-    say "fidb: all four FidDbs are already complete in $out; skipped"
+    say "fidb: all five FidDbs are already complete in $out; skipped"
   else
     [ -f "$work/exclude.tsv" ] || fail "no $work/exclude.tsv (run --steps hashes)"
     mkdir -p "$out" || fail "cannot create $out"
@@ -443,7 +453,8 @@ if [ -n "${RUN[fidb]:-}" ]; then
       "$root/scripts/fidbuild" --project "$project" --root / --out "$out/$COMBINED" --units "$units" \
         --exclude "$work/exclude.tsv" > "$work/fidbuild.txt" || fail "fidbuild (combined)"
       cat "$work/fidbuild.txt" >&2
-      grep -q "^FIDB .*: 6 libraries" "$work/fidbuild.txt" || fail "the combined file does not hold 6 libraries"
+      grep -q "^FIDB .*: ${#SLUGS[@]} libraries" "$work/fidbuild.txt" \
+        || fail "the combined file does not hold ${#SLUGS[@]} libraries"
       mark "$COMBINED" "$work/exclude.tsv" "$work/units.txt" "${FIDB_INPUTS[@]}"
     fi
     for f in "${FAMILIES[@]}"; do
@@ -463,7 +474,8 @@ if [ -n "${RUN[fidb]:-}" ]; then
         --out "$out/${FAMFILE[$f]}" --units "$funits" --libraries "$end_libs" \
         > "$work/fidbuild-$f.txt" || fail "fidbuild (family $f)"
       cat "$work/fidbuild-$f.txt" >&2
-      grep -q "^FIDB .*: 2 libraries" "$work/fidbuild-$f.txt" || fail "family $f does not hold 2 libraries"
+      grep -q "^FIDB .*: ${#libs[@]} libraries" "$work/fidbuild-$f.txt" \
+        || fail "family $f does not hold ${#libs[@]} libraries"
       mark "${FAMFILE[$f]}" "$work/exclude.tsv" "$work/units-$f.txt" "${FIDB_INPUTS[@]}"
     done
   fi
@@ -522,6 +534,6 @@ if [ "${#RUN[@]}" -eq "${#ALL_STEPS[@]}" ]; then
   missing=()
   while read -r o; do [ -f "$out/$o" ] || missing+=("$o"); done < <(outputs)
   [ "${#missing[@]}" -eq 0 ] || fail "missing outputs: ${missing[*]}"
-  say "done: 16 files in $out"
+  say "done: $(outputs | wc -l) files in $out"
 fi
 exit 0

@@ -94,7 +94,6 @@ Graph.ClearViewPort,pascal_far,far,,,,,GRAPH.INT:262,pas_interface,controller+re
 Graph.CloseGraph,pascal_far,far,,,,,GRAPH.INT:251,pas_interface,controller+review
 Graph.DetectGraph,pascal_far,far,GraphDriver:ptr(int16):stack+8;GraphMode:ptr(int16):stack+4,,,,GRAPH.INT:231,pas_interface,controller+review
 Graph.DrawPoly,pascal_far,far,NumPoints:uint16:stack+8;PolyPoints:ptr:stack+4,,,,GRAPH.INT:286,hand,controller+review
-Graph.Ellipse,pascal_far,far,X:int16:stack+14;Y:int16:stack+12;StAngle:uint16:stack+10;EndAngle:uint16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.INT:298,pas_interface,controller+review
 Graph.FillEllipse,pascal_far,far,X:int16:stack+10;Y:int16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.INT:301,pas_interface,controller+review
 Graph.FillPoly,pascal_far,far,NumPoints:uint16:stack+8;PolyPoints:ptr:stack+4,,,,GRAPH.INT:287,hand,controller+review
 Graph.FloodFill,pascal_far,far,X:int16:stack+8;Y:int16:stack+6;Border:uint16:stack+4,,,,GRAPH.INT:292,pas_interface,controller+review
@@ -109,14 +108,10 @@ Graph.GetGraphMode,pascal_far,far,,int16:AX,,,GRAPH.INT:248,pas_interface,contro
 Graph.GetImage,pascal_far,far,x1:int16:stack+14;y1:int16:stack+12;x2:int16:stack+10;y2:int16:stack+8;BitMap:ptr:stack+4,,,,GRAPH.INT:326,hand,controller+review
 Graph.GetMaxColor,pascal_far,far,,uint16:AX,,,GRAPH.INT:321,pas_interface,controller+review
 Graph.GetMaxMode,pascal_far,far,,int16:AX,,,GRAPH.INT:244,pas_interface,controller+review
-Graph.GetMaxX,pascal_far,far,,int16:AX,,,GRAPH.INT:255,pas_interface,controller+review
-Graph.GetMaxY,pascal_far,far,,int16:AX,,,GRAPH.INT:256,pas_interface,controller+review
 Graph.GetModeName,pascal_far,far,GraphMode:int16:stack+4,ptr(pstr[256]):stack+6,,,GRAPH.INT:246,hand,controller+review
 Graph.GetModeRange,pascal_far,far,GraphDriver:int16:stack+12;LoMode:ptr(int16):stack+8;HiMode:ptr(int16):stack+4,,,,GRAPH.INT:245,pas_interface,controller+review
 Graph.GetPaletteSize,pascal_far,far,,int16:AX,,,GRAPH.INT:319,pas_interface,controller+review
 Graph.GetPixel,pascal_far,far,X:int16:stack+6;Y:int16:stack+4,uint16:AX,,,GRAPH.INT:268,pas_interface,controller+review
-Graph.GetX,pascal_far,far,,int16:AX,,,GRAPH.INT:253,pas_interface,controller+review
-Graph.GetY,pascal_far,far,,int16:AX,,,GRAPH.INT:254,pas_interface,controller+review
 Graph.GraphDefaults,pascal_far,far,,,,,GRAPH.INT:249,pas_interface,controller+review
 Graph.GraphErrorMsg,pascal_far,far,ErrorCode:int16:stack+4,ptr(pstr[256]):stack+6,,,GRAPH.INT:227,hand,controller+review
 Graph.GraphResult,pascal_far,far,,int16:AX,,,GRAPH.INT:228,pas_interface,controller+review
@@ -138,7 +133,6 @@ Graph.Rectangle,pascal_far,far,x1:int16:stack+10;y1:int16:stack+8;x2:int16:stack
 Graph.RegisterBGIdriver,pascal_far,far,Driver:ptr(void):stack+4,int16:AX,,,GRAPH.INT:239,pas_interface,controller+review
 Graph.RegisterBGIfont,pascal_far,far,Font:ptr(void):stack+4,int16:AX,,,GRAPH.INT:238,pas_interface,controller+review
 Graph.RestoreCrtMode,pascal_far,far,,,,,GRAPH.INT:250,pas_interface,controller+review
-Graph.Sector,pascal_far,far,X:int16:stack+14;Y:int16:stack+12;StAngle:uint16:stack+10;EndAngle:uint16:stack+8;XRadius:uint16:stack+6;YRadius:uint16:stack+4,,,,GRAPH.INT:306,pas_interface,controller+review
 Graph.SetActivePage,pascal_far,far,Page:uint16:stack+4,,,,GRAPH.INT:264,pas_interface,controller+review
 Graph.SetAllPalette,pascal_far,far,Palette:ptr:stack+4,,,,GRAPH.INT:316,hand,controller+review
 Graph.SetAspectRatio,pascal_far,far,Xasp:uint16:stack+6;Yasp:uint16:stack+4,,,,GRAPH.INT:304,pas_interface,controller+review
@@ -389,6 +383,5 @@ Turbo3.LongSeek,pascal_far,far,F:ptr:stack+10;Pos:Real48:stack+4,,,,TURBO3.INT:2
 Turbo3.LowVideo,pascal_far,far,,,,,TURBO3.INT:31,pas_interface,controller+review
 Turbo3.MaxAvail,pascal_far,far,,int16:AX,,,TURBO3.INT:25,pas_interface,controller+review
 Turbo3.MemAvail,pascal_far,far,,int16:AX,,,TURBO3.INT:24,pas_interface,controller+review
-Turbo3.NormVideo,pascal_far,far,,,,,TURBO3.INT:29,pas_interface,controller+review
 Views.Message,pascal_far,far,Receiver:ptr:stack+12;What:uint16:stack+10;Command:uint16:stack+8;InfoPtr:ptr(void):stack+4,ptr(void):DX:AX,,,VIEWS.INT:475,pas_interface,controller+review
 Views.RegisterViews,pascal_far,far,,,,,VIEWS.INT:480,pas_interface,controller+review

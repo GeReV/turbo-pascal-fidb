@@ -140,6 +140,7 @@ public class ApplyTpPrototypes extends GhidraScript {
 	private static final int FAR_POINTER = 4;
 	// mirror protos.SLUG_LIBRARY and protos.SLUG_FIDB_FAMILY (a test compares them)
 	private static final Map<String, String> LIBRARY = Map.of(
+		"40", "4.0",
 		"50", "5.0",
 		"55", "5.5",
 		"60-1990", "6.0 (10-23-1990)",
@@ -147,6 +148,7 @@ public class ApplyTpPrototypes extends GhidraScript {
 		"70", "7.0 (1992)",
 		"701", "7.01");
 	private static final Map<String, String> FAMILY = Map.of(
+		"40", "turbo-pascal-4-real-mode.fidb",
 		"50", "turbo-pascal-5-real-mode.fidb",
 		"55", "turbo-pascal-5-real-mode.fidb",
 		"60-1990", "turbo-pascal-6.0-real-mode.fidb",
@@ -155,6 +157,7 @@ public class ApplyTpPrototypes extends GhidraScript {
 		"701", "turbo-pascal-7-real-mode.fidb");
 	// mirror protos.RELEASE_STEMS (a test compares them): the file name is <stem>.prototypes.json
 	private static final Map<String, String> STEMS = Map.of(
+		"40", "turbo-pascal-4.0-real-mode",
 		"50", "turbo-pascal-5.0-real-mode",
 		"55", "turbo-pascal-5.5-real-mode",
 		"60-1990", "turbo-pascal-6.0-1990-real-mode",

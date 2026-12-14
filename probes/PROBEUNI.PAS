@@ -2,12 +2,12 @@
   Crt, Dos, Printer, Graph, Turbo3 and Graph3 (lists from the 6.0 .INT files; the 7.0
   and 7.01 Crt, Dos and Graph .INT files declare the same routines, and 7.x ships
   Turbo3/Graph3 as .TPU only).
-  Our own code (tp-fidb). Compiles unchanged under Turbo Pascal 6.0, 7.0 and 7.01;
+  Our own code (tp-fidb). Compiles under Turbo Pascal 4.0 (VER40 guards: what 4.0 lacks), 5.0, 5.5, 6.0, 7.0 and 7.01;
   avoids 7.0-only syntax (Break/Continue, open arrays, const params, Assigned).
   Names that two units both declare are qualified (Crt.NormVideo vs Turbo3.NormVideo,
   Graph.Arc vs Graph3.Arc, System.MemAvail vs Turbo3.MemAvail ...).
   Graph is linked without BGI drivers; InitGraph is called but the program never runs. }
-{$N-,E-,R-,S+,I-,V-,B-,F+,O-}
+{$IFDEF VER40} {$N-,R-,S+,I-,V-,B-,F+} {$ELSE} {$N-,E-,R-,S+,I-,V-,B-,F+,O-} {$ENDIF}
 program ProbeUni;
 
 uses Crt, Dos, Printer, Graph, Turbo3, Graph3;
@@ -26,10 +26,10 @@ var
   Regs: Registers;
   SR: SearchRec;
   DT: DateTime;
-  PS: PathStr;
-  DS: DirStr;
-  NS: NameStr;
-  ES: ExtStr;
+  {$IFNDEF VER40} PS: PathStr; {$ENDIF}
+  {$IFNDEF VER40} DS: DirStr; {$ENDIF}
+  {$IFNDEF VER40} NS: NameStr; {$ENDIF}
+  {$IFNDEF VER40} ES: ExtStr; {$ENDIF}
   VP: ViewPortType;
   LS: LineSettingsType;
   FS: FillSettingsType;
@@ -68,17 +68,17 @@ end;
 
 procedure DosOps;
 begin
-  W := DosVersion;
+  {$IFNDEF VER40} W := DosVersion; {$ENDIF}
   Intr($10, Regs);
   MsDos(Regs);
   GetDate(W, W2, W3, W4);
   SetDate(W, W2, W3);
   GetTime(W, W2, W3, W4);
   SetTime(W, W2, W3, W4);
-  GetCBreak(Ok);
-  SetCBreak(Ok);
-  GetVerify(Ok);
-  SetVerify(Ok);
+  {$IFNDEF VER40} GetCBreak(Ok); {$ENDIF}
+  {$IFNDEF VER40} SetCBreak(Ok); {$ENDIF}
+  {$IFNDEF VER40} GetVerify(Ok); {$ENDIF}
+  {$IFNDEF VER40} SetVerify(Ok); {$ENDIF}
   L := DiskFree(0) + DiskSize(0);
   Assign(UF, 'PUNI.DAT');
   GetFAttr(UF, W);
@@ -93,15 +93,15 @@ begin
   PackTime(DT, L);
   GetIntVec($1C, P);
   SetIntVec($1C, P);
-  SwapVectors;
+  {$IFNDEF VER40} SwapVectors; {$ENDIF}
   Exec('C:\COMMAND.COM', '/C DIR');
-  SwapVectors;
+  {$IFNDEF VER40} SwapVectors; {$ENDIF}
   W := DosExitCode;
-  PS := FSearch('TPC.EXE', GetEnv('PATH'));
-  PS := FExpand(PS);
-  FSplit(PS, DS, NS, ES);
-  I := EnvCount;
-  S := EnvStr(I);
+  {$IFNDEF VER40} PS := FSearch('TPC.EXE', GetEnv('PATH')); {$ENDIF}
+  {$IFNDEF VER40} PS := FExpand(PS); {$ENDIF}
+  {$IFNDEF VER40} FSplit(PS, DS, NS, ES); {$ENDIF}
+  {$IFNDEF VER40} I := EnvCount; {$ENDIF}
+  {$IFNDEF VER40} S := EnvStr(I); {$ENDIF}
   if W = 255 then
     Keep(0);
 end;
@@ -118,15 +118,15 @@ begin
   InitGraph(Gd, Gm, '');
   I := GraphResult;
   S := GraphErrorMsg(I);
-  S := GetDriverName;
+  {$IFNDEF VER40} S := GetDriverName; {$ENDIF}
   I := RegisterBGIdriver(nil);
   I := RegisterBGIfont(nil);
-  I := InstallUserDriver('X', nil);
-  I := InstallUserFont('X');
+  {$IFNDEF VER40} I := InstallUserDriver('X', nil); {$ENDIF}
+  {$IFNDEF VER40} I := InstallUserFont('X'); {$ENDIF}
   SetGraphBufSize(4096);
-  I := GetMaxMode;
+  {$IFNDEF VER40} I := GetMaxMode; {$ENDIF}
   GetModeRange(Gd, Lo1, Hi1);
-  S := GetModeName(Gm);
+  {$IFNDEF VER40} S := GetModeName(Gm); {$ENDIF}
   SetGraphMode(Gm);
   I := GetGraphMode;
   GraphDefaults;
@@ -139,7 +139,7 @@ begin
   SetActivePage(0);
   PutPixel(1, 1, 2);
   W := GetPixel(1, 1);
-  SetWriteMode(XORPut);
+  {$IFNDEF VER40} SetWriteMode(XORPut); {$ENDIF}
   LineTo(5, 5);
   LineRel(1, 1);
   MoveTo(0, 0);
@@ -161,21 +161,21 @@ begin
   GetArcCoords(AC);
   Graph.Circle(10, 10, 5);
   Ellipse(10, 10, 0, 360, 5, 3);
-  FillEllipse(10, 10, 5, 3);
+  {$IFNDEF VER40} FillEllipse(10, 10, 5, 3); {$ENDIF}
   GetAspectRatio(W, W2);
-  SetAspectRatio(W, W2);
+  {$IFNDEF VER40} SetAspectRatio(W, W2); {$ENDIF}
   PieSlice(10, 10, 0, 45, 5);
-  Sector(10, 10, 0, 45, 5, 3);
+  {$IFNDEF VER40} Sector(10, 10, 0, 45, 5, 3); {$ENDIF}
   SetBkColor(0);
   SetColor(1);
   W := GetBkColor + GetColor;
   SetAllPalette(Pal);
   SetPalette(1, 2);
   GetPalette(Pal);
-  I := GetPaletteSize;
-  GetDefaultPalette(Pal);
+  {$IFNDEF VER40} I := GetPaletteSize; {$ENDIF}
+  {$IFNDEF VER40} GetDefaultPalette(Pal); {$ENDIF}
   W := GetMaxColor;
-  SetRGBPalette(1, 2, 3, 4);
+  {$IFNDEF VER40} SetRGBPalette(1, 2, 3, 4); {$ENDIF}
   W := ImageSize(0, 0, 10, 10);
   GetImage(0, 0, 10, 10, Img);
   PutImage(0, 0, Img, NormalPut);

@@ -1,12 +1,15 @@
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
 
 import pytest
 
-from tpfidb.dosrun import DEFAULT_DOSBOX
-from tpfidb.tpcompile import CompileError, check_fresh, error_lines
+from tpfidb.dosrun import DEFAULT_DOSBOX, run_dos
+from tpfidb.tpcompile import (CompileError, check_fresh, check_map, compile_probe, error_lines,
+                              uses_tpm_route)
+from tpfidb.tpmap import parse_tpmap
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "tpcompile"
@@ -123,3 +126,96 @@ def test_tpcompile_builds_exe_and_map(tmp_path):
 def test_tpcompile_usage_error_exits_2(tmp_path):
     r = _run("--src", tmp_path / "X.PAS")
     assert r.returncode == 2
+
+
+# --- TP 4.0: the map comes from TPMAP (TPC 4.0 has no /GD) --------------------------------
+
+TP40 = ROOT / "local" / "tp" / "40"
+
+needs_tp40 = pytest.mark.skipif(
+    not (Path(os.environ.get("TPFIDB_DOSBOX", DEFAULT_DOSBOX)).exists()
+         and (TP40 / "TPC.EXE").exists() and (TP40 / "TPMAP.EXE").exists()),
+    reason="DOSBox-X or the TP 4.0 install absent",
+)
+
+# A TPMAP-shaped segment table, synthetic (no Borland output as a fixture).
+_SEG_TABLE = (" Start  Stop   Length Name               Class\r\n\r\n"
+              " 00000H 0001FH 00020H X                  CODE\r\n"
+              " 00020H 0003FH 00020H DATA               DATA\r\n\r\n"
+              "  Address         Publics by Value\r\n\r\n 0000:0000       @\r\n")
+
+
+def _install(tmp_path, signature, tpmap=True):
+    tp = tmp_path / "tp"
+    tp.mkdir()
+    (tp / "TPC.EXE").write_bytes(b"MZ")
+    (tp / "TURBO.TPL").write_bytes(signature + b"\0" * 60)
+    if tpmap:
+        (tp / "TPMAP.EXE").write_bytes(b"MZ")
+    return tp
+
+
+def test_tpm_route_is_chosen_by_the_tpl_signature(tmp_path):
+    for sig, want in ((b"TPU0", True), (b"TPU5", False), (b"TPU6", False), (b"TPU9", False),
+                      (b"TPUQ", False)):
+        d = tmp_path / sig.decode()
+        d.mkdir()
+        assert uses_tpm_route(_install(d, sig)) is want
+
+
+def test_tpm_route_needs_tpmap(tmp_path):
+    src = tmp_path / "X.PAS"
+    src.write_text("program X;\r\nbegin\r\nend.\r\n")
+    tp = _install(tmp_path, b"TPU0", tpmap=False)
+    with pytest.raises(ValueError, match="TPMAP.EXE"):
+        compile_probe(tp, src, tmp_path / "out")
+
+
+def test_check_map_accepts_a_segment_table(tmp_path):
+    p = tmp_path / "X.MAP"
+    p.write_text(_SEG_TABLE)
+    check_map(p)
+
+
+def test_check_map_rejects_missing_map(tmp_path):
+    with pytest.raises(CompileError, match="X.MAP was not written"):
+        check_map(tmp_path / "X.MAP")
+
+
+def test_check_map_rejects_empty_map(tmp_path):
+    p = tmp_path / "X.MAP"
+    p.write_bytes(b"")
+    with pytest.raises(CompileError, match="X.MAP is empty"):
+        check_map(p)
+
+
+def test_check_map_rejects_map_without_segment_table(tmp_path):
+    p = tmp_path / "X.MAP"
+    p.write_text("\r\n  Address         Publics by Value\r\n\r\n 0000:0000       @\r\n")
+    with pytest.raises(CompileError, match="no segment table"):
+        check_map(p)
+
+
+@needs_tp40
+def test_tpc40_tpm_route(tmp_path):
+    """4.0: TPC /$T+ writes the TPM, TPMAP makes the map; the /$T+ EXE equals a plain build."""
+    out = tmp_path / "out"
+    r = _run("--tp", TP40, "--src", ROOT / "probes" / "PROBETXT.PAS", "--out", out)
+    assert r.returncode == 0, r.stderr
+    assert (out / "TPC.CMD").read_text().splitlines() == ["TPC /Q /B /$T+ PROBETXT.PAS",
+                                                          "TPMAP PROBETXT"]
+    assert "Version 4.0" in (out / "TPC.LOG").read_text("latin-1")
+    assert "TPMAP  Version 4.0" in (out / "TPMAP.LOG").read_text("latin-1")
+    m = parse_tpmap((out / "PROBETXT.MAP").read_text("latin-1"))
+    assert [s.name for s in m.segments if s.cls == "CODE"] == ["PROBETXT", "SYSTEM"]
+    assert m.rows == []  # System only: its TPMAP `@` gives no row (tpmap)
+
+    # the same source, plain TPC (no /$T+), in its own work dir
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    for f in ("TPC.EXE", "TURBO.TPL"):
+        shutil.copy2(TP40 / f, plain / f)
+    shutil.copyfile(ROOT / "probes" / "PROBETXT.PAS", plain / "PROBETXT.PAS")
+    d = run_dos(plain, ["TPC /Q /B PROBETXT.PAS > TPC.LOG"], timeout_s=300)
+    assert d.returncode == 0, d.log[-500:]
+    assert (plain / "PROBETXT.EXE").read_bytes() == (out / "PROBETXT.EXE").read_bytes()

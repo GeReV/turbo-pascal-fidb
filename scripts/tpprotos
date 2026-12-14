@@ -43,7 +43,7 @@
 # --keep-shared-base-names (gdt-spec; MEASUREMENT ONLY) disables that one skip.
 # --fidb: exactly the combined file and the slug's family file (by basename), both directly
 # in one directory (any); their sha256 is recorded. --out is never written inside a protected
-# release folder (PROTECTED: the maintainer's earlier release builds dist/r5 .. dist/r10) or
+# release folder (PROTECTED: the maintainer's earlier release builds dist/r5 .. dist/r11) or
 # directly in dist/, and never over an
 # existing file. Last line:
 #   GDTSPEC <slug>: functions=<n> structures=<m> skipped unvalidated=<a> unreviewed=<b> not_pascal=<c> no_distance=<d> return_not_expressible=<e> storage_not_expressible=<f> base_name_not_unique=<g>
@@ -81,7 +81,7 @@ from tpfidb import protos, relations  # noqa: E402
 DIST = Path(__file__).resolve().parent.parent / "dist"
 # The released generations' build trees: read only. Nothing is written in them, nor directly
 # in dist/ (the user's top-level files).
-PROTECTED = tuple(DIST / f"r{n}" for n in range(5, 11))
+PROTECTED = tuple(DIST / f"r{n}" for n in range(5, 12))
 
 
 def _pairing_dir(fidbs: list[str]) -> Path:
@@ -142,7 +142,7 @@ def _out_ok(out: Path) -> int:
     3 existing."""
     o = out.resolve()
     if o.parent == DIST.resolve() or any(d.resolve() in o.parents for d in PROTECTED):
-        print(f"tpprotos: {out}: in a protected release directory (dist/r5..dist/r10) or "
+        print(f"tpprotos: {out}: in a protected release directory (dist/r5..dist/r11) or "
               f"directly in dist/; refusing", file=sys.stderr)
         return 1
     if out.exists():
