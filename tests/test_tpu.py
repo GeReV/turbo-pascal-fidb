@@ -188,17 +188,33 @@ def test_tpu6_entry_table_not_whole_records_raises():
         read_system_unit(bytes(data))
 
 
-def test_offset_past_end_raises():
-    data = bytearray(_tpu(blocks=[(B0, [])], entries=[(0, 0)]))
+@pytest.mark.parametrize("sig", ["TPU0", "TPU5", "TPU6", "TPU9", "TPUQ"])
+def test_offset_past_end_raises(sig):
+    data = bytearray(_tpu(sig, blocks=[(B0, [])], entries=[(0, 0)]))
     struct.pack_into("<H", data, 0x0E, 0x9999)
     with pytest.raises(TpuError, match="0x9999"):
         read_system_unit(bytes(data))
 
 
-def test_truncated_code_raises():
-    data = _tpu(blocks=[(B0, []), (B1, [])], entries=[(0, 0)])
+@pytest.mark.parametrize("sig", ["TPU0", "TPU5", "TPU6", "TPU9", "TPUQ"])
+def test_truncated_code_raises(sig):
+    data = _tpu(sig, blocks=[(B0, []), (B1, [])], entries=[(0, 0)])
     with pytest.raises(TpuError, match="0x"):
         read_system_unit(data[:0x80])
+
+
+@pytest.mark.parametrize("sig", ["TPU0", "TPU5", "TPU6", "TPU9", "TPUQ"])
+def test_reloc_size_not_a_multiple_raises(sig):
+    """A block's reloc byte count must be a whole number of fixup records (6 bytes for TPU0,
+    8 for the rest)."""
+    data = bytearray(_tpu(sig, blocks=[(B0, [])], entries=[(0, 0)], pad=b"\x00" * 32))
+    he, cs, cz, rz = _LAYOUT[sig]
+    size = _reloc_size(sig) + 1
+    struct.pack_into("<H", data, rz, size)
+    blk_ofs = struct.unpack_from("<H", data, 0x0C if sig in ("TPU0", "TPU5") else 0x0E)[0]
+    struct.pack_into("<H", data, blk_ofs + 4, size)
+    with pytest.raises(TpuError, match="multiple"):
+        read_system_unit(bytes(data))
 
 
 def test_first_unit_not_system_raises():

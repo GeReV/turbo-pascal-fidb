@@ -89,7 +89,6 @@ import csv
 import os
 import struct
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -290,13 +289,13 @@ def main(argv):
                                 found.setdefault(f"{g}:{o:04x}", set()).add(vec)
                     return found
             src_in = srcnames.reviewed(srcnames.read_rows(args.rtlsrc))
-            twin_in = (srcnames.reviewed(srcnames.read_twin_rows(args.twins))
-                       if args.twins else [])
+            twin_all = srcnames.read_twin_rows(args.twins) if args.twins else []
+            twin_in = srcnames.reviewed(twin_all)
             if args.twins:
                 both = ({s.address for s in src_in if s.unit == "System"}
-                        & {s.address for s in srcnames.read_twin_rows(args.twins)}) \
+                        & {s.address for s in twin_all}) \
                     | ({s.name for s in src_in if s.unit == "System"}
-                       & {s.name for s in srcnames.read_twin_rows(args.twins)})
+                       & {s.name for s in twin_all})
                 if both:
                     raise ValueError(f"{args.twins} and {args.rtlsrc} both list "
                                      f"{', '.join(sorted(both))}")
@@ -305,10 +304,6 @@ def main(argv):
                 crt_unit, map_rows + sys_rows, src_skipped, {e.address for e in entries},
                 call_targets, src_seeded, stored_targets, offset_names, src_stored,
                 setvec_fn, setvec_names, src_setvec)
-            twin_names = {s.name for s in twin_in}
-            src_rows = [replace(r, source="fidtwin")
-                        if r.unit.upper() == "SYSTEM" and r.name in twin_names else r
-                        for r in src_rows]
             twin_count = sum(r.source == "fidtwin" for r in src_rows)
         all_rows = map_rows + sys_rows + src_rows
         seeds = (tpnames.seed_rows(entries, all_rows, [r.address for r in src_seeded])

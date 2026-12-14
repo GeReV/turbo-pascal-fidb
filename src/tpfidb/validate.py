@@ -6,8 +6,9 @@ filters by unit). A match row says what FID applied at an address. Definitions:
 - correct: a match at a truth address whose name equals the truth `unit.name`, whichever
   library supplied it. Identical code may be named from another version's library (every
   program is matched against the whole database), and the name is what a user sees; the
-  libraries stay in the outcome, and the accuracy report counts the correct rows whose libraries
-  lack `true_library` (they once counted as wrong).
+  libraries stay in the outcome, and the accuracy report's `correct_exact_version` (printed as
+  "single-library") counts the correct rows matched from exactly one library, which may be
+  another version's.
 - wrong: a match at a truth address with a different name.
 - missed: a truth address with no applied match (an empty matched_name, i.e. FID had
   candidates but applied none, counts as no match).

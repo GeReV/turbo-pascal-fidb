@@ -62,9 +62,10 @@ can be recovered:
   database, because Function ID cannot tell them apart. Examples are unit initialization
   blocks such as `Crt.@init`, and routines another version uses under a different name. When
   one name is left out this way, every other name on the same code goes too, in every
-  version. So `Graph.Sector`, `Ellipse`, `GetMaxX`, `GetMaxY`, `GetX` and `GetY` are in no
-  library, because 4.0 has their code under other names, and `Turbo3.NormVideo` is in none of
-  the 6.0 and 7.x libraries.
+  version. So `Graph.Sector`, `Ellipse`, `GetGraphMode`, `GetMaxX`, `GetMaxY`, `GetX` and
+  `GetY` are in no library: 4.0's `Ellipse` has `Sector`'s code, and 4.0's `GetGraphMode` has
+  the code that 5.0-7.01 give `GetMaxX`, `GetMaxY`, `GetX` and `GetY`, so each group is left
+  out whole. `Turbo3.NormVideo` is in none of the 6.0 and 7.x libraries.
 - **Identical code across versions** may be named from another version's library. The name is
   still right, and it counts as correct whichever version's library supplied it.
 - **TP 4.0's first release.** The 4.0 library is built from the 12-16-1987 release. The

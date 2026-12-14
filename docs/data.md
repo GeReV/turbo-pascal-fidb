@@ -40,9 +40,10 @@ They are in `src/tpfidb/collisions.py` and `scripts/fidcollisions`:
    left out (`System.RealAddP`, `RealSubP`, `RealMulP` and `RealDivP`).
 5. **The whole identical-code group.** When rule 1 leaves a name out, every other name on that
    hash goes too, in every version. Otherwise a sibling name would land on the excluded
-   routine's code. This rule removes `Graph.Ellipse` and `Sector` (4.0's `Ellipse` is
-   5.0-7.01's `Sector`), `GetMaxX`, `GetMaxY`, `GetX` and `GetY` (4.0's `GetGraphMode` has
-   their code), and, in 6.0 and 7.x, `Turbo3.NormVideo`.
+   routine's code. Two groups go this way. 4.0's `Ellipse` has the code of 5.0-7.01's `Sector`,
+   so rule 1 removes `Sector` and rule 5 removes `Ellipse`. 4.0's `GetGraphMode` has the code of
+   5.0-7.01's `GetMaxX`, `GetMaxY`, `GetX` and `GetY`, so rule 1 removes `GetGraphMode` and
+   rule 5 removes those four. Rule 5 also removes, in 6.0 and 7.x, `Turbo3.NormVideo`.
 
 ## Prototypes
 
@@ -74,7 +75,9 @@ The test set is the demo programs Borland shipped with each version, compiled wi
 databases.
 
 Every library function whose name the compiler's map file gives is scored, once per program it
-appears in. Functions shorter than 16 bytes are left out. The outcomes:
+appears in. Functions shorter than 16 bytes are left out. The figures are measured with the combined file
+(`turbo-pascal-real-mode.fidb`): with right-name scoring a few correct rows come from another
+family's library, so a single family file can score slightly lower. The outcomes:
 
 - **correct:** the function got its true name. A right name counts as correct whichever
   version's library supplied it.
