@@ -73,7 +73,7 @@ scripts/ghidra-headless PROJECT_DIR PROJECT_NAME -process TARGET.EXE -noanalysis
 - **`SOURCETYPE`:** `AI` (the default), `IMPORTED`, `USER_DEFINED` or `ANALYSIS`.
 - **Derived names:** it also names routines that no call reaches, from the routine that
   installs them. These are the interrupt handlers, HeapFailure, Crt.CtrlBreak, FileClose and
-  Crt.CrtReturn. They are tagged `TP_DERIVED`.
+  Crt.CrtReturn; for 4.0, only Crt.CrtReturn. They are tagged `TP_DERIVED`.
 
 The log must contain `APPLYTPPROTOTYPES OK`. `--list SIDECAR.json` lists the contents without
 changing anything.

@@ -6,13 +6,15 @@ Turbo Pascal runtime and units. Attach them in Ghidra, and it names the library 
 real-mode DOS program written in Turbo Pascal (`System.WriteStr`, `Crt.ClrScr`, `Dos.Intr`,
 ...), so the program's own code stands out. Companion files add the routines' prototypes.
 
-Covered: Turbo Pascal 5.0, 5.5, 6.0 (the 10-23-1990 and 6-11-1991 releases), 7.0 and 7.01.
+Covered: Turbo Pascal 4.0 (the 12-16-1987 release), 5.0, 5.5, 6.0 (the 10-23-1990 and
+6-11-1991 releases), 7.0 and 7.01.
 
 ## The files in `fidb/`
 
 | file | holds |
 |---|---|
-| `turbo-pascal-real-mode.fidb` | all six versions |
+| `turbo-pascal-real-mode.fidb` | all seven versions |
+| `turbo-pascal-4-real-mode.fidb` | 4.0 |
 | `turbo-pascal-5-real-mode.fidb` | 5.0 and 5.5 |
 | `turbo-pascal-6.0-real-mode.fidb` | both 6.0 releases |
 | `turbo-pascal-7-real-mode.fidb` | 7.0 and 7.01 |
@@ -58,9 +60,17 @@ can be recovered:
   `System.Terminate`, so Ghidra makes one function, named `HaltTurbo`.
 - **Names left out on purpose.** When two routines have identical code, neither name is in the
   database, because Function ID cannot tell them apart. Examples are unit initialization
-  blocks such as `Crt.@init`, and routines another version uses under a different name.
+  blocks such as `Crt.@init`, and routines another version uses under a different name. When
+  one name is left out this way, every other name on the same code goes too, in every
+  version. So `Graph.Sector`, `Ellipse`, `GetMaxX`, `GetMaxY`, `GetX` and `GetY` are in no
+  library, because 4.0 has their code under other names, and `Turbo3.NormVideo` is in none of
+  the 6.0 and 7.x libraries.
 - **Identical code across versions** may be named from another version's library. The name is
-  still right.
+  still right, and it counts as correct whichever version's library supplied it.
+- **TP 4.0's first release.** The 4.0 library is built from the 12-16-1987 release. The
+  11-17-1987 release has a different `GRAPH.TPU`, whose `Graph.InitGraph` differs in one call,
+  so a program linked with it does not get that routine named. The other 4.0 routines are the
+  same in both releases.
 
 With both fixes applied, about 62% of the library functions in Borland's 7.0 demo programs get
 their correct name, up from 53% with Function ID alone, with no wrong names on functions of 16
@@ -70,7 +80,7 @@ bytes or more. The figures for every version are in [docs/data.md](docs/data.md#
 
 | notice in the EXE | version | database |
 |---|---|---|
-| `Runtime error ` but no Borland notice | 5.0 or 5.5 | `turbo-pascal-5-real-mode.fidb` |
+| `Runtime error ` but no Borland notice | 4.0, 5.0 or 5.5 | `turbo-pascal-4-real-mode.fidb` or `turbo-pascal-5-real-mode.fidb` |
 | `Portions Copyright (c) 1983,90 Borland` | 6.0 (10-23-1990) | `turbo-pascal-6.0-real-mode.fidb` |
 | `Portions Copyright (c) 1983,91 Borland` | 6.0 (6-11-1991) | `turbo-pascal-6.0-real-mode.fidb` |
 | `Portions Copyright (c) 1983,92 Borland` | 7.0 or 7.01 | `turbo-pascal-7-real-mode.fidb` |
