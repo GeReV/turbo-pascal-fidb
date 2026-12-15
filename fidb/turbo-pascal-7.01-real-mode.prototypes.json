@@ -6,14 +6,14 @@
  "fidbs": [
   {
    "file": "turbo-pascal-real-mode.fidb",
-   "sha256": "8d791975a3c7f2cf95c8e64e46b9f6bcb6d40a47905022cc144c371f742f4c8d"
+   "sha256": "cb45018f45506a86acf18507a3bcf5b47a7470ad66c557c4bf8b5cf33fc2a7e5"
   },
   {
    "file": "turbo-pascal-7-real-mode.fidb",
-   "sha256": "3f6a2bb098495bd64c61c8d838c6fcf1e6353bb93e4e1d73503413ae4743e431"
+   "sha256": "4c676ea2e150312203c34b0f1d064001f55d62e35cf54a2bb176142341cc53d0"
   }
  ],
- "table_sha256": "6966e907a8b1a907e6e5b3c54aad3e18f0d1671e2216aa61a4ff3f945bfa7df3",
+ "table_sha256": "941898d04ade6cef19bbfce227bce3a1e311ca1f4ccbb07f90bbc1c6bc2353e4",
  "pstrings": [
   5,
   9,
@@ -2728,70 +2728,6 @@
    "row_sha": "442155cfc00bb57790b2eedee97305f19a55b1677d95204b3619abb263c382d9"
   },
   {
-   "name": "Graph.Ellipse",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 12,
-   "params": [
-    {
-     "name": "X",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 14
-     }
-    },
-    {
-     "name": "Y",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 12
-     }
-    },
-    {
-     "name": "StAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 10
-     }
-    },
-    {
-     "name": "EndAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 8
-     }
-    },
-    {
-     "name": "XRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 6
-     }
-    },
-    {
-     "name": "YRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 4
-     }
-    }
-   ],
-   "returns": null,
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:299",
-   "source_kind": "pas_interface",
-   "row_sha": "cbe3cfeae90266dc9881b095cc6c765c7c23bcb583cda419723358fb34e76e0d"
-  },
-  {
    "name": "Graph.FillEllipse",
    "kind": "pascal_far",
    "distance": "far",
@@ -3211,52 +3147,6 @@
    "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
   },
   {
-   "name": "Graph.GetMaxX",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:256",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
-   "name": "Graph.GetMaxY",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:257",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
    "name": "Graph.GetModeName",
    "kind": "pascal_far",
    "distance": "far",
@@ -3390,52 +3280,6 @@
    "source": "GRAPH.INT:269",
    "source_kind": "pas_interface",
    "row_sha": "5be934510d04fcdee63fd01d0b7bc03776c959490071357730844e5afd49a375"
-  },
-  {
-   "name": "Graph.GetX",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:254",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
-   "name": "Graph.GetY",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:255",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
   },
   {
    "name": "Graph.GraphDefaults",
@@ -4185,70 +4029,6 @@
    "source": "GRAPH.INT:251",
    "source_kind": "pas_interface",
    "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
-  },
-  {
-   "name": "Graph.Sector",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 12,
-   "params": [
-    {
-     "name": "X",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 14
-     }
-    },
-    {
-     "name": "Y",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 12
-     }
-    },
-    {
-     "name": "StAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 10
-     }
-    },
-    {
-     "name": "EndAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 8
-     }
-    },
-    {
-     "name": "XRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 6
-     }
-    },
-    {
-     "name": "YRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 4
-     }
-    }
-   ],
-   "returns": null,
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.INT:307",
-   "source_kind": "pas_interface",
-   "row_sha": "cbe3cfeae90266dc9881b095cc6c765c7c23bcb583cda419723358fb34e76e0d"
   },
   {
    "name": "Graph.SetActivePage",
@@ -10448,21 +10228,6 @@
    "source": "60-1991/TURBO3.INT:24",
    "source_kind": "pas_interface_carried",
    "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
-   "name": "Turbo3.NormVideo",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": null,
-   "flags_out": [],
-   "clobbers": [],
-   "source": "60-1991/TURBO3.INT:29",
-   "source_kind": "pas_interface_carried",
-   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
   },
   {
    "name": "Views.Message",

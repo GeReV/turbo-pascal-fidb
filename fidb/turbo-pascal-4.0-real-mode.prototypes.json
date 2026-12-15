@@ -1,0 +1,6154 @@
+{
+ "format": "tp-fidb prototypes sidecar 1",
+ "slug": "40",
+ "library": "4.0",
+ "category": "/TP-RTL/4.0",
+ "fidbs": [
+  {
+   "file": "turbo-pascal-real-mode.fidb",
+   "sha256": "cb45018f45506a86acf18507a3bcf5b47a7470ad66c557c4bf8b5cf33fc2a7e5"
+  },
+  {
+   "file": "turbo-pascal-4-real-mode.fidb",
+   "sha256": "e7ac352aa2920a9db905fe7a8925a226c6c073a1b5d9a6a9b044838b9d51becb"
+  }
+ ],
+ "table_sha256": "aa5487765d523521c96a981606d65cbec92c6bd7f79ae434665f760117f13e3c",
+ "pstrings": [
+  256
+ ],
+ "structures": [
+  {
+   "name": "FileRec",
+   "size": 128,
+   "fields": [
+    {
+     "name": "Handle",
+     "offset": 0,
+     "size": 2
+    },
+    {
+     "name": "Mode",
+     "offset": 2,
+     "size": 2
+    },
+    {
+     "name": "RecSize",
+     "offset": 4,
+     "size": 2
+    },
+    {
+     "name": "Private",
+     "offset": 6,
+     "size": 26
+    },
+    {
+     "name": "UserData",
+     "offset": 32,
+     "size": 16
+    },
+    {
+     "name": "Name",
+     "offset": 48,
+     "size": 80
+    }
+   ]
+  },
+  {
+   "name": "TextRec",
+   "size": 256,
+   "fields": [
+    {
+     "name": "Handle",
+     "offset": 0,
+     "size": 2
+    },
+    {
+     "name": "Mode",
+     "offset": 2,
+     "size": 2
+    },
+    {
+     "name": "BufSize",
+     "offset": 4,
+     "size": 2
+    },
+    {
+     "name": "Private",
+     "offset": 6,
+     "size": 2
+    },
+    {
+     "name": "BufPos",
+     "offset": 8,
+     "size": 2
+    },
+    {
+     "name": "BufEnd",
+     "offset": 10,
+     "size": 2
+    },
+    {
+     "name": "BufPtr",
+     "offset": 12,
+     "size": 4
+    },
+    {
+     "name": "OpenFunc",
+     "offset": 16,
+     "size": 4
+    },
+    {
+     "name": "InOutFunc",
+     "offset": 20,
+     "size": 4
+    },
+    {
+     "name": "FlushFunc",
+     "offset": 24,
+     "size": 4
+    },
+    {
+     "name": "CloseFunc",
+     "offset": 28,
+     "size": 4
+    },
+    {
+     "name": "UserData",
+     "offset": 32,
+     "size": 16
+    },
+    {
+     "name": "Name",
+     "offset": 48,
+     "size": 80
+    },
+    {
+     "name": "Buffer",
+     "offset": 128,
+     "size": 128
+    }
+   ]
+  },
+  {
+   "name": "Real48",
+   "size": 6,
+   "fields": []
+  }
+ ],
+ "conventions": [
+  {
+   "name": "tp_real48",
+   "functions": [
+    "System.RFrac",
+    "System.RInt",
+    "System.RSqrt"
+   ],
+   "xml": "<prototype name=\"tp_real48\" extrapop=\"unknown\" stackshift=\"4\">\n  <input>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"DX\"/></pentry>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"BX\"/></pentry>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"AX\"/></pentry>\n    <pentry minsize=\"5\" maxsize=\"6\"><addr space=\"join\" piece1=\"DX\" piece2=\"BX\" piece3=\"AX\"/></pentry>\n  </input>\n  <output>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"AX\"/></pentry>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"BX\"/></pentry>\n    <pentry minsize=\"1\" maxsize=\"2\"><register name=\"DX\"/></pentry>\n    <pentry minsize=\"5\" maxsize=\"6\"><addr space=\"join\" piece1=\"DX\" piece2=\"BX\" piece3=\"AX\"/></pentry>\n  </output>\n  <unaffected>\n    <register name=\"SP\"/>\n    <register name=\"BP\"/>\n    <register name=\"SS\"/>\n    <register name=\"DS\"/>\n    <register name=\"CS\"/>\n    <register name=\"ES\"/>\n    <register name=\"DF\"/>\n  </unaffected>\n  <killedbycall>\n    <register name=\"CX\"/>\n    <register name=\"SI\"/>\n    <register name=\"DI\"/>\n  </killedbycall>\n</prototype>\n"
+  },
+  {
+   "name": "tp_reg_far",
+   "functions": [
+    "System.GetParCnt",
+    "System.InOutCheck",
+    "System.InitRand",
+    "System.LongMul",
+    "System.RRound",
+    "System.RTrunc",
+    "System.RangeCheck"
+   ],
+   "xml": "<prototype name=\"tp_reg_far\" extrapop=\"unknown\" stackshift=\"4\">\n  <input>\n  </input>\n  <output>\n  </output>\n  <unaffected>\n    <register name=\"SP\"/>\n    <register name=\"BP\"/>\n    <register name=\"SS\"/>\n    <register name=\"DS\"/>\n    <register name=\"CS\"/>\n  </unaffected>\n</prototype>\n"
+  },
+  {
+   "name": "tp_reg_near",
+   "functions": [
+    "Crt.WriteChar",
+    "System.DoFunction",
+    "System.OpenCheck",
+    "System.PrintChar",
+    "System.PrintString",
+    "System.RealFloat",
+    "System.RealTrunc",
+    "System.Times10"
+   ],
+   "xml": "<prototype name=\"tp_reg_near\" extrapop=\"unknown\" stackshift=\"2\">\n  <input>\n  </input>\n  <output>\n  </output>\n  <unaffected>\n    <register name=\"SP\"/>\n    <register name=\"BP\"/>\n    <register name=\"SS\"/>\n    <register name=\"DS\"/>\n    <register name=\"CS\"/>\n  </unaffected>\n</prototype>\n"
+  }
+ ],
+ "functions": [
+  {
+   "name": "Crt.AssignCrt",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr(TextRec)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:64",
+   "source_kind": "pas_interface",
+   "row_sha": "d7248e57446910442ef586581449fcf1a3763ae0bb604e23ac281d7a7b5d1b64"
+  },
+  {
+   "name": "Crt.ClrEol",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:73",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Crt.ClrScr",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:72",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Crt.CrtOpen",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.ASM:549-555;CRT.ASM:570-572",
+   "source_kind": "hand",
+   "row_sha": "833df0501aef40b862a2025f6b90c17f2e752b054f213a425502010c5c053bcf"
+  },
+  {
+   "name": "Crt.CrtRead",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.ASM:578;CRT.ASM:649-653",
+   "source_kind": "asm_arg",
+   "row_sha": "88901530e28f3f22dc51e37670869fe3adda5a3898c5734cb509a6cf22a26c8e"
+  },
+  {
+   "name": "Crt.CrtWrite",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.ASM:655-660;CRT.ASM:674-675",
+   "source_kind": "hand",
+   "row_sha": "833df0501aef40b862a2025f6b90c17f2e752b054f213a425502010c5c053bcf"
+  },
+  {
+   "name": "Crt.DelLine",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:75",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Crt.Delay",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "MS",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:81",
+   "source_kind": "pas_interface",
+   "row_sha": "3029ebb44b9988f66eba8a1ef065287effd56c537ba92eccd24853acaba453de"
+  },
+  {
+   "name": "Crt.GotoXY",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:69",
+   "source_kind": "pas_interface",
+   "row_sha": "e03ac3e99e8dc33f408c899e8bbb96313fcf0427b0061f245f17333a365e1e2d"
+  },
+  {
+   "name": "Crt.KeyPressed",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "bool8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:65",
+   "source_kind": "pas_interface",
+   "row_sha": "dfc6f5cdb55742020dc5b46d1540cd26d30ebfb90a91793765cbbe96672a2549"
+  },
+  {
+   "name": "Crt.NoSound",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:83",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Crt.ReadKey",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "char",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:66",
+   "source_kind": "pas_interface",
+   "row_sha": "0b99a0b4298fa2c671ea37c1fb41343e672a665a7c23eb4e27104bfa32004e97"
+  },
+  {
+   "name": "Crt.Sound",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Hz",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:82",
+   "source_kind": "pas_interface",
+   "row_sha": "d37469991476f2ab8675c356c7d8faa8f36b73438e794461cad7e3155a80a902"
+  },
+  {
+   "name": "Crt.TextBackground",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:77",
+   "source_kind": "pas_interface",
+   "row_sha": "76ed7e6614e69b778a0d4d56fec49000b293b8e212fa53a8be998cd9c3326a43"
+  },
+  {
+   "name": "Crt.TextColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:76",
+   "source_kind": "pas_interface",
+   "row_sha": "76ed7e6614e69b778a0d4d56fec49000b293b8e212fa53a8be998cd9c3326a43"
+  },
+  {
+   "name": "Crt.TextMode",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Mode",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:67",
+   "source_kind": "pas_interface",
+   "row_sha": "56f8a02bacdddcc92c1859828c130d09b7fe157f0ab2f65a128eeb159105f5a0"
+  },
+  {
+   "name": "Crt.WhereX",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:70",
+   "source_kind": "pas_interface",
+   "row_sha": "ce1ca8a2f8721a507bab353417dd72a4d3ca97cd56c8d72de8a15101ab02607b"
+  },
+  {
+   "name": "Crt.WhereY",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:71",
+   "source_kind": "pas_interface",
+   "row_sha": "ce1ca8a2f8721a507bab353417dd72a4d3ca97cd56c8d72de8a15101ab02607b"
+  },
+  {
+   "name": "Crt.Window",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X1",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y1",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "X2",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y2",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "CRT.DOC:68",
+   "source_kind": "pas_interface",
+   "row_sha": "a134c125196777868cfc8c3b9a8aa074b4d5df18033f1e813b763268eeba0538"
+  },
+  {
+   "name": "Crt.WriteChar",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "AL",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "registers": [
+       "AL"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [
+    "AX"
+   ],
+   "source": "CRT.ASM:693",
+   "source_kind": "asm_comment",
+   "row_sha": "22cfdb998f4adadc01a9927a17435a071ed82eb1356655227c78bd0d51c6c762"
+  },
+  {
+   "name": "Dos.DiskFree",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Drive",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "int32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:100",
+   "source_kind": "pas_interface",
+   "row_sha": "3deffeebb541a691310996765597c70e84d4c10e6ba3b3a832094e38558628ac"
+  },
+  {
+   "name": "Dos.DiskSize",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Drive",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "int32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:101",
+   "source_kind": "pas_interface",
+   "row_sha": "3deffeebb541a691310996765597c70e84d4c10e6ba3b3a832094e38558628ac"
+  },
+  {
+   "name": "Dos.DosExitCode",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:114",
+   "source_kind": "pas_interface",
+   "row_sha": "0aaa329fcab31f0b0c4b28bfab21347fc89f41812e1a94a265063e00f719e954"
+  },
+  {
+   "name": "Dos.Exec",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "Path",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "CmdLine",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:113",
+   "source_kind": "pas_interface",
+   "row_sha": "e11971581cb1355d17e84a72223feaca84fb2bb76e4f858ed1bfea4a2d8b8705"
+  },
+  {
+   "name": "Dos.FindFirst",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "Path",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Attr",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:106",
+   "source_kind": "hand",
+   "row_sha": "ab3956c1fa0b8b5cf1846d2c39d953fe72baceeb5775bc0a62fe2b4cbf5bcae2"
+  },
+  {
+   "name": "Dos.FindNext",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:107",
+   "source_kind": "hand",
+   "row_sha": "e6fd759841512192df034c9b2a90dab411b60150a75e67e7202375d4c5c6c22e"
+  },
+  {
+   "name": "Dos.GetDate",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 16,
+   "params": [
+    {
+     "name": "Year",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 16
+     }
+    },
+    {
+     "name": "Month",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Day",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "DayOfWeek",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:96",
+   "source_kind": "pas_interface",
+   "row_sha": "c82d96d46f4de2e841406cb01c75e6a9f88758ff95df6026e354674b86dc673a"
+  },
+  {
+   "name": "Dos.GetFAttr",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Attr",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:102",
+   "source_kind": "hand",
+   "row_sha": "8f9a75c14f067616e17c6b2149ea21d2b20f8942959fcd33d59bfc06d49fe28b"
+  },
+  {
+   "name": "Dos.GetFTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Time",
+     "type": "ptr(int32)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:104",
+   "source_kind": "hand",
+   "row_sha": "49ec7e3314bc4accc02020e1202a702239daa440f036e8cdc751a47b34258a3f"
+  },
+  {
+   "name": "Dos.GetIntVec",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "IntNo",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Vector",
+     "type": "ptr(ptr(void))",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:110",
+   "source_kind": "pas_interface",
+   "row_sha": "4251962b46bfc47080fe025d737168864b7c5b4bd1e280e7e1ae79fb928d90a4"
+  },
+  {
+   "name": "Dos.GetTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 16,
+   "params": [
+    {
+     "name": "Hour",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 16
+     }
+    },
+    {
+     "name": "Minute",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Second",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Sec100",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:98",
+   "source_kind": "pas_interface",
+   "row_sha": "c970b96b1d5fa0eab72d28db9420e0fca356b8b2ba0510d1474c491f2abf42ac"
+  },
+  {
+   "name": "Dos.Intr",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "IntNo",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Regs",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:94",
+   "source_kind": "hand",
+   "row_sha": "b5455f7af7c5803ec609aef9614c576b987d3fcd76e489b86863d5749117a605"
+  },
+  {
+   "name": "Dos.Keep",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "ExitCode",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:112",
+   "source_kind": "pas_interface",
+   "row_sha": "2f0e96f650f3a048c3ee03a728743e99f082aca313d3e83f2b55114a51f4d4f0"
+  },
+  {
+   "name": "Dos.MsDos",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Regs",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:95",
+   "source_kind": "hand",
+   "row_sha": "db483cc51386517c02a9077450051b3c1168f19ffff02a53c3e555e2bec01fa0"
+  },
+  {
+   "name": "Dos.PackTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "T",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "P",
+     "type": "ptr(int32)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:109",
+   "source_kind": "hand",
+   "row_sha": "3a43c9eb163ab0330cced52d106cf1fec5481df9fb9dc7f5736d10ff39f0c6ab"
+  },
+  {
+   "name": "Dos.SetDate",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "Year",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Month",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Day",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:97",
+   "source_kind": "pas_interface",
+   "row_sha": "1a39f371ada08b15dff194e203940fe973ec360d43cf630697d61ddfa6ad0448"
+  },
+  {
+   "name": "Dos.SetFAttr",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Attr",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:103",
+   "source_kind": "hand",
+   "row_sha": "970a47eabfcdce990e89db478eddc8d4f4a0942dc90fad2c6d3556ed24a365c2"
+  },
+  {
+   "name": "Dos.SetFTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Time",
+     "type": "int32",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:105",
+   "source_kind": "hand",
+   "row_sha": "69182972a03d73ee4ba498026a8fbab48035be0a2cf2c9acc03053b34e8415d2"
+  },
+  {
+   "name": "Dos.SetIntVec",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "IntNo",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Vector",
+     "type": "ptr(void)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:111",
+   "source_kind": "pas_interface",
+   "row_sha": "c5c8f8e5ec746ae9e3251db85dbf722cb259685af8934e9423818af3797c770a"
+  },
+  {
+   "name": "Dos.SetTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "Hour",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Minute",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Second",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Sec100",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:99",
+   "source_kind": "pas_interface",
+   "row_sha": "b978cf4c45f319b3d9200f2dc8e3fa34ea68a3714b8e10fd08c5dd81e99c7584"
+  },
+  {
+   "name": "Dos.UnpackTime",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "P",
+     "type": "int32",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "T",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DOS.DOC:108",
+   "source_kind": "hand",
+   "row_sha": "e84774bd90601417ddebd39f10eb87f8e818e6cd4adae7c6eaa2bb51f98eafe7"
+  },
+  {
+   "name": "Graph.Arc",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "StAngle",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "EndAngle",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Radius",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:269",
+   "source_kind": "pas_interface",
+   "row_sha": "959a98bcdc01105a138e70aec62a1d0e97b3eb5b56561ef4468ef78cdc95fed1"
+  },
+  {
+   "name": "Graph.Bar",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:258",
+   "source_kind": "pas_interface",
+   "row_sha": "dacad8a64a1939278abd5db5e0fcba6fc4b8b428fa28ef49b04901cc400517be"
+  },
+  {
+   "name": "Graph.Bar3D",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 12,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 14
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Depth",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Top",
+     "type": "bool8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:259",
+   "source_kind": "pas_interface",
+   "row_sha": "a6df440211975b484292b2417f1a086d4e3d1db1300d0d07e3f769cad3a97fab"
+  },
+  {
+   "name": "Graph.Circle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Radius",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:271",
+   "source_kind": "pas_interface",
+   "row_sha": "09dca770a3db3c65a482183b9b837ac2d43b095618b33a70edd5b8609916166e"
+  },
+  {
+   "name": "Graph.ClearDevice",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:234",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph.ClearViewPort",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:237",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph.CloseGraph",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:226",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph.DetectGraph",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "GraphDriver",
+     "type": "ptr(int16)",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "GraphMode",
+     "type": "ptr(int16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:212",
+   "source_kind": "pas_interface",
+   "row_sha": "53d9b78639aa84fede458fb789cf5b0dd35904e77b1610a72cc0d4891f44d78e"
+  },
+  {
+   "name": "Graph.DrawPoly",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "NumPoints",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "PolyPoints",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:260",
+   "source_kind": "hand",
+   "row_sha": "442155cfc00bb57790b2eedee97305f19a55b1677d95204b3619abb263c382d9"
+  },
+  {
+   "name": "Graph.FillPoly",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "NumPoints",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "PolyPoints",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:261",
+   "source_kind": "hand",
+   "row_sha": "442155cfc00bb57790b2eedee97305f19a55b1677d95204b3619abb263c382d9"
+  },
+  {
+   "name": "Graph.FloodFill",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Border",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:266",
+   "source_kind": "pas_interface",
+   "row_sha": "3925fb50f17706ae49dc84ed95c11cdcaf05bf9c454e0ae93077d2dea9709dd8"
+  },
+  {
+   "name": "Graph.GetArcCoords",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "ArcCoords",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:270",
+   "source_kind": "hand",
+   "row_sha": "6042869ae13d803e9d39ab39e6c457da6b48592c23eb879302c8df592ecaceb4"
+  },
+  {
+   "name": "Graph.GetAspectRatio",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "Xasp",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Yasp",
+     "type": "ptr(uint16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:275",
+   "source_kind": "pas_interface",
+   "row_sha": "b977b4de29b76eb740103974835a6b75e465c33a7debc6affe42e54ac4e0f7ec"
+  },
+  {
+   "name": "Graph.GetBkColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:281",
+   "source_kind": "pas_interface",
+   "row_sha": "0aaa329fcab31f0b0c4b28bfab21347fc89f41812e1a94a265063e00f719e954"
+  },
+  {
+   "name": "Graph.GetColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:282",
+   "source_kind": "pas_interface",
+   "row_sha": "0aaa329fcab31f0b0c4b28bfab21347fc89f41812e1a94a265063e00f719e954"
+  },
+  {
+   "name": "Graph.GetFillPattern",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "FillPattern",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:263",
+   "source_kind": "hand",
+   "row_sha": "c9f8e68251e33905b0b4f732f2806b3a92f74f88706bfee909cac27e3a4cfe99"
+  },
+  {
+   "name": "Graph.GetFillSettings",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "FillInfo",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:262",
+   "source_kind": "hand",
+   "row_sha": "2463bd5abf6429c91d2e58c6aabf09de89a07f6d04689c9d4a002ba625a1fccd"
+  },
+  {
+   "name": "Graph.GetImage",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 12,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 14
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "BitMap",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:290",
+   "source_kind": "hand",
+   "row_sha": "b7d85909d94407f5b8b71c6e7595a5d8f311b78c184ed017f3f4b2756938b451"
+  },
+  {
+   "name": "Graph.GetLineSettings",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "LineInfo",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:251",
+   "source_kind": "hand",
+   "row_sha": "f765307a67062015430f0553f6a01566e2ff4b527b0c2514456154ad2eeafb26"
+  },
+  {
+   "name": "Graph.GetMaxColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:286",
+   "source_kind": "pas_interface",
+   "row_sha": "0aaa329fcab31f0b0c4b28bfab21347fc89f41812e1a94a265063e00f719e954"
+  },
+  {
+   "name": "Graph.GetModeRange",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "GraphDriver",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "LoMode",
+     "type": "ptr(int16)",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "HiMode",
+     "type": "ptr(int16)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:221",
+   "source_kind": "pas_interface",
+   "row_sha": "2548ddd6c003157faf9e2e5fc7ef210203d8b5fbbf102173fc03d3de2102916d"
+  },
+  {
+   "name": "Graph.GetPalette",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Palette",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:285",
+   "source_kind": "hand",
+   "row_sha": "177c5e99099d7b73f0c59f90a733b18f2d17f56835b6b2bedc7b16cd58efaacb"
+  },
+  {
+   "name": "Graph.GetPixel",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:243",
+   "source_kind": "pas_interface",
+   "row_sha": "5be934510d04fcdee63fd01d0b7bc03776c959490071357730844e5afd49a375"
+  },
+  {
+   "name": "Graph.GetTextSettings",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "TextInfo",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:294",
+   "source_kind": "hand",
+   "row_sha": "56ecdc101fa8afd2cef521de157fcc6ea4e2b4c35e7f20556e5e59e78f08a7c9"
+  },
+  {
+   "name": "Graph.GetViewSettings",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "ViewPort",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:236",
+   "source_kind": "hand",
+   "row_sha": "0ce99f1e5007ae559f827658729eafb8b63ba9edd569a6b498a836bf1c02c524"
+  },
+  {
+   "name": "Graph.GraphDefaults",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:224",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph.GraphErrorMsg",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "__result",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "ErrorCode",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:208",
+   "source_kind": "hand",
+   "row_sha": "72fc60c1f0a4d709d5eb39dcef03b97b27d0bdb6b3d2432d92eab57bc4b3ad20"
+  },
+  {
+   "name": "Graph.GraphResult",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:209",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Graph.ImageSize",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:289",
+   "source_kind": "pas_interface",
+   "row_sha": "626a1f531e583428276f049f5d1f109ed980d7c67a5658145170acc07bf5d369"
+  },
+  {
+   "name": "Graph.Line",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:250",
+   "source_kind": "pas_interface",
+   "row_sha": "dacad8a64a1939278abd5db5e0fcba6fc4b8b428fa28ef49b04901cc400517be"
+  },
+  {
+   "name": "Graph.LineRel",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Dx",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Dy",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:247",
+   "source_kind": "pas_interface",
+   "row_sha": "b5b9ea9aea674b466be33a46c086b65bc4dc26314637dc636f1883f5d570b5df"
+  },
+  {
+   "name": "Graph.LineTo",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:246",
+   "source_kind": "pas_interface",
+   "row_sha": "6bc8df0aae52b49da1804e3c8417942e6e38dbfe5b6e5f402ad85ca27a777c3b"
+  },
+  {
+   "name": "Graph.MoveRel",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Dx",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Dy",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:249",
+   "source_kind": "pas_interface",
+   "row_sha": "b5b9ea9aea674b466be33a46c086b65bc4dc26314637dc636f1883f5d570b5df"
+  },
+  {
+   "name": "Graph.MoveTo",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:248",
+   "source_kind": "pas_interface",
+   "row_sha": "6bc8df0aae52b49da1804e3c8417942e6e38dbfe5b6e5f402ad85ca27a777c3b"
+  },
+  {
+   "name": "Graph.OutText",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "TextString",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:295",
+   "source_kind": "pas_interface",
+   "row_sha": "1484648ceb1e52d1d871719200536c1ed9f8152141b424962de34663c2f3524e"
+  },
+  {
+   "name": "Graph.OutTextXY",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "TextString",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:296",
+   "source_kind": "pas_interface",
+   "row_sha": "939c2a568a56df0d3a84792c7c25028fc580fdac850d200a868fee1873dedbe2"
+  },
+  {
+   "name": "Graph.PieSlice",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "StAngle",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "EndAngle",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Radius",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:276",
+   "source_kind": "pas_interface",
+   "row_sha": "959a98bcdc01105a138e70aec62a1d0e97b3eb5b56561ef4468ef78cdc95fed1"
+  },
+  {
+   "name": "Graph.PutImage",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "BitMap",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "BitBlt",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:291",
+   "source_kind": "hand",
+   "row_sha": "c14a75049d85a999d9db35959a26d45418297aa73fea84c720263a9dc89db4d2"
+  },
+  {
+   "name": "Graph.PutPixel",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Pixel",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:242",
+   "source_kind": "pas_interface",
+   "row_sha": "2a3df179dcd569d192c9574389dd59e900940e1e1fecd595eda548a7c2031c65"
+  },
+  {
+   "name": "Graph.Rectangle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:257",
+   "source_kind": "pas_interface",
+   "row_sha": "dacad8a64a1939278abd5db5e0fcba6fc4b8b428fa28ef49b04901cc400517be"
+  },
+  {
+   "name": "Graph.RegisterBGIdriver",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "driver",
+     "type": "ptr(void)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:219",
+   "source_kind": "pas_interface",
+   "row_sha": "33bf8431a58669fa7a1bac9019b1ef275cc7451d886c9e46ff4d0794d28c25b4"
+  },
+  {
+   "name": "Graph.RegisterBGIfont",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "font",
+     "type": "ptr(void)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:218",
+   "source_kind": "pas_interface",
+   "row_sha": "f641b2b10a2e68b342e92fb664cbe87ed39942094d4bdf34a410867fc2e13f35"
+  },
+  {
+   "name": "Graph.RestoreCrtMode",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:225",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph.SetActivePage",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Page",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:239",
+   "source_kind": "pas_interface",
+   "row_sha": "d0517483659ebb09a9d0834dc757057aaac1bc96ad8022d167eedae0d31a7919"
+  },
+  {
+   "name": "Graph.SetAllPalette",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Palette",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:283",
+   "source_kind": "hand",
+   "row_sha": "177c5e99099d7b73f0c59f90a733b18f2d17f56835b6b2bedc7b16cd58efaacb"
+  },
+  {
+   "name": "Graph.SetBkColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:279",
+   "source_kind": "pas_interface",
+   "row_sha": "cf79a8e9f1e2ab45ea18fcbe66943cc0339d3fdbdeba704108b04311a603d3cd"
+  },
+  {
+   "name": "Graph.SetColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:280",
+   "source_kind": "pas_interface",
+   "row_sha": "cf79a8e9f1e2ab45ea18fcbe66943cc0339d3fdbdeba704108b04311a603d3cd"
+  },
+  {
+   "name": "Graph.SetFillPattern",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "Pattern",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:265;GRAPH.DOC:186",
+   "source_kind": "hand",
+   "row_sha": "bcbda0bb3636ff124d8cfd6f95ed20972e5b76702ce74a4320ca6274d3bf98b8"
+  },
+  {
+   "name": "Graph.SetFillStyle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Pattern",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:264",
+   "source_kind": "pas_interface",
+   "row_sha": "2d0437b45113c0e1f30252ec03bb37b745b72853fa26aca6cdf795d295ec149b"
+  },
+  {
+   "name": "Graph.SetGraphBufSize",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "BufSize",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:220",
+   "source_kind": "pas_interface",
+   "row_sha": "148ce4d951a2a7df12d8fa96998473f0ab744dfde8d90b312702f8dcb74ef873"
+  },
+  {
+   "name": "Graph.SetGraphMode",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Mode",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:222",
+   "source_kind": "pas_interface",
+   "row_sha": "9caebe16d663aae7ae47cc2c037df5221e5e7e14f223defd02dce3c2070c9574"
+  },
+  {
+   "name": "Graph.SetLineStyle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "LineStyle",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Pattern",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Thickness",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:252",
+   "source_kind": "pas_interface",
+   "row_sha": "4b42006514569ef75cc3fd8e047b1fe1ee17600834e7bf9a6c3ed6a7cac909c7"
+  },
+  {
+   "name": "Graph.SetPalette",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "ColorNum",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "int8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:284",
+   "source_kind": "pas_interface",
+   "row_sha": "2140b411f0d3843672ce03a48f68ee94ba1b4dae1821e1ba3b973de09aada8d1"
+  },
+  {
+   "name": "Graph.SetTextJustify",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "Horiz",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Vert",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:297",
+   "source_kind": "pas_interface",
+   "row_sha": "2148e27a1ff0c9a92e6c529a8669563648f552383228f6c436db69e4a97f1b98"
+  },
+  {
+   "name": "Graph.SetTextStyle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "Font",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Direction",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "CharSize",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:298",
+   "source_kind": "pas_interface",
+   "row_sha": "46ef9190a12ff4bbe16fe42a82b8db47bd6239d35e663911b1ffac586b3ab49f"
+  },
+  {
+   "name": "Graph.SetUserCharSize",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "MultX",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "DivX",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "MultY",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "DivY",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:299",
+   "source_kind": "pas_interface",
+   "row_sha": "95b5f2026c5cec0c0cbbcb5f3b6f588b9c47ffb23dbbaa60476f417ce5fa7185"
+  },
+  {
+   "name": "Graph.SetViewPort",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "x1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "x2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Clip",
+     "type": "bool8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:235",
+   "source_kind": "pas_interface",
+   "row_sha": "d00920e3215e2fda2c5b088fa183267f8bc8c0ab213ae73ea3212f1fe30bbcf6"
+  },
+  {
+   "name": "Graph.SetVisualPage",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Page",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:238",
+   "source_kind": "pas_interface",
+   "row_sha": "d0517483659ebb09a9d0834dc757057aaac1bc96ad8022d167eedae0d31a7919"
+  },
+  {
+   "name": "Graph.TextHeight",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "TextString",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:300",
+   "source_kind": "pas_interface",
+   "row_sha": "f2957081c25abfc38466d6fc78dd26b22b4d053e12aa1a3a232f14938ed67f00"
+  },
+  {
+   "name": "Graph.TextWidth",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "TextString",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH.DOC:301",
+   "source_kind": "pas_interface",
+   "row_sha": "f2957081c25abfc38466d6fc78dd26b22b4d053e12aa1a3a232f14938ed67f00"
+  },
+  {
+   "name": "Graph3.Arc",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Angle",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Radius",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:35",
+   "source_kind": "pas_interface",
+   "row_sha": "9bc82cda6eae57cfec2dc70c97a90600e700afff9333b2bc0d0a4fd6670f2572"
+  },
+  {
+   "name": "Graph3.Circle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Radius",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:36",
+   "source_kind": "pas_interface",
+   "row_sha": "704691bd0d6b9a948a74cac7bd988baf73826a37182c18894c1d84d4170f268e"
+  },
+  {
+   "name": "Graph3.ClearScreen",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:45",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.ColorTable",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "C1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "C2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "C3",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "C4",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:34",
+   "source_kind": "pas_interface",
+   "row_sha": "9ef753a47f7bda33c6acd1f06aa08c89637894e5855be59ccc7cc86bd0ddc5ec"
+  },
+  {
+   "name": "Graph3.Draw",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "X2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:33",
+   "source_kind": "pas_interface",
+   "row_sha": "47e240f9aef31d6265b0561b77b566062c4b0c2db849b4288465c87125e6ded8"
+  },
+  {
+   "name": "Graph3.FillPattern",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "X1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "X2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:42",
+   "source_kind": "pas_interface",
+   "row_sha": "47e240f9aef31d6265b0561b77b566062c4b0c2db849b4288465c87125e6ded8"
+  },
+  {
+   "name": "Graph3.FillScreen",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:40",
+   "source_kind": "pas_interface",
+   "row_sha": "ed1ac5c7edc38305fc74a5e5aa3b29c97feaf16f3cce7094b7c2301ef6a62fed"
+  },
+  {
+   "name": "Graph3.FillShape",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "FillCol",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "BorderCol",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:41",
+   "source_kind": "pas_interface",
+   "row_sha": "4f5ce4db4e2bd0cea91fb33a664f79ef67c9e3ecea7e62c8b1fb3770d1326b14"
+  },
+  {
+   "name": "Graph3.Forwd",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Dist",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:46",
+   "source_kind": "pas_interface",
+   "row_sha": "4beea262dfb61776f2d1962855eab4dd24a55ae26d2bf774ae42de3e7ed75b14"
+  },
+  {
+   "name": "Graph3.GetDotColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:39",
+   "source_kind": "pas_interface",
+   "row_sha": "9b484850ad32e19f5b67bdaad9f644be99e0f0fb4bccc16e1af25842a4f36e48"
+  },
+  {
+   "name": "Graph3.GetPic",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 12,
+   "params": [
+    {
+     "name": "Buffer",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "X1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "X2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:37",
+   "source_kind": "hand",
+   "row_sha": "f94a94fcef7bb10947399e3477e36910b9de88e09679416611f58cb69aef3828"
+  },
+  {
+   "name": "Graph3.GraphWindow",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y1",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "X2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y2",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:31",
+   "source_kind": "pas_interface",
+   "row_sha": "b2f4b328c3fbde6d2b8348b3796f5f9e8d345d99f187dce5c47630c80ae3e4ed"
+  },
+  {
+   "name": "Graph3.Heading",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:47",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Graph3.HideTurtle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:48",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.Home",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:49",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.NoWrap",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:50",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.Palette",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "N",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:29",
+   "source_kind": "pas_interface",
+   "row_sha": "c13662ce198e503288465862bf3b7c191707c35eab0735504c3ba586da33ea3e"
+  },
+  {
+   "name": "Graph3.Pattern",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "P",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:43",
+   "source_kind": "hand",
+   "row_sha": "659cfd12e1ed149e66fec96425e0ea3eae6933811eea632b9f6d4e1a7b5dd9fe"
+  },
+  {
+   "name": "Graph3.PutPic",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "Buffer",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:38",
+   "source_kind": "hand",
+   "row_sha": "75ec027aeab6ca71f4408342f8fa1a121e121ffc73669a78bdb820daa2f4ca0f"
+  },
+  {
+   "name": "Graph3.SetHeading",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Angle",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:53",
+   "source_kind": "pas_interface",
+   "row_sha": "e86a7587c33c78545835faef72b0d0a28eca85715afae5915a60e043b8b95682"
+  },
+  {
+   "name": "Graph3.SetPenColor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Color",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:54",
+   "source_kind": "pas_interface",
+   "row_sha": "ed1ac5c7edc38305fc74a5e5aa3b29c97feaf16f3cce7094b7c2301ef6a62fed"
+  },
+  {
+   "name": "Graph3.SetPosition",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:55",
+   "source_kind": "pas_interface",
+   "row_sha": "6bc8df0aae52b49da1804e3c8417942e6e38dbfe5b6e5f402ad85ca27a777c3b"
+  },
+  {
+   "name": "Graph3.ShowTurtle",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:56",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.TurnLeft",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Angle",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:57",
+   "source_kind": "pas_interface",
+   "row_sha": "e86a7587c33c78545835faef72b0d0a28eca85715afae5915a60e043b8b95682"
+  },
+  {
+   "name": "Graph3.TurtleDelay",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "Delay",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:59",
+   "source_kind": "pas_interface",
+   "row_sha": "bac7e6d0e30987491351a4facee7d152b11286ac82d9adf3bd18851ef94acaec"
+  },
+  {
+   "name": "Graph3.TurtleThere",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "bool8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:61",
+   "source_kind": "pas_interface",
+   "row_sha": "dfc6f5cdb55742020dc5b46d1540cd26d30ebfb90a91793765cbbe96672a2549"
+  },
+  {
+   "name": "Graph3.TurtleWindow",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "X",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Y",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "W",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "H",
+     "type": "int16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:60",
+   "source_kind": "pas_interface",
+   "row_sha": "00740592b25fa3490f08bf23d0a922666e13ffb4236f34966ce0f688542577db"
+  },
+  {
+   "name": "Graph3.Wrap",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:62",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Graph3.Xcor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:63",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Graph3.Ycor",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "GRAPH3.DOC:64",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "System.AssignFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "stk8",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:47-55;FCTL.ASM:89",
+   "source_kind": "hand",
+   "row_sha": "b20a921e56ca315fddb5e95180a071770ade79aeae8f1b0cc56fe292ea071723"
+  },
+  {
+   "name": "System.AssignText",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "stk8",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TCTL.ASM:51-59;TCTL.ASM:107",
+   "source_kind": "hand",
+   "row_sha": "b20a921e56ca315fddb5e95180a071770ade79aeae8f1b0cc56fe292ea071723"
+  },
+  {
+   "name": "System.BlockMove",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "stk10",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "stk6",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "rtl00/VARH.ASM:23-25;rtl00/VARH.ASM:29-31;rtl00/VARH.ASM:35",
+   "source_kind": "hand",
+   "row_sha": "e8e858ebbb3682c2e701b13a24a87a6d2521daa63d0eda601cc155ec692ca0d4"
+  },
+  {
+   "name": "System.BufferText",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "stk10",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "stk6",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TCTL.ASM:109-124;TCTL.ASM:117-120",
+   "source_kind": "hand",
+   "row_sha": "e8e858ebbb3682c2e701b13a24a87a6d2521daa63d0eda601cc155ec692ca0d4"
+  },
+  {
+   "name": "System.CloseFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:165-170;FCTL.ASM:181",
+   "source_kind": "hand",
+   "row_sha": "429e3a199c46972a2ffe0230e5ce76401ef14f7db69fa8b2509dee6eea7f8537"
+  },
+  {
+   "name": "System.DirCreate",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DIRH.ASM:127",
+   "source_kind": "asm_arg",
+   "row_sha": "1b45934a0ca985f48bc424ef5f044dc76ed1bd070a7809400b912cb879e02100"
+  },
+  {
+   "name": "System.DirGet",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "Drive",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "StrLen",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DIRH.ASM:43",
+   "source_kind": "asm_arg",
+   "row_sha": "d00458104787408e438d4c4bb652be38629c9579e39a23cf93c1592e2dbb277e"
+  },
+  {
+   "name": "System.DirRemove",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DIRH.ASM:140",
+   "source_kind": "asm_arg",
+   "row_sha": "1b45934a0ca985f48bc424ef5f044dc76ed1bd070a7809400b912cb879e02100"
+  },
+  {
+   "name": "System.DirSet",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "DIRH.ASM:96",
+   "source_kind": "asm_arg",
+   "row_sha": "1b45934a0ca985f48bc424ef5f044dc76ed1bd070a7809400b912cb879e02100"
+  },
+  {
+   "name": "System.DoFunction",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "ES_DI",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "ES",
+       "DI"
+      ]
+     }
+    },
+    {
+     "name": "BX",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "registers": [
+       "BX"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [
+    "ZF"
+   ],
+   "clobbers": [],
+   "source": "TCTL.ASM:217-231;TCTL.ASM:174-175",
+   "source_kind": "hand",
+   "row_sha": "382342b280013676a2c022e659a63cfd4204eec4d4fa5a54e0f61ce48fcb4a90"
+  },
+  {
+   "name": "System.EraseFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FDIR.ASM:39-45;FDIR.ASM:52",
+   "source_kind": "hand",
+   "row_sha": "429e3a199c46972a2ffe0230e5ce76401ef14f7db69fa8b2509dee6eea7f8537"
+  },
+  {
+   "name": "System.FillMem",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "stk8",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "stk6",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "rtl00/MEMH.ASM:45-47;rtl00/MEMH.ASM:50-52;rtl00/MEMH.ASM:55",
+   "source_kind": "hand",
+   "row_sha": "c8579681a10c006596ecf0a9baa6e2649f367033696485fe0f741f540516fac2"
+  },
+  {
+   "name": "System.GetParCnt",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "rtl00/PARS.ASM:75-77;rtl00/PARS.ASM:79-82;rtl00/PARS.ASM:84-87",
+   "source_kind": "hand",
+   "row_sha": "1d0f53e7ef071ee2e6ae54ccfe115a08b76a1412d219a6aeb3b2a9f00b829658"
+  },
+  {
+   "name": "System.GetTEof",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "bool8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TFUN.ASM:48-59;TFUN.ASM:62-64",
+   "source_kind": "hand",
+   "row_sha": "4ae84f8be95b264faa0defce6f76978310d3d9370dc834871cc338379f7cb55b"
+  },
+  {
+   "name": "System.InOutCheck",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [
+    "none"
+   ],
+   "source": "ERRC.ASM:48-55",
+   "source_kind": "hand",
+   "row_sha": "d1eef20531bcbf69d7db2569697aea7bb7acf05c7ac56efe473dfccdfc6d1e07"
+  },
+  {
+   "name": "System.InitRand",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "RAND.ASM:116-124",
+   "source_kind": "hand",
+   "row_sha": "d1eef20531bcbf69d7db2569697aea7bb7acf05c7ac56efe473dfccdfc6d1e07"
+  },
+  {
+   "name": "System.LongMul",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "DX_AX",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "DX",
+       "AX"
+      ]
+     }
+    },
+    {
+     "name": "BX_CX",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "BX",
+       "CX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "LONG.ASM:35",
+   "source_kind": "asm_comment",
+   "row_sha": "09eeb4829517549dc681056d637c8e3a111f931ce21650cc93619d1daa8784a0"
+  },
+  {
+   "name": "System.MoveMem",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "stk10",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "stk6",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "stk4",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "MEMH.ASM:23-31;MEMH.ASM:43",
+   "source_kind": "hand",
+   "row_sha": "e8e858ebbb3682c2e701b13a24a87a6d2521daa63d0eda601cc155ec692ca0d4"
+  },
+  {
+   "name": "System.OpenCheck",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "ES_DI",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "ES",
+       "DI"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [
+    "ZF"
+   ],
+   "clobbers": [],
+   "source": "FCTL.ASM:183-190;FCTL.ASM:155-156;FCTL.ASM:171-172;FCTL.ASM:216-217;FCTL.ASM:259-260;FCTL.ASM:305-306",
+   "source_kind": "hand",
+   "row_sha": "05abff61ca456feda5d30de8faf889f7a2b7426e9333ec3d491c9f7ff28b8ad2"
+  },
+  {
+   "name": "System.PrintChar",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "AL",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "registers": [
+       "AL"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "MAIN.ASM:383",
+   "source_kind": "asm_comment",
+   "row_sha": "22cfdb998f4adadc01a9927a17435a071ed82eb1356655227c78bd0d51c6c762"
+  },
+  {
+   "name": "System.PrintString",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "CS_BX",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "CS",
+       "BX"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "MAIN.ASM:331",
+   "source_kind": "asm_comment",
+   "row_sha": "16722d59e9ee71e1218caca2830e8eb21f59d54fff719851638654a9797224d6"
+  },
+  {
+   "name": "System.RFrac",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_real48",
+   "fallback": "tp_reg_far",
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "CX",
+    "SI",
+    "DI"
+   ],
+   "source": "F48F.ASM:29-30;F48F.ASM:132-134",
+   "source_kind": "hand",
+   "row_sha": "0adaa97bf209709fb71c14002104748593243535bd9d3d37c3b03cf88559dae2"
+  },
+  {
+   "name": "System.RInt",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_real48",
+   "fallback": "tp_reg_far",
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "CX",
+    "SI",
+    "DI"
+   ],
+   "source": "F48F.ASM:29-30;F48F.ASM:88-92",
+   "source_kind": "hand",
+   "row_sha": "0adaa97bf209709fb71c14002104748593243535bd9d3d37c3b03cf88559dae2"
+  },
+  {
+   "name": "System.RRound",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "BX",
+    "CX"
+   ],
+   "source": "F48H.ASM:95-102;FP48.ASM:432-439",
+   "source_kind": "hand",
+   "row_sha": "bdabfc23e4054ca9c81aee230be79009abaac985c5906db0b7fec5e4e64dc570"
+  },
+  {
+   "name": "System.RSqrt",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_real48",
+   "fallback": "tp_reg_far",
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "CX",
+    "SI",
+    "DI"
+   ],
+   "source": "F48F.ASM:29-30;F48F.ASM:154-156",
+   "source_kind": "hand",
+   "row_sha": "0adaa97bf209709fb71c14002104748593243535bd9d3d37c3b03cf88559dae2"
+  },
+  {
+   "name": "System.RTrunc",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "BX",
+    "CX"
+   ],
+   "source": "F48H.ASM:86-93;FP48.ASM:432-439",
+   "source_kind": "hand",
+   "row_sha": "bdabfc23e4054ca9c81aee230be79009abaac985c5906db0b7fec5e4e64dc570"
+  },
+  {
+   "name": "System.RandInt",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "RAND.ASM:31-45;RAND.ASM:83-87",
+   "source_kind": "hand",
+   "row_sha": "7c0058ce04887b32e3c997b02850691adead81df63274f08c84a90ac4b0cd22a"
+  },
+  {
+   "name": "System.RangeCheck",
+   "kind": "register",
+   "distance": "far",
+   "convention": "tp_reg_far",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "DX_AX",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "DX",
+       "AX"
+      ]
+     }
+    },
+    {
+     "name": "DI",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "registers": [
+       "DI"
+      ]
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [
+    "SI",
+    "DI",
+    "ES"
+   ],
+   "source": "ERRC.ASM:59-61",
+   "source_kind": "hand",
+   "row_sha": "47f47f25d377bed463c3418aa6c79fc90f717c57c22322ed3bc8617ba65b1144"
+  },
+  {
+   "name": "System.RealFloat",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "DX_AX",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "registers": [
+       "DX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "CX"
+   ],
+   "source": "FP48.ASM:395",
+   "source_kind": "asm_comment",
+   "row_sha": "5423c6b4dd65131e667204a447dd151c0006baf1b1d31101923373e514498001"
+  },
+  {
+   "name": "System.RealTrunc",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    },
+    {
+     "name": "CH",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "registers": [
+       "CH"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint32",
+    "size": 4,
+    "storage": {
+     "registers": [
+      "DX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [
+    "CF"
+   ],
+   "clobbers": [
+    "BX",
+    "CX"
+   ],
+   "source": "FP48.ASM:432",
+   "source_kind": "asm_comment",
+   "row_sha": "375dd683dba299b729136997ec0516109276578548cda98b70bf34e8e7b32edb"
+  },
+  {
+   "name": "System.ResetFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "RecSize",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:91-98;FCTL.ASM:109-115;FCTL.ASM:147",
+   "source_kind": "hand",
+   "row_sha": "2d8f8084e1afa0733935c91935d13812dc31c85586ebfd5b1976ff3ab09ad5a8"
+  },
+  {
+   "name": "System.RewriteFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 6,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "RecSize",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:100-115;FCTL.ASM:147",
+   "source_kind": "hand",
+   "row_sha": "2d8f8084e1afa0733935c91935d13812dc31c85586ebfd5b1976ff3ab09ad5a8"
+  },
+  {
+   "name": "System.SCompare",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "SourceP",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "DestP",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [
+    "ZF",
+    "CF"
+   ],
+   "clobbers": [],
+   "source": "STRH.ASM:184-188;STRH.ASM:195-196;STRH.ASM:211",
+   "source_kind": "hand",
+   "row_sha": "de7803be749f5216aec6985b86282f833294401df1355915d1ace7201b052707"
+  },
+  {
+   "name": "System.SDelete",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "Index",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Count",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "STRH.ASM:309",
+   "source_kind": "asm_arg",
+   "row_sha": "40f9b13a512a4170647ef7c686e521a012140bd0d70ba032b2bfc96043544415"
+  },
+  {
+   "name": "System.SInsert",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 12,
+   "params": [
+    {
+     "name": "SourceP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "DestP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "DestLen",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "Index",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "STRH.ASM:254",
+   "source_kind": "asm_arg",
+   "row_sha": "56b1cc66fdb8f971a15fdf88684a3dfb80a3b2f2589ba30d6db4083a289cec1c"
+  },
+  {
+   "name": "System.SStore",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "SourceP",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "DestP",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "DestLen",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "STRH.ASM:45-48;STRH.ASM:55-57;STRH.ASM:67",
+   "source_kind": "hand",
+   "row_sha": "f521062eeac3e32f57cd3487cadad3feb8f9d662f46e12dd8fa01b99d9418173"
+  },
+  {
+   "name": "System.SeekFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "FilePos",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:300",
+   "source_kind": "asm_arg",
+   "row_sha": "e937e0cc7774503b58e46c0542d77293be4e2ca06aacc2d48f585b7e8b090be4"
+  },
+  {
+   "name": "System.StrInt",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 12,
+   "params": [
+    {
+     "name": "Value",
+     "type": "uint32",
+     "size": 4,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Width",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "StrP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "StrLen",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "SINT.ASM:31",
+   "source_kind": "asm_arg",
+   "row_sha": "cb3536bb6846601441d24e4cbb16d5b031c019e5a3f1643940b9d14d55cf55de"
+  },
+  {
+   "name": "System.StrReal",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 16,
+   "params": [
+    {
+     "name": "Value",
+     "type": "uint8[6]",
+     "size": 6,
+     "storage": {
+      "stack": 14
+     }
+    },
+    {
+     "name": "Width",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 12
+     }
+    },
+    {
+     "name": "Decimals",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "StrP",
+     "type": "ptr(pstr[256])",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "StrLen",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "SF48.ASM:28-33;SF48.ASM:37-41",
+   "source_kind": "hand",
+   "row_sha": "bb5f0ac374f7b4ec989b099a96a563dba72d11434af284573ff9c65ae04dcdfc"
+  },
+  {
+   "name": "System.Times10",
+   "kind": "register",
+   "distance": "near",
+   "convention": "tp_reg_near",
+   "fallback": null,
+   "purge": null,
+   "params": [
+    {
+     "name": "R1",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "registers": [
+       "DX",
+       "BX",
+       "AX"
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [
+    "none"
+   ],
+   "source": "DF48.ASM:437-440;DF48.ASM:482",
+   "source_kind": "hand",
+   "row_sha": "3ee67454bc0d7e12fa899eded9dbe0a4443ac3fb1a6fd74fa1cfb8afd171c215"
+  },
+  {
+   "name": "System.TruncFile",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:149-154;FCTL.ASM:163",
+   "source_kind": "hand",
+   "row_sha": "429e3a199c46972a2ffe0230e5ce76401ef14f7db69fa8b2509dee6eea7f8537"
+  },
+  {
+   "name": "System.UpperCase",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 2,
+   "params": [
+    {
+     "name": "stk4",
+     "type": "uint8",
+     "size": 1,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "uint8",
+    "size": 1,
+    "storage": {
+     "registers": [
+      "AL"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "rtl00/CHAR.ASM:23-25;rtl00/CHAR.ASM:28;rtl00/CHAR.ASM:33-34",
+   "source_kind": "hand",
+   "row_sha": "29aa3534bbdf211a68216186bc60f297f41e7e50bedd4c5441de2ca88dc303c5"
+  },
+  {
+   "name": "System.WriteBlock",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 14,
+   "params": [
+    {
+     "name": "FileP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 14
+     }
+    },
+    {
+     "name": "BufferP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Count",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "ResultP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "FCTL.ASM:241-258;FCTL.ASM:268;FCTL.ASM:277;FCTL.ASM:294",
+   "source_kind": "hand",
+   "row_sha": "c655869962662c7b883e4c15a8bb0303d515d731a28d45759fa68d94882e9845"
+  },
+  {
+   "name": "System.ZEqual",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 8,
+   "params": [
+    {
+     "name": "DestP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 8
+     }
+    },
+    {
+     "name": "SourceP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [
+    "ZF"
+   ],
+   "clobbers": [],
+   "source": "SETH.ASM:232-235;SETH.ASM:242-243;SETH.ASM:247",
+   "source_kind": "hand",
+   "row_sha": "794c60faf7cb76149eab8205ebcfa854b29d280f7540201dcdb3bc50e7793157"
+  },
+  {
+   "name": "System.ZStore",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "SourceP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "DestP",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 6
+     }
+    },
+    {
+     "name": "SetData",
+     "type": "uint16",
+     "size": 2,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "SETH.ASM:120-123;SETH.ASM:130-132;SETH.ASM:139",
+   "source_kind": "hand",
+   "row_sha": "58935483e881099e5de041ac7dbfb465e5da3076e4d2d10168eb587106f55f9b"
+  },
+  {
+   "name": "Turbo3.AssignKbd",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr(TextRec)",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:23",
+   "source_kind": "pas_interface",
+   "row_sha": "d7248e57446910442ef586581449fcf1a3763ae0bb604e23ac281d7a7b5d1b64"
+  },
+  {
+   "name": "Turbo3.HighVideo",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:30",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Turbo3.IOresult",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:32",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Turbo3.LongFilePos",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:27",
+   "source_kind": "hand",
+   "row_sha": "4acec31ccb40f8be892415e7839620a729488ba51edc947ac20780a86538c473"
+  },
+  {
+   "name": "Turbo3.LongFileSize",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 4,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": {
+    "type": "Real48",
+    "size": 6,
+    "storage": {
+     "registers": [
+      "DX",
+      "BX",
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:26",
+   "source_kind": "hand",
+   "row_sha": "4acec31ccb40f8be892415e7839620a729488ba51edc947ac20780a86538c473"
+  },
+  {
+   "name": "Turbo3.LongSeek",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 10,
+   "params": [
+    {
+     "name": "F",
+     "type": "ptr",
+     "size": 4,
+     "storage": {
+      "stack": 10
+     }
+    },
+    {
+     "name": "Pos",
+     "type": "Real48",
+     "size": 6,
+     "storage": {
+      "stack": 4
+     }
+    }
+   ],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:28",
+   "source_kind": "hand",
+   "row_sha": "34754f0cad5ac0e65dfb6ada569696f46ba5dcb4a3a7baa9d86022529bade2c3"
+  },
+  {
+   "name": "Turbo3.LowVideo",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:31",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  },
+  {
+   "name": "Turbo3.MaxAvail",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:25",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Turbo3.MemAvail",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": {
+    "type": "int16",
+    "size": 2,
+    "storage": {
+     "registers": [
+      "AX"
+     ]
+    }
+   },
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:24",
+   "source_kind": "pas_interface",
+   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
+  },
+  {
+   "name": "Turbo3.NormVideo",
+   "kind": "pascal_far",
+   "distance": "far",
+   "convention": "__stdcall16far",
+   "fallback": null,
+   "purge": 0,
+   "params": [],
+   "returns": null,
+   "flags_out": [],
+   "clobbers": [],
+   "source": "TURBO3.DOC:29",
+   "source_kind": "pas_interface",
+   "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
+  }
+ ],
+ "skipped": {
+  "unvalidated": 13,
+  "unreviewed": 0,
+  "unknown": 39
+ },
+ "relations": [
+  {
+   "installer": "Crt.CrtOpen",
+   "kind": "store",
+   "vector": null,
+   "ordinal": 3,
+   "count": 3,
+   "target": "Crt.CrtReturn",
+   "where": "CRT.ASM:557",
+   "mechanism": "Crt text-file flush/close procedure"
+  }
+ ]
+}

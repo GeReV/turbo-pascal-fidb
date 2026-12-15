@@ -6,14 +6,14 @@
  "fidbs": [
   {
    "file": "turbo-pascal-real-mode.fidb",
-   "sha256": "8d791975a3c7f2cf95c8e64e46b9f6bcb6d40a47905022cc144c371f742f4c8d"
+   "sha256": "cb45018f45506a86acf18507a3bcf5b47a7470ad66c557c4bf8b5cf33fc2a7e5"
   },
   {
    "file": "turbo-pascal-5-real-mode.fidb",
-   "sha256": "0db55f0b0989ac2f169b627575f8970861f19989a24a5148a3623dfd88d3ad2a"
+   "sha256": "c06a3adf7ae5464e679c423eb9f27a8b35018c116841c98fe553abc6bca1ad1e"
   }
  ],
- "table_sha256": "c36fab598aaa7e1187c3524290ce486d2e9cd74ddb6b2267c7eab99413a0b073",
+ "table_sha256": "cf943c5c506c2a9b94837117dcefd053b5ccaacd5c44aa3bbf5739b2c713732f",
  "pstrings": [
   5,
   9,
@@ -1883,70 +1883,6 @@
    "row_sha": "442155cfc00bb57790b2eedee97305f19a55b1677d95204b3619abb263c382d9"
   },
   {
-   "name": "Graph.Ellipse",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 12,
-   "params": [
-    {
-     "name": "X",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 14
-     }
-    },
-    {
-     "name": "Y",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 12
-     }
-    },
-    {
-     "name": "StAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 10
-     }
-    },
-    {
-     "name": "EndAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 8
-     }
-    },
-    {
-     "name": "XRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 6
-     }
-    },
-    {
-     "name": "YRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 4
-     }
-    }
-   ],
-   "returns": null,
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:298",
-   "source_kind": "pas_interface",
-   "row_sha": "cbe3cfeae90266dc9881b095cc6c765c7c23bcb583cda419723358fb34e76e0d"
-  },
-  {
    "name": "Graph.FillEllipse",
    "kind": "pascal_far",
    "distance": "far",
@@ -2414,52 +2350,6 @@
    "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
   },
   {
-   "name": "Graph.GetMaxX",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:255",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
-   "name": "Graph.GetMaxY",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:256",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
    "name": "Graph.GetModeName",
    "kind": "pascal_far",
    "distance": "far",
@@ -2665,52 +2555,6 @@
    "source": "GRAPH.DOC:261",
    "source_kind": "hand",
    "row_sha": "0ce99f1e5007ae559f827658729eafb8b63ba9edd569a6b498a836bf1c02c524"
-  },
-  {
-   "name": "Graph.GetX",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:253",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
-  },
-  {
-   "name": "Graph.GetY",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 0,
-   "params": [],
-   "returns": {
-    "type": "int16",
-    "size": 2,
-    "storage": {
-     "registers": [
-      "AX"
-     ]
-    }
-   },
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:254",
-   "source_kind": "pas_interface",
-   "row_sha": "ae101fbf189e76b0288d337322af084a8c08980e08385faee1bd9c84ded614fb"
   },
   {
    "name": "Graph.GraphDefaults",
@@ -3460,70 +3304,6 @@
    "source": "GRAPH.DOC:250",
    "source_kind": "pas_interface",
    "row_sha": "0fe4ff0c9782dbb6890007e8e58a3eeb42b80523852091595ffd956bd3983b54"
-  },
-  {
-   "name": "Graph.Sector",
-   "kind": "pascal_far",
-   "distance": "far",
-   "convention": "__stdcall16far",
-   "fallback": null,
-   "purge": 12,
-   "params": [
-    {
-     "name": "X",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 14
-     }
-    },
-    {
-     "name": "Y",
-     "type": "int16",
-     "size": 2,
-     "storage": {
-      "stack": 12
-     }
-    },
-    {
-     "name": "StAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 10
-     }
-    },
-    {
-     "name": "EndAngle",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 8
-     }
-    },
-    {
-     "name": "XRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 6
-     }
-    },
-    {
-     "name": "YRadius",
-     "type": "uint16",
-     "size": 2,
-     "storage": {
-      "stack": 4
-     }
-    }
-   ],
-   "returns": null,
-   "flags_out": [],
-   "clobbers": [],
-   "source": "GRAPH.DOC:306",
-   "source_kind": "pas_interface",
-   "row_sha": "cbe3cfeae90266dc9881b095cc6c765c7c23bcb583cda419723358fb34e76e0d"
   },
   {
    "name": "Graph.SetActivePage",

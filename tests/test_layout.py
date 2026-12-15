@@ -118,24 +118,25 @@ FIDB = ROOT / "fidb"
 RELEASE = sorted([
     "turbo-pascal-real-mode.fidb", "turbo-pascal-5-real-mode.fidb",
     "turbo-pascal-6.0-real-mode.fidb", "turbo-pascal-7-real-mode.fidb",
+    "turbo-pascal-4-real-mode.fidb",
     *(f"turbo-pascal-{v}-real-mode.{ext}"
-      for v in ("5.0", "5.5", "6.0-1990", "6.0-1991", "7.0", "7.01")
+      for v in ("4.0", "5.0", "5.5", "6.0-1990", "6.0-1991", "7.0", "7.01")
       for ext in ("gdt", "prototypes.json"))])
 
 
 def test_release_complete():
     assert sorted(p.name for p in FIDB.iterdir()) == RELEASE
-    r10 = ROOT / "dist" / "r10"
-    if r10.is_dir():
-        assert sorted(p.name for p in r10.iterdir()) == RELEASE
+    r11 = ROOT / "dist" / "r11"
+    if r11.is_dir():
+        assert sorted(p.name for p in r11.iterdir()) == RELEASE
 
 
 def test_release_matches_dist():
-    r10 = ROOT / "dist" / "r10"
-    if not r10.is_dir():
-        pytest.skip("no dist/r10")
+    r11 = ROOT / "dist" / "r11"
+    if not r11.is_dir():
+        pytest.skip("no dist/r11")
     for name in RELEASE:
-        assert (FIDB / name).read_bytes() == (r10 / name).read_bytes(), name
+        assert (FIDB / name).read_bytes() == (r11 / name).read_bytes(), name
 
 
 def test_release_is_tracked_and_nothing_else_is():
