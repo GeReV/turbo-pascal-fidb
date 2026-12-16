@@ -68,7 +68,8 @@ def main() -> int:
     t = sub.add_parser("truth")
     t.add_argument("--program", required=True, help="the held-out program (e.g. GR3DEMO)")
     t.add_argument("--aliases", type=Path,
-                   default=ROOT / "data" / "inputs" / "tpmap-aliases.csv", help="the reviewed alias list (program,address,names,reason)")
+                   default=ROOT / "data" / "inputs" / "tpmap-aliases.csv",
+                   help="the reviewed alias list (program,address,names,reason)")
     t.add_argument("names", type=Path)
     t.add_argument("out", type=Path)
     a = ap.parse_args()

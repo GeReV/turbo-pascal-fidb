@@ -220,7 +220,8 @@ def summarize(rows: list[Outcome]) -> Score:
         and wrong_fraction <= MAX_WRONG_FRACTION
         and recall >= MIN_RECALL
     )
-    return Score(c, w, ms, single, fp, sc, sw, sms, sfp, unknown, wrong_fraction, recall, passes)
+    return Score(c, w, ms, single, fp, sc, sw, sms, sfp, unknown, wrong_fraction, recall,
+                 passes)
 
 
 def score(

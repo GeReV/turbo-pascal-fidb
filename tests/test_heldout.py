@@ -76,7 +76,8 @@ def test_tpmap_truth_refuses_an_unlisted_alias():
     """Two names of one unit at one address that the reviewed list does not name raise."""
     import pytest
     from tpfidb.heldout import tpmap_truth
-    rows = [_n("1065:00d0", "HiResColor", "Graph3"), _n("1065:00d0", "GraphBackground", "Graph3")]
+    rows = [_n("1065:00d0", "HiResColor", "Graph3"),
+            _n("1065:00d0", "GraphBackground", "Graph3")]
     with pytest.raises(ValueError, match="1065:00d0: .*no alias there"):
         tpmap_truth(rows, {})
     with pytest.raises(ValueError, match="1065:00d0: .*no alias there"):
@@ -144,8 +145,8 @@ def _truth_cli(tmp_path, rows, *args):
 
 def test_tpheldout_truth_cli(tmp_path):
     from tpfidb.names import read_names
-    r, out = _truth_cli(tmp_path, [_n("10d6:0000", "Intr", "Dos"), _n("10d6:0000", "@init", "Dos")],
-                        "--program", "EMS")
+    rows = [_n("10d6:0000", "Intr", "Dos"), _n("10d6:0000", "@init", "Dos")]
+    r, out = _truth_cli(tmp_path, rows, "--program", "EMS")
     assert r.returncode == 0, r.stderr
     assert read_names(out) == [_n("10d6:0000", "Intr", "Dos")]
     assert r.stdout.splitlines() == ["dropped 10d6:0000 Dos.@init: TPMAP placeholder on Intr",
@@ -156,7 +157,8 @@ def test_tpheldout_truth_cli_aliases(tmp_path):
     """The shipped list marks GR3DEMO's alias; the same rows under another program, or with
     an empty list, are exit 1 and write nothing."""
     from tpfidb.names import read_names
-    rows = [_n("1065:00d0", "HiResColor", "Graph3"), _n("1065:00d0", "GraphBackground", "Graph3")]
+    rows = [_n("1065:00d0", "HiResColor", "Graph3"),
+            _n("1065:00d0", "GraphBackground", "Graph3")]
     r, out = _truth_cli(tmp_path, rows, "--program", "GR3DEMO")
     assert r.returncode == 0, r.stderr
     assert [x.source for x in read_names(out, truth=True)] == ["tpmap-alias", "tpmap-alias"]
