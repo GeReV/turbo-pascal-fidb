@@ -7,13 +7,16 @@ than being dropped: a silently missing name is a silently wrong database.
 Rows cover code publics only. `unit` is the owning CODE segment's name (case-normalised for
 the standard units, see UNIT_CASE). The first CODE segment is the main program and is
 excluded; `@` is a unit's initialisation code and is named `@init`, except System's: only a
-TP 4.0 map (TPMAP) lists a System `@`, on entry 1 (InitTurbo), which other versions' maps do not
-name, so it gives no row (InitTurbo is named like any other System entry).
+TP 4.0 map, which TPMAP.EXE makes, lists a System `@`, on entry 1 (InitTurbo), so it gives no
+row there (InitTurbo is named like any other System entry). The caller says whether a map is
+TPMAP's (`parse_tpmap(..., tpmap_made=True)`; `made_by_tpmap` tells it from the TPMAP.LOG that
+tpcompile leaves beside such a map); a System `@` in any other map raises TpMapError.
 Addresses are `load_seg + seg : off`; the load segment is fixed at 0x1000 (the DOS MZ loader
 Ghidra uses).
 """
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from .names import NameRow
 
@@ -59,7 +62,14 @@ def has_segment_table(text: str) -> bool:
     return any(_SEG.match(line) for line in text.splitlines())
 
 
-def parse_tpmap(text: str) -> TpMap:
+def made_by_tpmap(map_path: Path) -> bool:
+    """True when TPMAP.EXE made the map: tpcompile keeps its TPMAP.LOG beside a TP 4.0 map."""
+    return (Path(map_path).parent / "TPMAP.LOG").is_file()
+
+
+def parse_tpmap(text: str, *, tpmap_made: bool = False) -> TpMap:
+    """The map's segments and code-public name rows. `tpmap_made`: TPMAP.EXE made the map, so
+    a System `@` public is expected and gives no row; in any other map it raises."""
     lines = text.splitlines()
     segments = []
     header_at = None
@@ -102,6 +112,9 @@ def parse_tpmap(text: str) -> TpMap:
         if owner.cls != "CODE" or owner.name == program:
             continue
         if name == "@" and owner.name.upper() == "SYSTEM":  # TPMAP (4.0) only; see the docstring
+            if not tpmap_made:
+                raise TpMapError(f"line {lineno}: System `@` at {m[1]}:{m[2]}, which only a "
+                                 f"map TPMAP.EXE made lists")
             continue
         rows.append(NameRow(f"{LOAD_SEG + seg:04x}:{off:04x}",
                             "@init" if name == "@" else name,

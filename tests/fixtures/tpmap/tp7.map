@@ -17,7 +17,6 @@
  0005:0000       GetDate
  0008:0010       ClrScr
  0008:0020       GotoXY
- 0021:0001       @
  0021:0040       Move
  0041:0002       ExitProc
  0041:0010       Input

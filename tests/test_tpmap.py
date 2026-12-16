@@ -39,7 +39,7 @@ def test_tp6_fixture_units_and_program():
         ("1005:0000", "GETDATE", "Dos"),
         ("1008:0010", "CLRSCR", "Crt"),
         ("1008:0020", "GOTOXY", "Crt"),
-        ("1021:0040", "MOVE", "System"),  # the fixture's System `@` gives no row
+        ("1021:0040", "MOVE", "System"),
     ]
     assert any((x.start, x.stop, x.name, x.cls) == (0x80, 0x200, "CRT", "CODE") for x in m.segments)
     assert all(r.source == "tpmap" for r in m.rows)
@@ -70,17 +70,35 @@ def test_at_becomes_init():
     assert [r.name for r in parse_tpmap(text).rows] == ["@init", "CLRSCR"]
 
 
-def test_system_at_gives_no_row():
+_SYSTEM_AT = _map([("00000", "0000F", "PROG", "CODE"), ("00010", "0004F", "CRT", "CODE"),
+                   ("00050", "0008F", "GRAPH", "CODE"), ("00090", "0012F", "SYSTEM", "CODE"),
+                   ("00130", "0014F", "DATA", "DATA")],
+                  ["0000:0000       @", "0001:0000       @", "0001:0010       CLRSCR",
+                   "0005:0000       @", "0009:0000       @", "0009:0010       MOVE"])
+
+
+def test_system_at_gives_no_row_in_a_tpmap_map():
     """Only a TP 4.0 (TPMAP) map lists System's own `@` (entry 1, InitTurbo); no 5.0-7.01 map
     does. It is not a name row; every other unit's `@` stays `@init`. TPMAP-shaped, synthetic."""
-    text = _map([("00000", "0000F", "PROG", "CODE"), ("00010", "0004F", "CRT", "CODE"),
-                 ("00050", "0008F", "GRAPH", "CODE"), ("00090", "0012F", "SYSTEM", "CODE"),
-                 ("00130", "0014F", "DATA", "DATA")],
-                ["0000:0000       @", "0001:0000       @", "0001:0010       CLRSCR",
-                 "0005:0000       @", "0009:0000       @", "0009:0010       MOVE"])
-    rows = [(r.address, r.name, r.unit) for r in parse_tpmap(text).rows]
+    rows = [(r.address, r.name, r.unit) for r in parse_tpmap(_SYSTEM_AT, tpmap_made=True).rows]
     assert rows == [("1001:0000", "@init", "Crt"), ("1001:0010", "CLRSCR", "Crt"),
                     ("1005:0000", "@init", "Graph"), ("1009:0010", "MOVE", "System")]
+
+
+def test_system_at_raises_in_any_other_map():
+    """The same System `@` in a map TPMAP.EXE did not make is an error, not a dropped row."""
+    lineno = _SYSTEM_AT.splitlines().index(" 0009:0000       @") + 1
+    with pytest.raises(TpMapError, match=rf"line {lineno}: System `@` at 0009:0000"):
+        parse_tpmap(_SYSTEM_AT)
+
+
+def test_made_by_tpmap(tmp_path):
+    """tpcompile leaves TPMAP.LOG beside a map TPMAP.EXE made (TP 4.0), and only there."""
+    from tpfidb.tpmap import made_by_tpmap
+    (tmp_path / "P.MAP").write_text("")
+    assert not made_by_tpmap(tmp_path / "P.MAP")
+    (tmp_path / "TPMAP.LOG").write_text("")
+    assert made_by_tpmap(tmp_path / "P.MAP")
 
 
 @pytest.mark.parametrize("probe", ["OVERLAP", "PROBEUNI"])
@@ -92,7 +110,9 @@ def test_tp40_maps_keep_unit_init_but_not_system_at(probe):
     text = p.read_bytes().decode("ascii")
     sys_seg = next(ln.split()[0] for ln in text.splitlines() if ln.split()[3:4] == ["SYSTEM"])
     assert f"{int(sys_seg[:5], 16) // 16:04X}:0000       @" in text
-    rows = parse_tpmap(text).rows
+    from tpfidb.tpmap import made_by_tpmap
+    assert made_by_tpmap(p)
+    rows = parse_tpmap(text, tpmap_made=True).rows
     assert not [r for r in rows if r.unit == "System"]
     if probe == "PROBEUNI":
         assert sorted(r.unit for r in rows if r.name == "@init") == [

@@ -9,7 +9,7 @@ import pytest
 from tpfidb.dosrun import DEFAULT_DOSBOX, run_dos
 from tpfidb.tpcompile import (CompileError, check_fresh, check_map, compile_probe, error_lines,
                               uses_tpm_route)
-from tpfidb.tpmap import parse_tpmap
+from tpfidb.tpmap import made_by_tpmap, parse_tpmap
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "tpcompile"
@@ -206,7 +206,8 @@ def test_tpc40_tpm_route(tmp_path):
                                                           "TPMAP PROBETXT"]
     assert "Version 4.0" in (out / "TPC.LOG").read_text("latin-1")
     assert "TPMAP  Version 4.0" in (out / "TPMAP.LOG").read_text("latin-1")
-    m = parse_tpmap((out / "PROBETXT.MAP").read_text("latin-1"))
+    assert made_by_tpmap(out / "PROBETXT.MAP")
+    m = parse_tpmap((out / "PROBETXT.MAP").read_text("latin-1"), tpmap_made=True)
     assert [s.name for s in m.segments if s.cls == "CODE"] == ["PROBETXT", "SYSTEM"]
     assert m.rows == []  # System only: its TPMAP `@` gives no row (tpmap)
 

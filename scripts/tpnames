@@ -73,7 +73,8 @@
 #   A map public on a System entry address is an error (exit 1). Names and units are
 #   respelled as the .INT files spell them (5.5, 5.0 and 4.0 have none: their unit .DOC
 #   files, tpnames.interface_texts). A 4.0 map (TPMAP) also lists System's own `@` public, on
-#   entry 1's address: tpmap gives it no row (other versions' maps do not list it). All CSVs
+#   entry 1's address: tpmap gives it no row when TPMAP.LOG lies beside --map, and in any
+#   other map it is exit 1 (other versions' maps do not list it). All CSVs
 #   are written to temps and renamed, so a failure (exit 1) leaves no partial NAMES.csv,
 #   ENTRIES.csv or SEEDS.csv.
 #   Stdout: canonicalisation counts, dropped aliases, with --rtl-names the rtl skipped line,
@@ -181,7 +182,8 @@ def main(argv):
     if args.twins and not args.rtlsrc:
         ap.error("--twins needs --rtlsrc")
     try:
-        m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"))
+        m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"),
+                              tpmap_made=tpmap.made_by_tpmap(args.map))
         seg = _system_segment(m)
         exe_bytes = args.exe.read_bytes()
         image = _image(exe_bytes)

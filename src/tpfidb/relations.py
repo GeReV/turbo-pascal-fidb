@@ -322,7 +322,9 @@ def _exe_parts(exe: Path):
 
 def _segment(exe: Path, unit: str):
     """(linear start, length) of the unit's CODE segment in the EXE's map (beside it)."""
-    m = tpmap.parse_tpmap(exe.with_suffix(".MAP").read_bytes().decode("ascii", errors="replace"))
+    mp = exe.with_suffix(".MAP")
+    m = tpmap.parse_tpmap(mp.read_bytes().decode("ascii", errors="replace"),
+                          tpmap_made=tpmap.made_by_tpmap(mp))
     segs = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == unit.upper()]
     if len(segs) != 1:
         return None
@@ -485,7 +487,9 @@ def truth_rows(exe: Path, tpl: Path, names_csv: Path, rtl_csv: Path) -> list[Nam
     if not reviewed:
         return taken
     image, _ = _exe_parts(exe)
-    m = tpmap.parse_tpmap(exe.with_suffix(".MAP").read_bytes().decode("ascii", errors="replace"))
+    mp = exe.with_suffix(".MAP")
+    m = tpmap.parse_tpmap(mp.read_bytes().decode("ascii", errors="replace"),
+                          tpmap_made=tpmap.made_by_tpmap(mp))
     sysseg = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "SYSTEM"]
     if len(sysseg) != 1:
         raise ValueError(f"{exe}: expected one System CODE segment")

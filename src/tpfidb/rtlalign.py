@@ -708,8 +708,10 @@ def crt_anchors(rows: list[NameRow], seg_start: int, seg_len: int) -> dict[str, 
     return out
 
 
-def align_crt(exe: bytes, map_text: str, names: list[NameRow], crt_asm: str) -> CrtAlignment:
-    m = parse_tpmap(map_text)
+def align_crt(exe: bytes, map_text: str, names: list[NameRow], crt_asm: str, *,
+              tpmap_made: bool = False) -> CrtAlignment:
+    """`tpmap_made`: TPMAP.EXE made the map (TP 4.0; tpmap.parse_tpmap)."""
+    m = parse_tpmap(map_text, tpmap_made=tpmap_made)
     seg_start, code = crt_segment(exe, m)
     a0 = asm_start(m, seg_start, code)
     module = parse_asm(crt_asm, "CRT")
