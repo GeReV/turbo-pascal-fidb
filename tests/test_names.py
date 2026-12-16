@@ -25,3 +25,16 @@ def test_wrong_field_count_is_rejected(tmp_path):
     p.write_text("address,name,unit,source\n1000:0000,X,U\n")
     with pytest.raises(ValueError, match="4 fields"):
         read_names(p)
+
+
+def test_tpmap_alias_is_refused_in_a_library_names_file(tmp_path):
+    """`tpmap-alias` belongs to held-out truth only: a library NAMES file holding one is
+    refused, and only a truth read accepts it."""
+    from tpfidb.names import TRUTH_SOURCES
+    assert "tpmap-alias" in TRUTH_SOURCES and "tpmap-alias" not in SOURCES
+    p = tmp_path / "NAMES.csv"
+    p.write_text("address,name,unit,source\n1065:00d0,HiResColor,Graph3,tpmap-alias\n")
+    with pytest.raises(ValueError, match="NAMES.csv:2: source 'tpmap-alias'"):
+        read_names(p)
+    assert read_names(p, truth=True) == [
+        NameRow("1065:00d0", "HiResColor", "Graph3", "tpmap-alias")]

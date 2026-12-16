@@ -53,7 +53,8 @@ against the compiled code; see `data/reports/prototypes-<slug>.csv` and
 
 ## The data files
 
-- **`data/inputs/`** holds the reviewed name rows the build reads.
+- **`data/inputs/`** holds the reviewed name rows the build reads, and
+  `tpmap-aliases.csv`, the reviewed list of held-out addresses with two names (see Accuracy).
 - **`data/reports/`** holds the derived names, prototypes, structures, validation results,
   relations and accuracy results.
 
@@ -111,7 +112,8 @@ rows each across 5.0-7.01. Kept, they would put wrong names on each other's code
 For 4.0, a map that `TPMAP` made lists a placeholder `@` for a unit with no initialization
 code, at another public's address. Those rows are dropped from the truth, a row listed twice
 counts once, and where one routine has two names (Graph3's `HiResColor` and
-`GraphBackground`) either name is correct.
+`GraphBackground`) either name is correct. Such an address must be listed in
+`data/inputs/tpmap-aliases.csv`; any other address with two names of one unit is an error.
 
 ### With the recommended setup
 

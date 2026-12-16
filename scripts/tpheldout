@@ -15,7 +15,7 @@
 #   scripts/tpheldout stage local/tp/40 DIR           # 4.0: 13 programs (GREXAMPL.ARC stays packed)
 #   scripts/tpheldout stage local/tp/70 DIR           # copy the stageable .PAS files to DIR
 #   scripts/tpheldout units --own-dir probes CSV...   # comma-joined unit list on one line
-#   scripts/tpheldout truth TPNAMES.csv TRUTH.csv      # TP 4.0 (TPMAP map) held-out truth
+#   scripts/tpheldout truth --program GR3DEMO TPNAMES.csv TRUTH.csv   # TP 4.0 held-out truth
 #   scripts/tpheldout --help
 #
 #   programs: sources whose first token is `program`, or with no `unit X;` heading.
@@ -26,10 +26,14 @@
 #   truth:    the names CSV tpnames wrote for a program whose map TPMAP made (TP 4.0), as
 #             held-out truth: an exact duplicate row is kept once, and an `@init` row at an
 #             address another row names otherwise (TPMAP's `@` for a unit with no init code)
-#             is dropped; a genuine alias (two names, one address) stays for the scorer
-#             (src/tpfidb/validate.py), which accepts either name. One `dropped ADDRESS Unit.Name: reason` line per
-#             dropped row, then `TRUTH OUT: N rows (D dropped)`. OUT is overwritten. The
-#             5.0-7.x truths do not pass through here (src/tpfidb/heldout.tpmap_truth).
+#             is dropped. Two or more rows of one unit left at one address must be an alias
+#             that --aliases (default data/inputs/tpmap-aliases.csv) lists for --program
+#             (required); they are kept with source `tpmap-alias` for the scorer
+#             (src/tpfidb/validate.py), which accepts either name. An unlisted one, or a
+#             listed alias the rows do not show, is exit 1. One
+#             `dropped ADDRESS Unit.Name: reason` line per dropped row, then
+#             `TRUTH OUT: N rows (D dropped)`. OUT is overwritten. The 5.0-7.x truths do not
+#             pass through here (src/tpfidb/heldout.tpmap_truth).
 #
 # Exit codes: 0 OK; 1 unreadable input; 2 usage error; 3 stage DIR exists.
 import argparse
@@ -37,7 +41,8 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
 
 from tpfidb import heldout  # noqa: E402
 
@@ -61,6 +66,9 @@ def main() -> int:
     u.add_argument("--own-dir", type=Path, required=True)
     u.add_argument("csvs", type=Path, nargs="+")
     t = sub.add_parser("truth")
+    t.add_argument("--program", required=True, help="the held-out program (e.g. GR3DEMO)")
+    t.add_argument("--aliases", type=Path,
+                   default=ROOT / "data" / "inputs" / "tpmap-aliases.csv", help="the reviewed alias list (program,address,names,reason)")
     t.add_argument("names", type=Path)
     t.add_argument("out", type=Path)
     a = ap.parse_args()
@@ -79,7 +87,8 @@ def main() -> int:
             tmp.rename(a.dir)
         elif a.cmd == "truth":
             from tpfidb import names
-            kept, dropped = heldout.tpmap_truth(names.read_names(a.names))
+            aliases = heldout.read_aliases(a.aliases).get(a.program.upper(), {})
+            kept, dropped = heldout.tpmap_truth(names.read_names(a.names), aliases)
             tmp = a.out.with_name(a.out.name + ".tmp")
             names.write_names(kept, tmp)
             tmp.replace(a.out)

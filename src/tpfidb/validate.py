@@ -45,7 +45,7 @@ MAX_WRONG_FRACTION = 0.01
 MIN_RECALL = 0.80
 MIN_SIZE_BYTES = 16
 
-ALIAS = "tpmap-alias"   # names.SOURCES: an alias row of the TP 4.0 truth (heldout.tpmap_truth)
+ALIAS = "tpmap-alias"   # names.TRUTH_SOURCES: a 4.0 truth alias row (heldout.tpmap_truth)
 
 MATCH_HEADER = ["address", "matched_name", "libraries", "candidates"]
 

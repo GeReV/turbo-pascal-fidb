@@ -1,0 +1,2 @@
+program,address,names,reason
+GR3DEMO,1065:00d0,Graph3.HiResColor;Graph3.GraphBackground,"one routine with two public names: the TPMAP map of GR3DEMO lists HIRESCOLOR and GRAPHBACKGROUND at the same address, 0065:00D0 in Graph3's segment"

@@ -13,12 +13,15 @@ HEADER = ["address", "name", "unit", "source"]
 # byte-identical 1991 code), tpmap, syspas (7.x externals), rtl (reviewed 7.x RTL rows),
 # rtlsrc (reviewed rows of data/inputs/rtl-names-<slug>.csv: RTL source labels placed by
 # rtlalign, any version), fidtwin (reviewed rows of data/inputs/fid-twins-<slug>.csv: a
-# routine whose FID full hash equals a reviewed name of another version; 4.0), and
-# tpmap-alias (4.0 held-out truth only, heldout.tpmap_truth: a map public that shares its
-# address with another public of its unit; validate accepts either name).
+# routine whose FID full hash equals a reviewed name of another version; 4.0).
 # read_names rejects anything else, so a typo cannot slip through.
 SOURCES = frozenset({"exact", "same-code", "same-slot", "hand", "carried", "tpmap", "syspas",
-                     "rtl", "rtlsrc", "fidtwin", "tpmap-alias"})
+                     "rtl", "rtlsrc", "fidtwin"})
+# A held-out truth file may also hold tpmap-alias rows (4.0 only, heldout.tpmap_truth: a map
+# public that shares its address with another public of its unit, a reviewed alias of
+# data/inputs/tpmap-aliases.csv; validate accepts either name). Only read_names(truth=True)
+# accepts them, so an alias row can never become a library name.
+TRUTH_SOURCES = SOURCES | {"tpmap-alias"}
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,10 @@ def write_names(rows, path_or_file) -> None:
         w.writerow([r.address, r.name, r.unit, r.source])
 
 
-def read_names(path) -> list[NameRow]:
+def read_names(path, *, truth: bool = False) -> list[NameRow]:
+    """The rows of a names CSV. `truth=True` reads a held-out truth file, which may also hold
+    `tpmap-alias` rows (TRUTH_SOURCES); every other names file refuses them."""
+    allowed = TRUTH_SOURCES if truth else SOURCES
     with open(path, newline="") as f:
         r = csv.reader(f)
         if next(r, None) != HEADER:
@@ -54,8 +60,8 @@ def read_names(path) -> list[NameRow]:
         for n, row in enumerate(r, 2):
             if len(row) != 4:
                 raise ValueError(f"{path}:{n}: expected 4 fields, got {len(row)}")
-            if row[3] not in SOURCES:
+            if row[3] not in allowed:
                 raise ValueError(f"{path}:{n}: source {row[3]!r} is not one of "
-                                 f"{', '.join(sorted(SOURCES))}")
+                                 f"{', '.join(sorted(allowed))}")
             out.append(NameRow(*row))
         return out
