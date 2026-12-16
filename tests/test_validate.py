@@ -109,7 +109,7 @@ def test_version_credit():
     ]
     s = score(t, m, sizes_for(t), LIB)
     assert (s.correct, s.wrong, s.missed) == (4, 1, 0)
-    assert s.correct_exact_version == 2
+    assert s.correct_single_library == 2
 
 
 def test_right_name_from_another_library_is_correct_wrong_name_is_not():
@@ -221,7 +221,7 @@ def test_alias_truth_accepts_either_name():
     sz = {"1000:0010": 32, other.address: 32}
     for name, want in (("Graph3.GraphBackground", "correct"), ("Graph3.HiResColor", "correct"),
                        ("Graph3.Plot", "wrong")):
-        rows = outcomes(a + [other], [MatchRow("1000:0010", name, (OTHER,), ())], sz, LIB)
+        rows = outcomes(a + [other], [MatchRow("1000:0010", name, (OTHER,), ())], sz)
         assert [(o.address, o.outcome) for o in rows] == [
             ("1000:0010", want), ("1000:0020", "missed")]
         assert rows[0].truth_name == (name if want == "correct" else "Graph3.HiResColor")
@@ -286,7 +286,7 @@ def test_outcomes_one_row_per_truth_and_per_off_truth_match():
     fp = MatchRow("1000:0400", "lib_a.f0", (LIB,), ())
     m = [hit(t[0]), hit(t[1], name="lib_a.f9"), hit(t[2], libs=(OTHER,)), fp]
     sz = sizes_for(t) | {t[3].address: 8, fp.address: 40}
-    rows = outcomes(t, m, sz, LIB)
+    rows = outcomes(t, m, sz)
     assert [(o.address, o.outcome, o.small) for o in rows] == [
         ("1000:0000", "correct", False), ("1000:0020", "wrong", False),
         ("1000:0040", "correct", False), ("1000:0060", "missed", True),
@@ -300,7 +300,7 @@ def test_summarize_equals_score_and_pools_programs():
     t = truth()
     m = [hit(r) for r in t[:8]] + [hit(t[8], name="lib_a.x")]
     s = score(t, m, sizes_for(t), LIB)
-    o = outcomes(t, m, sizes_for(t), LIB)
+    o = outcomes(t, m, sizes_for(t))
     assert summarize(o) == s
     pooled = summarize(o + o)
     assert (pooled.correct, pooled.wrong, pooled.missed) == (16, 2, 2)
@@ -309,6 +309,6 @@ def test_summarize_equals_score_and_pools_programs():
 
 def test_outcomes_round_trip(tmp_path):
     t = truth(3)
-    o = outcomes(t, [hit(t[0], libs=(LIB, OTHER))], {t[0].address: 20}, LIB)
+    o = outcomes(t, [hit(t[0], libs=(LIB, OTHER))], {t[0].address: 20})
     write_outcomes(o, tmp_path / "d.csv")
     assert read_outcomes(tmp_path / "d.csv") == o

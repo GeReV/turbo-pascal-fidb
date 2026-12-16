@@ -6,9 +6,8 @@ filters by unit). A match row says what FID applied at an address. Definitions:
 - correct: a match at a truth address whose name equals the truth `unit.name`, whichever
   library supplied it. Identical code may be named from another version's library (every
   program is matched against the whole database), and the name is what a user sees; the
-  libraries stay in the outcome, and the accuracy report's `correct_exact_version` (printed as
-  "single-library") counts the correct rows matched from exactly one library, which may be
-  another version's.
+  libraries stay in the outcome, and the accuracy report's `correct_single_library` counts
+  the correct rows matched from exactly one library, which may be another version's.
 - wrong: a match at a truth address with a different name.
 - missed: a truth address with no applied match (an empty matched_name, i.e. FID had
   candidates but applied none, counts as no match).
@@ -64,7 +63,7 @@ class Score:
     correct: int
     wrong: int
     missed: int
-    correct_exact_version: int   # correct hits with exactly one reported library (>= MIN)
+    correct_single_library: int  # correct hits with exactly one reported library (>= MIN)
     false_positive: int
     small_correct: int
     small_wrong: int
@@ -143,7 +142,6 @@ def outcomes(
     truth: list[NameRow],
     matches: list[MatchRow],
     sizes: dict,
-    true_library: str,
 ) -> list[Outcome]:
     """Per-row outcomes, truth rows in input order then false positives in match order.
     `sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
@@ -210,8 +208,8 @@ def summarize(rows: list[Outcome]) -> Score:
 
     c, w, ms, fp = (n(x, False) for x in ("correct", "wrong", "missed", "false_positive"))
     sc, sw, sms, sfp = (n(x, True) for x in ("correct", "wrong", "missed", "false_positive"))
-    exact = sum(1 for o in rows
-                if o.outcome == "correct" and not o.small and len(o.libraries) == 1)
+    single = sum(1 for o in rows
+                 if o.outcome == "correct" and not o.small and len(o.libraries) == 1)
     unknown = sum(1 for o in rows if o.outcome != "false_positive" and o.size is None)
     matched = c + w + fp
     wrong_fraction = (w + fp) / matched if matched else None
@@ -222,7 +220,7 @@ def summarize(rows: list[Outcome]) -> Score:
         and wrong_fraction <= MAX_WRONG_FRACTION
         and recall >= MIN_RECALL
     )
-    return Score(c, w, ms, exact, fp, sc, sw, sms, sfp, unknown, wrong_fraction, recall, passes)
+    return Score(c, w, ms, single, fp, sc, sw, sms, sfp, unknown, wrong_fraction, recall, passes)
 
 
 def score(
@@ -232,7 +230,7 @@ def score(
     true_library: str,
 ) -> Score:
     """`sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
-    return summarize(outcomes(truth, matches, sizes, true_library))
+    return summarize(outcomes(truth, matches, sizes))
 
 
 def write_outcomes(rows: list[Outcome], path) -> None:
@@ -260,7 +258,8 @@ def format_report(s: Score, true_library: str) -> str:
     lines = [
         f"library under test: {true_library}",
         f"size bar: functions of at least {MIN_SIZE_BYTES} bytes",
-        f"correct:               {s.correct}  (of which single-library: {s.correct_exact_version})",
+        f"correct:               {s.correct}  "
+        f"(of which single-library: {s.correct_single_library})",
         f"wrong:                 {s.wrong}",
         f"missed:                {s.missed}",
         f"false_positive:        {s.false_positive}",
