@@ -183,7 +183,7 @@ def main(argv):
         ap.error("--twins needs --rtlsrc")
     try:
         m = tpmap.parse_tpmap(args.map.read_bytes().decode("ascii", errors="replace"),
-                              tpmap_made=tpmap.made_by_tpmap(args.map))
+                              tpmap_made=tpmap.made_by_tpmap(args.map), path=args.map)
         seg = _system_segment(m)
         exe_bytes = args.exe.read_bytes()
         image = _image(exe_bytes)

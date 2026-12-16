@@ -67,9 +67,10 @@ def made_by_tpmap(map_path: Path) -> bool:
     return (Path(map_path).parent / "TPMAP.LOG").is_file()
 
 
-def parse_tpmap(text: str, *, tpmap_made: bool = False) -> TpMap:
+def parse_tpmap(text: str, *, tpmap_made: bool = False, path=None) -> TpMap:
     """The map's segments and code-public name rows. `tpmap_made`: TPMAP.EXE made the map, so
-    a System `@` public is expected and gives no row; in any other map it raises."""
+    a System `@` public is expected and gives no row; in any other map it raises. `path`, when
+    the caller knows it, only names the map in that error."""
     lines = text.splitlines()
     segments = []
     header_at = None
@@ -113,8 +114,12 @@ def parse_tpmap(text: str, *, tpmap_made: bool = False) -> TpMap:
             continue
         if name == "@" and owner.name.upper() == "SYSTEM":  # TPMAP (4.0) only; see the docstring
             if not tpmap_made:
-                raise TpMapError(f"line {lineno}: System `@` at {m[1]}:{m[2]}, which only a "
-                                 f"map TPMAP.EXE made lists")
+                where = f"{path}: " if path is not None else ""
+                raise TpMapError(
+                    f"{where}line {lineno}: System `@` at {m[1]}:{m[2]}, which only a map "
+                    f"TPMAP.EXE made (TP 4.0) lists. If TPMAP made this map, keep its "
+                    f"TPMAP.LOG beside it (tpmap.made_by_tpmap); if not, the row is "
+                    f"unexpected and the map is not one this parser understands")
             continue
         rows.append(NameRow(f"{LOAD_SEG + seg:04x}:{off:04x}",
                             "@init" if name == "@" else name,

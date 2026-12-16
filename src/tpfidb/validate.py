@@ -195,7 +195,11 @@ def outcomes(
 
 def _alias(rows: list[NameRow]) -> bool:
     """Rows at one address form a genuine alias: all marked `tpmap-alias` (heldout.tpmap_truth),
-    one unit, distinct names, no `@init` among them."""
+    one unit, distinct names, no `@init` among them.
+    The reviewed list (data/inputs/tpmap-aliases.csv) is not read here: it is enforced when
+    the truth file is made (heldout.tpmap_truth raises on any unlisted alias), and every
+    library NAMES file refuses the `tpmap-alias` source (names.read_names without truth=True),
+    so a marked row can only come from a listed alias."""
     return (all(r.source == ALIAS and r.name != "@init" for r in rows)
             and len({r.unit for r in rows}) == 1
             and len({r.name for r in rows}) == len(rows))
@@ -228,7 +232,6 @@ def score(
     truth: list[NameRow],
     matches: list[MatchRow],
     sizes: dict,
-    true_library: str,
 ) -> Score:
     """`sizes` is keyed by linear address (ints, as `read_sizes` returns) or by `seg:off`."""
     return summarize(outcomes(truth, matches, sizes))

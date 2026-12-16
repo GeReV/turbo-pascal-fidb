@@ -336,3 +336,21 @@ def test_truth_rows_drops_detection_gated_rows(tmp_path):
     rtl.write_text("unit,unit_len,address,name,kind,where,evidence,reviewer\n")
     got = relations.truth_rows(exe, tmp_path / "none.TPL", names, rtl)
     assert [(r.address, r.name) for r in got] == [("1000:0000", "Setup")]
+
+
+def test_truth_rows_reads_a_truth_file_with_alias_rows(tmp_path):
+    """A held-out TRUTH.csv may hold `tpmap-alias` rows (4.0, GR3DEMO): truth_rows reads it as
+    truth and keeps them, and check_probe reads the file it is written to."""
+    from tpfidb.names import NameRow, write_names
+    exe = _program(tmp_path)
+    alias = [NameRow("1000:0000", "HiResColor", "Graph3", "tpmap-alias"),
+             NameRow("1000:0000", "GraphBackground", "Graph3", "tpmap-alias")]
+    names = tmp_path / "TRUTH.csv"
+    write_names(alias + [NameRow("1000:0040", "Plot", "Graph3", "tpmap")], names)
+    rtl = tmp_path / "rtl.csv"
+    rtl.write_text("unit,unit_len,address,name,kind,where,evidence,reviewer\n")
+    got = relations.truth_rows(exe, tmp_path / "none.TPL", names, rtl)
+    assert got[:2] == alias and len(got) == 3
+    rel = Relation("x", "Graph3.HiResColor", "setvec", 0x61, None, None, "Graph3.Gone", "K:1",
+                   "a")
+    assert relations.check_probe(rel, tmp_path / "none.EXE", names)[0] == "untruthed"

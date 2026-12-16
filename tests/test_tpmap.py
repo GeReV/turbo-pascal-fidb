@@ -88,8 +88,11 @@ def test_system_at_gives_no_row_in_a_tpmap_map():
 def test_system_at_raises_in_any_other_map():
     """The same System `@` in a map TPMAP.EXE did not make is an error, not a dropped row."""
     lineno = _SYSTEM_AT.splitlines().index(" 0009:0000       @") + 1
-    with pytest.raises(TpMapError, match=rf"line {lineno}: System `@` at 0009:0000"):
+    with pytest.raises(TpMapError, match=rf"^line {lineno}: System `@` at 0009:0000.*keep its "
+                                         r"TPMAP.LOG beside it.*the row is unexpected"):
         parse_tpmap(_SYSTEM_AT)
+    with pytest.raises(TpMapError, match=rf"^X/P.MAP: line {lineno}: System `@`"):
+        parse_tpmap(_SYSTEM_AT, path=Path("X/P.MAP"))
 
 
 def test_made_by_tpmap(tmp_path):

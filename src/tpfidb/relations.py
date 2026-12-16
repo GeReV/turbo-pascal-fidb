@@ -324,7 +324,7 @@ def _segment(exe: Path, unit: str):
     """(linear start, length) of the unit's CODE segment in the EXE's map (beside it)."""
     mp = exe.with_suffix(".MAP")
     m = tpmap.parse_tpmap(mp.read_bytes().decode("ascii", errors="replace"),
-                          tpmap_made=tpmap.made_by_tpmap(mp))
+                          tpmap_made=tpmap.made_by_tpmap(mp), path=mp)
     segs = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == unit.upper()]
     if len(segs) != 1:
         return None
@@ -375,7 +375,7 @@ def check_probe(rel: Relation, exe: Path, names_csv: Path) -> tuple[str, str]:
     `absent`: the truth does not hold the installer (not linked). `untruthed`: it holds the
     installer but not the target (counted apart; it does not block shipping). `ok` when
     `find_target` picks exactly the target's truth offset; `fail` otherwise."""
-    rows = read_names(names_csv)
+    rows = read_names(names_csv, truth=True)   # written from truth_rows, which keeps aliases
     by_name = {f"{r.unit}.{r.name}".upper(): r.address for r in rows}
     ia, ta = by_name.get(rel.installer.upper()), by_name.get(rel.target.upper())
     if ia is None:
@@ -482,14 +482,15 @@ def truth_rows(exe: Path, tpl: Path, names_csv: Path, rtl_csv: Path) -> list[Nam
     name into `untruthed`. Placement (TPU block / Crt segment offset) does not read the code.
     With no reviewed row in `rtl_csv` the rest is returned without reading `tpl`. The EXE's
     map lies beside it."""
-    taken = [r for r in read_names(names_csv) if r.source != tpnames.RTLSRC]
+    # a held-out TRUTH.csv may hold `tpmap-alias` rows (4.0, heldout.tpmap_truth)
+    taken = [r for r in read_names(names_csv, truth=True) if r.source != tpnames.RTLSRC]
     reviewed = srcnames.reviewed(srcnames.read_rows(rtl_csv))
     if not reviewed:
         return taken
     image, _ = _exe_parts(exe)
     mp = exe.with_suffix(".MAP")
     m = tpmap.parse_tpmap(mp.read_bytes().decode("ascii", errors="replace"),
-                          tpmap_made=tpmap.made_by_tpmap(mp))
+                          tpmap_made=tpmap.made_by_tpmap(mp), path=mp)
     sysseg = [s for s in m.segments if s.cls == "CODE" and s.name.upper() == "SYSTEM"]
     if len(sysseg) != 1:
         raise ValueError(f"{exe}: expected one System CODE segment")
